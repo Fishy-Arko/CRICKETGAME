@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import {
   Camera,
+  ChevronDown,
+  ChevronUp,
   Crown,
   EyeOff,
   FileText,
   Lock,
   LogOut,
+  Mic,
+  MicOff,
   Smile,
   Target,
   CheckCircle2,
+  Volume2,
+  VolumeX,
   WifiOff,
 } from 'lucide-react';
 import { getDeliveriesForStyle, REACTION_EMOJIS, SHOTS } from '../data/constants.js';
@@ -27,6 +33,11 @@ export function MatchHUD({
   onSendReaction,
   reactions = [],
   busy = false,
+  animationHold = false,
+  muted = false,
+  onToggleMute,
+  commentaryOn = true,
+  onToggleCommentary,
   opponentConnected = true,
   roomCode = null,
 }) {
@@ -35,6 +46,7 @@ export function MatchHUD({
 
   const [localPhase, setLocalPhase] = useState('bowl');
   const [localBowlMove, setLocalBowlMove] = useState(null);
+  const [panelHidden, setPanelHidden] = useState(false);
 
   const allowedDeliveries = sb?.availableDeliveries?.length
     ? sb.availableDeliveries
@@ -46,7 +58,6 @@ export function MatchHUD({
   const [lockedTiming, setLockedTiming] = useState(null);
   const [showEmojiBar, setShowEmojiBar] = useState(false);
 
-  // Auto-sync selected delivery & prediction whenever the bowler changes between Pace & Spin!
   useEffect(() => {
     const ids = new Set(allowedDeliveries.map((d) => d.id));
     if (!ids.has(selectedDelivery)) setSelectedDelivery(allowedDeliveries[0]?.id || 'Inswing');
@@ -114,69 +125,51 @@ export function MatchHUD({
     }
   };
 
+  // Auto-hide bottom console during the 3D ball animation so the entire classroom pitch is visible!
+  const hideBottom = animationHold || panelHidden;
+
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2 sm:p-4">
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-1.5 sm:p-4">
       {/* ================= TOP SCOREBOARD BAR ================= */}
-      <div className="pointer-events-auto mx-auto flex w-full max-w-5xl flex-col gap-1.5 sm:gap-2">
-        <div className="glass-dark flex flex-wrap items-center justify-between gap-2 rounded-2xl px-2.5 py-1.5 shadow-2xl sm:px-4 sm:py-2">
-          <div className="flex items-center gap-3">
-            <div>
-              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-                {sb.battingTeamName}
-                <span className="text-slate-500">vs {sb.bowlingTeamName}</span>
-                {roomCode && (
-                  <span className="ml-1 rounded bg-sky-500/25 px-1.5 py-0.5 text-[9px] font-black tracking-widest text-sky-300">
-                    {roomCode}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-baseline gap-2.5">
-                <span className="font-display text-2xl font-extrabold leading-none text-white sm:text-3xl">
-                  {sb.runs}<span className="text-amber-400">/</span>{sb.wickets}
+      <div className="pointer-events-auto mx-auto flex w-full max-w-5xl flex-col gap-1 sm:gap-1.5">
+        <div className="glass-dark flex items-center justify-between gap-1.5 rounded-2xl px-2.5 py-1.5 shadow-2xl sm:px-4 sm:py-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-slate-300 sm:text-[10px]">
+              <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-emerald-400" />
+              <span className="truncate">{sb.battingTeamName}</span>
+              <span className="hidden text-slate-500 xs:inline">vs {sb.bowlingTeamName}</span>
+              {roomCode && (
+                <span className="rounded bg-sky-500/25 px-1 text-[8px] font-black tracking-widest text-sky-300">
+                  {roomCode}
                 </span>
-                <span className="text-xs font-bold text-amber-300">
-                  {sb.overs} / {sb.maxOvers}.0 ov
+              )}
+            </div>
+            <div className="flex items-baseline gap-1.5 sm:gap-2.5">
+              <span className="font-display text-xl font-extrabold leading-none text-white sm:text-3xl">
+                {sb.runs}<span className="text-amber-400">/</span>{sb.wickets}
+              </span>
+              <span className="text-[10px] font-bold text-amber-300 sm:text-xs">
+                {sb.overs}/{sb.maxOvers}.0
+              </span>
+              <span className="hidden text-[11px] font-semibold text-emerald-300 sm:inline">
+                CRR {sb.currentRunRate}
+              </span>
+              {sb.target !== null && (
+                <span className="rounded bg-fuchsia-500/25 px-1.5 py-0.5 text-[9px] font-black text-fuchsia-200 sm:hidden">
+                  Tgt {sb.target} ({sb.runsNeeded}/{sb.ballsRemaining}b)
                 </span>
-                <span className="hidden text-[11px] font-semibold text-emerald-300 sm:inline">
-                  CRR {sb.currentRunRate}
-                </span>
-              </div>
+              )}
             </div>
           </div>
 
           {sb.target !== null && (
-            <div className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/15 px-3 py-1 text-center">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-200">
-                Target {sb.target}
-              </div>
+            <div className="hidden rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/15 px-3 py-1 text-center sm:block">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-200">Target {sb.target}</div>
               <div className="text-xs font-extrabold text-white">
-                Need {sb.runsNeeded} in {sb.ballsRemaining}b
-                {sb.requiredRunRate ? ` • RRR ${sb.requiredRunRate}` : ''}
+                Need {sb.runsNeeded} in {sb.ballsRemaining}b{sb.requiredRunRate ? ` • RRR ${sb.requiredRunRate}` : ''}
               </div>
             </div>
           )}
-
-          <div className="flex items-center gap-1 lg:hidden">
-            {sb.recentBalls.slice(-5).map((b, i) => (
-              <span
-                key={i}
-                className={`flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[9px] font-extrabold ${
-                  b.label === 'W'
-                    ? 'bg-rose-500 text-white'
-                    : b.label === '6'
-                      ? 'bg-fuchsia-500 text-white'
-                      : b.label === '4'
-                        ? 'bg-amber-400 text-slate-950'
-                        : b.isExtra
-                          ? 'bg-sky-500 text-white'
-                          : 'bg-white/15 text-white'
-                }`}
-              >
-                {b.label}
-              </span>
-            ))}
-          </div>
 
           <div className="hidden items-center gap-1 lg:flex">
             {sb.recentBalls.slice(-6).map((b, i) => (
@@ -199,84 +192,109 @@ export function MatchHUD({
             ))}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
+            {onToggleCommentary && (
+              <button
+                onClick={onToggleCommentary}
+                title={commentaryOn ? 'Mute voice commentary' : 'Enable voice commentary'}
+                className="rounded-lg bg-white/10 p-1.5 text-slate-200 hover:bg-white/20"
+              >
+                {commentaryOn ? <Mic className="h-3.5 w-3.5 text-emerald-300" /> : <MicOff className="h-3.5 w-3.5 text-rose-300" />}
+              </button>
+            )}
+            {onToggleMute && (
+              <button
+                onClick={onToggleMute}
+                title={muted ? 'Unmute SFX' : 'Mute SFX'}
+                className="rounded-lg bg-white/10 p-1.5 text-slate-200 hover:bg-white/20"
+              >
+                {muted ? <VolumeX className="h-3.5 w-3.5 text-rose-300" /> : <Volume2 className="h-3.5 w-3.5 text-amber-300" />}
+              </button>
+            )}
             <button
               onClick={onCycleCamera}
               title={`Camera: ${cameraMode}`}
-              className="flex items-center gap-1 rounded-xl bg-white/10 px-2.5 py-1.5 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/20"
+              className="flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1.5 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/20"
             >
               <Camera className="h-3.5 w-3.5 text-amber-300" />
-              <span className="hidden sm:inline">{cameraMode}</span>
+              <span className="hidden md:inline">{cameraMode}</span>
             </button>
             <button
               onClick={onOpenScorecard}
               title="Full Scorecard"
-              className="rounded-xl bg-white/10 p-1.5 text-slate-200 hover:bg-white/20"
+              className="rounded-lg bg-white/10 p-1.5 text-slate-200 hover:bg-white/20"
             >
-              <FileText className="h-4 w-4 text-sky-300" />
+              <FileText className="h-3.5 w-3.5 text-sky-300" />
             </button>
             {isMultiplayer && (
               <button
                 onClick={() => setShowEmojiBar((s) => !s)}
                 title="Reactions"
-                className="rounded-xl bg-white/10 p-1.5 text-slate-200 hover:bg-white/20"
+                className="rounded-lg bg-white/10 p-1.5 text-slate-200 hover:bg-white/20"
               >
-                <Smile className="h-4 w-4 text-amber-300" />
+                <Smile className="h-3.5 w-3.5 text-amber-300" />
               </button>
             )}
             <button
               onClick={onExitMatch}
               title="Leave Match"
-              className="rounded-xl bg-rose-500/20 p-1.5 text-rose-200 hover:bg-rose-500/35"
+              className="rounded-lg bg-rose-500/20 p-1.5 text-rose-200 hover:bg-rose-500/35"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Active Batter / Other End / Bowler Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="glass-dark flex flex-wrap items-center gap-2.5 rounded-xl px-3 py-1.5 text-[11px]">
-            <span className="inline-flex items-center gap-1 font-bold text-amber-300">
-              {strikerIsGod && <Crown className="h-3 w-3 text-yellow-300" />}
+        {/* Ultra-slim Batter / Bowler + Last Ball pills */}
+        <div className="flex flex-wrap items-center justify-between gap-1 px-0.5">
+          <div className="glass-dark flex items-center gap-2 rounded-lg px-2 py-1 text-[10px] sm:text-[11px]">
+            <span className="inline-flex items-center gap-0.5 font-bold text-amber-300">
+              {isGod && <Crown className="h-2.5 w-2.5 text-yellow-300" />}
               🏏 {sb.striker?.name}* <span className="text-white">{sb.strikerStats?.runs}({sb.strikerStats?.balls})</span>
             </span>
-            <span className="hidden text-slate-400 sm:inline">
-              • {sb.nonStriker?.name} {sb.nonStrikerStats?.runs}({sb.nonStrikerStats?.balls})
-            </span>
             <span className="text-slate-500">|</span>
-            <span className="inline-flex items-center gap-1 font-bold text-cyan-300">
-              {bowlerIsGod && <Crown className="h-3 w-3 text-yellow-300" />}
-              ⚾ {sb.bowler?.name}
-              <span
-                className={`rounded px-1 text-[9px] font-black uppercase ${
-                  sb.bowler?.bowlingStyle === 'spin'
-                    ? 'bg-purple-500/35 text-purple-200'
-                    : sb.bowler?.bowlingStyle === 'all'
-                      ? 'bg-yellow-300 text-purple-950'
-                      : 'bg-orange-500/35 text-orange-200'
-                }`}
-              >
-                {styleLabel}
-              </span>
-              <span className="text-white">{sb.bowlerStats?.wickets}/{sb.bowlerStats?.runsConceded}</span>
+            <span className="inline-flex items-center gap-0.5 font-bold text-cyan-300">
+              {bowlerIsGod && <Crown className="h-2.5 w-2.5 text-yellow-300" />}
+              ⚾ {sb.bowler?.name} <span className="text-white">{sb.bowlerStats?.wickets}/{sb.bowlerStats?.runsConceded}</span>
             </span>
           </div>
 
-          {!opponentConnected && isMultiplayer && (
-            <div className="flex items-center gap-1.5 rounded-xl bg-rose-600/90 px-3 py-1 text-[11px] font-bold text-white shadow">
-              <WifiOff className="h-3.5 w-3.5" />
-              Opponent disconnected — waiting for reconnect...
-            </div>
-          )}
-
-          {match.lastBall && (
-            <div className="glass-dark max-w-md truncate rounded-xl px-3 py-1.5 text-[11px] font-medium text-slate-200">
-              <span className="mr-1.5 font-extrabold text-amber-300">{match.lastBall.overDisplay}</span>
-              {match.lastBall.commentary}
-            </div>
-          )}
+          <div className="flex items-center gap-1 lg:hidden">
+            {sb.recentBalls.slice(-5).map((b, i) => (
+              <span
+                key={i}
+                className={`flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[9px] font-extrabold ${
+                  b.label === 'W'
+                    ? 'bg-rose-500 text-white'
+                    : b.label === '6'
+                      ? 'bg-fuchsia-500 text-white'
+                      : b.label === '4'
+                        ? 'bg-amber-400 text-slate-950'
+                        : b.isExtra
+                          ? 'bg-sky-500 text-white'
+                          : 'bg-white/15 text-white'
+                }`}
+              >
+                {b.label}
+              </span>
+            ))}
+          </div>
         </div>
+
+        {/* Live commentary line */}
+        {match.lastBall && (
+          <div className="glass-dark mx-auto w-full truncate rounded-lg px-2.5 py-1 text-[10px] font-medium text-slate-100 sm:text-[11px]">
+            <span className="mr-1.5 font-extrabold text-amber-300">{match.lastBall.overDisplay}</span>
+            {match.lastBall.commentary}
+          </div>
+        )}
+
+        {!opponentConnected && isMultiplayer && (
+          <div className="flex items-center gap-1.5 rounded-xl bg-rose-600/90 px-3 py-1 text-[11px] font-bold text-white shadow">
+            <WifiOff className="h-3.5 w-3.5" />
+            Opponent disconnected — waiting for reconnect...
+          </div>
+        )}
 
         {showEmojiBar && isMultiplayer && (
           <div className="glass-dark flex w-fit items-center gap-1.5 self-end rounded-2xl p-1.5">
@@ -297,7 +315,7 @@ export function MatchHUD({
       </div>
 
       {/* Incoming Reactions */}
-      <div className="pointer-events-none fixed right-4 top-28 z-30 flex flex-col gap-1.5">
+      <div className="pointer-events-none fixed right-3 top-28 z-30 flex flex-col gap-1.5">
         {reactions.slice(-3).map((r) => (
           <div key={r.at} className="glass-dark animate-pop-in rounded-full px-3 py-1 text-xs font-bold text-white shadow">
             <span className="mr-1 text-base">{r.emoji}</span> {r.name}
@@ -305,192 +323,196 @@ export function MatchHUD({
         ))}
       </div>
 
-      {/* ================= BOTTOM ACTION CONSOLE ================= */}
+      {/* ================= BOTTOM ACTION CONSOLE (Ultra-Compact + Auto-Hides During Ball Animation!) ================= */}
       <div className="pointer-events-auto mx-auto w-full max-w-4xl safe-bottom">
-        {activeRole === 'handoff' ? (
-          <div className="glass-dark animate-pop-in rounded-3xl border border-amber-400/40 p-5 text-center shadow-2xl">
-            <EyeOff className="mx-auto h-7 w-7 text-amber-300" />
-            <h3 className="mt-2 font-display text-xl font-bold text-white">Bowler Locked In Secretly!</h3>
-            <p className="text-xs text-slate-300">
-              Hand the device to <span className="font-bold text-amber-300">{actor?.name}</span> to bat.
-            </p>
+        {/* Manual Show/Hide Controls Toggle on Mobile when NOT animating */}
+        {!animationHold && (
+          <div className="mb-1 flex justify-center sm:hidden">
             <button
-              onClick={() => setLocalPhase('bat')}
-              className="mt-4 rounded-2xl bg-amber-400 px-6 py-2.5 font-display text-sm font-extrabold text-slate-950 shadow-lg"
+              type="button"
+              onClick={() => setPanelHidden((h) => !h)}
+              className="glass-dark inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[9px] font-black uppercase tracking-wider text-amber-200"
             >
-              I am {actor?.name} — Show Batting Shots
+              {panelHidden ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+              {panelHidden ? 'Show Controls' : 'View Pitch'}
             </button>
           </div>
-        ) : iAmLocked ? (
-          <div className="glass-dark flex items-center justify-center gap-3 rounded-2xl border border-emerald-400/40 px-5 py-4 text-center shadow-2xl">
-            <CheckCircle2 className="h-6 w-6 text-emerald-400" />
-            <div>
-              <div className="font-display text-base font-bold text-white">Move Locked In!</div>
-              <div className="text-xs text-slate-300">
-                {opponentLocked ? 'Resolving delivery...' : 'Waiting for opponent to lock their secret move...'}
+        )}
+
+        <div
+          className={`transition-all duration-300 ${
+            hideBottom
+              ? 'pointer-events-none translate-y-6 opacity-0 h-0 overflow-hidden'
+              : 'translate-y-0 opacity-100'
+          }`}
+        >
+          {activeRole === 'handoff' ? (
+            <div className="glass-dark animate-pop-in rounded-2xl border border-amber-400/40 p-3.5 text-center shadow-2xl sm:rounded-3xl sm:p-5">
+              <EyeOff className="mx-auto h-6 w-6 text-amber-300" />
+              <h3 className="mt-1 font-display text-lg font-bold text-white">Bowler Locked Secretly!</h3>
+              <p className="text-[11px] text-slate-300">
+                Pass to <span className="font-bold text-amber-300">{actor?.name}</span> to bat.
+              </p>
+              <button
+                onClick={() => setLocalPhase('bat')}
+                className="mt-3 rounded-xl bg-amber-400 px-5 py-2 font-display text-xs font-extrabold text-slate-950 shadow-lg"
+              >
+                Show Batting Shots ({actor?.name})
+              </button>
+            </div>
+          ) : iAmLocked ? (
+            <div className="glass-dark flex items-center justify-center gap-2.5 rounded-2xl border border-emerald-400/40 px-4 py-3 text-center shadow-2xl">
+              <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+              <div>
+                <div className="font-display text-sm font-bold text-white">Move Locked In!</div>
+                <div className="text-[10px] text-slate-300">
+                  {opponentLocked ? 'Resolving delivery...' : 'Waiting for opponent...'}
+                </div>
               </div>
             </div>
-          </div>
-        ) : activeRole === 'bowl' ? (
-          <div className="glass-dark max-h-[44dvh] overflow-y-auto rounded-2xl border border-cyan-400/30 p-2.5 shadow-2xl sm:rounded-3xl sm:p-4">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="rounded-lg bg-cyan-500/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-cyan-300">
-                  BOWLING • {sb.bowler?.name} ({styleLabel})
+          ) : activeRole === 'bowl' ? (
+            <div className="glass-dark rounded-2xl border border-cyan-400/30 p-2 shadow-2xl sm:rounded-3xl sm:p-3.5">
+              <div className="mb-1.5 flex items-center justify-between gap-1.5">
+                <span className="truncate rounded-md bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-cyan-300 sm:text-[10px]">
+                  BOWL • {sb.bowler?.name} ({styleLabel})
                 </span>
-                {opponentLocked && (
-                  <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                    Opponent Ready!
+                {bowlerIsGod && (
+                  <span className="godarko-foil shrink-0 rounded-full border border-yellow-300 px-2 py-0.5 text-[8px] font-black uppercase text-yellow-100 sm:text-[10px]">
+                    GUARANTEED WKT
+                  </span>
+                )}
+                {slayerDuel && (
+                  <span className="shrink-0 rounded-full border border-emerald-300 bg-emerald-700/85 px-2 py-0.5 text-[8px] font-black uppercase text-yellow-200 animate-pulse sm:text-[10px]">
+                    SLAYER DUEL!
                   </span>
                 )}
               </div>
 
-              {bowlerIsGod && (
-                <span className="godarko-foil inline-flex items-center gap-1 rounded-full border border-yellow-300 px-3 py-0.5 text-[10px] font-black uppercase text-yellow-100">
-                  <Crown className="h-3 w-3 text-yellow-300" />
-                  GODARKO ACTIVE — GUARANTEED WICKET!
-                </span>
-              )}
-              {slayerDuel && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-700/80 px-3 py-0.5 text-[10px] font-black uppercase text-yellow-200 animate-pulse">
-                  <Crown className="h-3 w-3 text-yellow-300" />
-                  SLAYER DUEL! SHREYAN CAN OUT GODARKO!
-                </span>
-              )}
-            </div>
-
-            <div className={`grid gap-1.5 ${allowedDeliveries.length === 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3 sm:grid-cols-5'}`}>
-              {allowedDeliveries.map((d) => {
-                const active = selectedDelivery === d.id;
-                return (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => setSelectedDelivery(d.id)}
-                    className={`rounded-xl border p-2.5 text-left transition active:scale-95 ${
-                      active
-                        ? 'border-amber-300 bg-amber-400/20 shadow-[0_0_16px_rgba(250,204,21,0.3)]'
-                        : 'border-white/10 bg-white/5 hover:bg-white/10'
-                    }`}
-                  >
-                    <div className="truncate text-xs font-extrabold text-white">{d.label}</div>
-                    <div className="text-[9px] font-semibold text-slate-300">{d.tip}</div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <button
-              disabled={busy}
-              onClick={handleConfirmBowl}
-              className={`mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 font-display text-sm font-extrabold shadow-lg transition hover:brightness-110 disabled:opacity-50 ${
-                bowlerIsGod
-                  ? 'godarko-foil border border-yellow-300 text-yellow-100'
-                  : 'bg-gradient-to-r from-cyan-400 via-sky-500 to-blue-600 text-slate-950'
-              }`}
-            >
-              {bowlerIsGod ? <Crown className="h-4 w-4 text-yellow-300" /> : <Lock className="h-4 w-4" />}
-              {bowlerIsGod ? `GODARKO Bowl (${selectedDelivery}) — Guaranteed Wicket!` : `Bowl ${selectedDelivery}`}
-            </button>
-          </div>
-        ) : (
-          <div className="glass-dark max-h-[46dvh] overflow-y-auto rounded-2xl border border-amber-400/30 p-2.5 shadow-2xl sm:rounded-3xl sm:p-4">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="rounded-lg bg-amber-400/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-300">
-                  BATTING • {sb.striker?.name}
-                </span>
-                {opponentLocked && (
-                  <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                    Bowler Ready!
-                  </span>
-                )}
-              </div>
-
-              {strikerIsGod && (
-                <span className="godarko-foil inline-flex items-center gap-1 rounded-full border border-yellow-300 px-3 py-0.5 text-[10px] font-black uppercase text-yellow-100">
-                  <Crown className="h-3 w-3 text-yellow-300" />
-                  GODARKO ACTIVE — CANNOT GET OUT • ALL SIXES!
-                </span>
-              )}
-              {slayerDuel && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-700/80 px-3 py-0.5 text-[10px] font-black uppercase text-yellow-200 animate-pulse">
-                  <Crown className="h-3 w-3 text-yellow-300" />
-                  WARNING: SHREYAN PANDA CAN GET GODARKO OUT!
-                </span>
-              )}
-            </div>
-
-            {/* Predict Delivery Strip filtered to active bowler's style */}
-            <div className="mb-2">
-              <div className="mb-1 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                <Target className="h-3 w-3 text-fuchsia-300" />
-                Predict {sb.bowler?.name}'s {styleLabel} Delivery
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {allowedDeliveries.map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => setPrediction(d.id)}
-                    className={`rounded-lg border px-2.5 py-1 text-[10px] font-bold transition ${
-                      prediction === d.id
-                        ? 'border-fuchsia-400 bg-fuchsia-500/25 text-fuchsia-200'
-                        : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_220px]">
-              <div className="grid grid-cols-5 gap-1 sm:gap-1.5">
-                {SHOTS.map((s) => {
-                  const active = selectedShot === s.id;
+              <div className={`grid gap-1 ${allowedDeliveries.length === 4 ? 'grid-cols-4' : 'grid-cols-3 sm:grid-cols-5'}`}>
+                {allowedDeliveries.map((d) => {
+                  const active = selectedDelivery === d.id;
                   return (
                     <button
-                      key={s.id}
+                      key={d.id}
                       type="button"
-                      onClick={() => setSelectedShot(s.id)}
-                      className={`rounded-xl border px-1 py-2 text-center transition active:scale-95 sm:p-2 ${
+                      onClick={() => setSelectedDelivery(d.id)}
+                      className={`rounded-lg border px-1.5 py-1.5 text-center transition active:scale-95 sm:rounded-xl sm:p-2 sm:text-left ${
                         active
-                          ? `border-yellow-200 bg-gradient-to-b ${s.gradient} text-white shadow-lg`
-                          : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
+                          ? 'border-amber-300 bg-amber-400/25 shadow'
+                          : 'border-white/10 bg-white/5 hover:bg-white/10'
                       }`}
                     >
-                      <div className="text-[11px] font-extrabold leading-tight sm:text-xs">{s.label}</div>
-                      <div className="mt-0.5 text-[7px] font-bold leading-none opacity-85 sm:text-[8px]">{s.risk}</div>
+                      <div className="truncate text-[10px] font-extrabold text-white sm:text-xs">{d.label}</div>
+                      <div className="hidden text-[9px] text-slate-300 sm:block">{d.tip}</div>
                     </button>
                   );
                 })}
               </div>
 
-              <TimingMeter
-                active={!strikerIsGod && !iAmLocked}
-                value={lockedTiming ?? 0.5}
-                locked={lockedTiming !== null}
-                onChange={(val) => setLockedTiming(val)}
-              />
+              <button
+                disabled={busy}
+                onClick={handleConfirmBowl}
+                className={`mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-xl py-2 font-display text-xs font-extrabold shadow-lg transition hover:brightness-110 disabled:opacity-50 sm:mt-2 sm:rounded-2xl sm:py-2.5 sm:text-sm ${
+                  bowlerIsGod
+                    ? 'godarko-foil border border-yellow-300 text-yellow-100'
+                    : 'bg-gradient-to-r from-cyan-400 via-sky-500 to-blue-600 text-slate-950'
+                }`}
+              >
+                {bowlerIsGod ? <Crown className="h-3.5 w-3.5 text-yellow-300" /> : <Lock className="h-3.5 w-3.5" />}
+                {bowlerIsGod ? `GODARKO Bowl (${selectedDelivery})` : `Bowl ${selectedDelivery}`}
+              </button>
             </div>
+          ) : (
+            <div className="glass-dark rounded-2xl border border-amber-400/30 p-2 shadow-2xl sm:rounded-3xl sm:p-3.5">
+              {/* Compact header row */}
+              <div className="mb-1.5 flex items-center justify-between gap-1.5">
+                <span className="truncate rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-amber-300 sm:text-[10px]">
+                  BAT • {sb.striker?.name}
+                </span>
+                {strikerIsGod && (
+                  <span className="godarko-foil shrink-0 rounded-full border border-yellow-300 px-2 py-0.5 text-[8px] font-black uppercase text-yellow-100 sm:text-[10px]">
+                    ALL SIXES • UNBEATABLE
+                  </span>
+                )}
+                {slayerDuel && (
+                  <span className="shrink-0 rounded-full border border-emerald-300 bg-emerald-700/85 px-2 py-0.5 text-[8px] font-black uppercase text-yellow-200 animate-pulse sm:text-[10px]">
+                    WARNING: SHREYAN CAN OUT!
+                  </span>
+                )}
+              </div>
 
-            <button
-              disabled={busy}
-              onClick={handleConfirmBat}
-              className={`mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 font-display text-sm font-extrabold shadow-lg transition hover:brightness-110 disabled:opacity-50 ${
-                strikerIsGod
-                  ? 'godarko-foil border border-yellow-300 text-yellow-100'
-                  : 'bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 text-slate-950'
-              }`}
-            >
-              {strikerIsGod ? <Crown className="h-4 w-4 text-yellow-300" /> : <Lock className="h-4 w-4" />}
-              {strikerIsGod
-                ? 'GODARKO SWING — GUARANTEED SIX!'
-                : `Play ${selectedShot} • Guess ${prediction}`}
-            </button>
-          </div>
-        )}
+              {/* When GODARKO bats vs normal bowler, skip Prediction/Shots/Timing to leave 80% of the classroom open! */}
+              {!strikerIsGod && (
+                <>
+                  {/* Compact single-row prediction strip */}
+                  <div className="mb-1.5 flex items-center gap-1 overflow-x-auto pb-0.5">
+                    <Target className="h-3 w-3 shrink-0 text-fuchsia-300" />
+                    {allowedDeliveries.map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => setPrediction(d.id)}
+                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[9px] font-bold transition sm:px-2.5 sm:py-1 sm:text-[10px] ${
+                          prediction === d.id
+                            ? 'border-fuchsia-400 bg-fuchsia-500/30 text-fuchsia-100'
+                            : 'border-white/10 bg-white/5 text-slate-300'
+                        }`}
+                      >
+                        {d.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Shot selector + compact timing bar */}
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[1fr_220px]">
+                    <div className="grid grid-cols-5 gap-1">
+                      {SHOTS.map((s) => {
+                        const active = selectedShot === s.id;
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => setSelectedShot(s.id)}
+                            className={`rounded-lg border px-0.5 py-1.5 text-center transition active:scale-95 sm:rounded-xl sm:p-2 ${
+                              active
+                                ? `border-yellow-200 bg-gradient-to-b ${s.gradient} text-white shadow`
+                                : 'border-white/10 bg-white/5 text-slate-200'
+                            }`}
+                          >
+                            <div className="text-[10px] font-extrabold leading-tight sm:text-xs">{s.label}</div>
+                            <div className="text-[7px] font-bold opacity-85 sm:text-[8px]">{s.risk}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <TimingMeter
+                      active={!strikerIsGod && !iAmLocked}
+                      value={lockedTiming ?? 0.5}
+                      locked={lockedTiming !== null}
+                      onChange={(val) => setLockedTiming(val)}
+                    />
+                  </div>
+                </>
+              )}
+
+              <button
+                disabled={busy}
+                onClick={handleConfirmBat}
+                className={`mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-xl py-2 font-display text-xs font-extrabold shadow-lg transition hover:brightness-110 disabled:opacity-50 sm:mt-2 sm:rounded-2xl sm:py-2.5 sm:text-sm ${
+                  strikerIsGod
+                    ? 'godarko-foil border border-yellow-300 text-yellow-100'
+                    : 'bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 text-slate-950'
+                }`}
+              >
+                {strikerIsGod ? <Crown className="h-4 w-4 text-yellow-300" /> : <Lock className="h-3.5 w-3.5" />}
+                {strikerIsGod
+                  ? 'GODARKO SWING — SIX!'
+                  : `Play ${selectedShot} • Guess ${prediction}`}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

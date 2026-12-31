@@ -56,6 +56,55 @@ test('Custom match overs (e.g. 2 overs = 12 balls) and 12 shop abilities are sup
   assert.ok(match.innings[0].legalBalls <= 12);
 });
 
+test('Milestone celebrations trigger on 50, 100, and Hat-Trick (3 wickets in 3 balls)', () => {
+  const match = createMatch({
+    mode: 'local',
+    maxOvers: 5,
+    player1: { name: 'Milestone XI', godarkoUnlocked: true },
+    player2: { name: 'Bowlers XI', godarkoUnlocked: true },
+  });
+  performToss(match, 'Heads');
+  match.toss.winnerSlot = 0;
+  applyTossDecision(match, 0, 'BAT');
+
+  const godBatSlot = match.players[0].squad.findIndex((p) => p.isGodarko);
+  selectOpeners(match, 0, godBatSlot, godBatSlot === 0 ? 1 : 0);
+  selectBowler(match, 1, 0);
+
+  const inn = getActiveInnings(match);
+  inn.battingStats[godBatSlot].runs = 48;
+  const b50 = resolveDelivery(match, { delivery: 'Yorker' }, { shot: 'Six', prediction: 'Yorker', timing: 0.5 });
+  assert.equal(b50.milestone?.type, 'FIFTY');
+
+  inn.battingStats[godBatSlot].runs = 96;
+  const b100 = resolveDelivery(match, { delivery: 'Yorker' }, { shot: 'Six', prediction: 'Yorker', timing: 0.5 });
+  assert.equal(b100.milestone?.type, 'HUNDRED');
+
+  // Test Hat-Trick with GODARKO bowling against normal batters
+  const m2 = createMatch({
+    mode: 'local',
+    player1: { name: 'Team A', godarkoUnlocked: true },
+    player2: { name: 'Team B' },
+  });
+  performToss(m2, 'Heads');
+  m2.toss.winnerSlot = 0;
+  applyTossDecision(m2, 0, 'BOWL');
+  selectOpeners(m2, 1, 0, 1);
+  const godBowlSlot = m2.players[0].squad.findIndex((p) => p.isGodarko);
+  selectBowler(m2, 0, godBowlSlot);
+
+  let htBall = null;
+  for (let i = 0; i < 3; i++) {
+    const inn2 = getActiveInnings(m2);
+    if (inn2.needsNextBatter) {
+      const avail = inn2.battingStats.find((b) => !b.out && b.slot !== inn2.nonStrikerSlot);
+      selectNextBatter(m2, 1, avail.slot);
+    }
+    htBall = resolveDelivery(m2, { delivery: 'Yorker' }, { shot: 'Defend', prediction: 'Yorker', timing: 0.5 });
+  }
+  assert.equal(htBall.milestone?.type, 'HATTRICK');
+});
+
 test('Official roster has 15 boys (incl. Ravi & Amit Raj) + 6 girls + 4 coin Legends + Shreyan + GODARKO', () => {
   const boys = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && c.gender === 'M');
   const girls = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && c.gender === 'F');

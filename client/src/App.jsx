@@ -34,6 +34,7 @@ export default function App() {
   const [cards, setCards] = useState([]);
   const [shopItems, setShopItems] = useState([]);
   const [muted, setMuted] = useState(false);
+  const [commentaryOn, setCommentaryOn] = useState(true);
 
   // Match & Multiplayer state
   const [match, setMatch] = useState(null);
@@ -105,9 +106,10 @@ export default function App() {
     setBannerEvent({ triggerId, ball });
 
     // Hold covering modals (Next Batter, Bowler Picker, Innings Break, Match Result)
-    // so the full 3D run-up, delivery, stump shatter, and celebration animations play unobstructed!
-    const holdMs =
-      ball.shreyanSlayedGodarko || ball.godarkoEvent === 'bowling'
+    // AND slide bottom controls out of view so the full 3D classroom animation shines!
+    const holdMs = ball.milestone
+      ? 3800
+      : ball.shreyanSlayedGodarko || ball.godarkoEvent === 'bowling'
         ? 3400
         : ball.isWicket
           ? 2900
@@ -126,12 +128,31 @@ export default function App() {
       setBannerEvent(null);
     }, Math.max(2400, holdMs - 200));
 
-    if (ball.shreyanSlayedGodarko || ball.godarkoEvent) soundEngine.godarkoFanfare();
+    // Crazy Stadium SFX + Live Spoken Commentary!
+    if (ball.milestone) soundEngine.milestoneFanfare();
+    else if (ball.shreyanSlayedGodarko || ball.godarkoEvent) soundEngine.godarkoFanfare();
     else if (ball.isWicket) soundEngine.wicketShatter();
+    else if (ball.missedSix) soundEngine.swingAndMiss();
     else if (ball.runs === 6) soundEngine.sixCelebration();
     else if (ball.runs === 4) soundEngine.fourCelebration();
-    else if (ball.runs >= 1) soundEngine.batCrack(0.6);
+    else if (ball.runs >= 1) soundEngine.batCrack(0.65);
     else soundEngine.pitchBounce();
+
+    // Speak hype commentary on big events (milestones, 6, 4, W, Swing & Miss, GODARKO, Shreyan Slayer)
+    if (
+      ball.milestone ||
+      ball.shreyanSlayedGodarko ||
+      ball.godarkoEvent ||
+      ball.isWicket ||
+      ball.missedSix ||
+      ball.runs >= 4
+    ) {
+      soundEngine.speak(ball.commentary, {
+        urgent: true,
+        rate: ball.milestone || ball.shreyanSlayedGodarko ? 1.08 : 1.15,
+        pitch: ball.isWicket || ball.runs === 6 ? 1.18 : 1.05,
+      });
+    }
 
     if (ball.overEnded) {
       showQuickToast('Over Complete! Strike rotated to the other end.');
@@ -287,6 +308,12 @@ export default function App() {
     const next = !muted;
     setMuted(next);
     soundEngine.setMuted(next);
+  };
+
+  const handleToggleCommentary = () => {
+    const next = !commentaryOn;
+    setCommentaryOn(next);
+    soundEngine.setCommentaryEnabled(next);
   };
 
   const handleOpenRegister = (mode) => {
@@ -831,6 +858,11 @@ export default function App() {
               onSendReaction={handleSendReaction}
               reactions={reactions}
               busy={busy || animationHold}
+              animationHold={animationHold}
+              muted={muted}
+              onToggleMute={handleToggleMute}
+              commentaryOn={commentaryOn}
+              onToggleCommentary={handleToggleCommentary}
               opponentConnected={opponentConnected}
               roomCode={roomCode}
             />

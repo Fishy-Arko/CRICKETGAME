@@ -211,7 +211,8 @@ function BurstParticles({ active, color = '#facc15', secondaryColor = '#a855f7',
 function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', goldBat = false, neonBall = false, batSkin = 'default_bat', ballSkin = 'default_ball' }) {
   const theme = CLASSROOM_THEMES[themeKey] || CLASSROOM_THEMES.classic_green;
   const activeBallLook = BALL_SKINS[ballSkin] || (neonBall ? BALL_SKINS.neon_ball : BALL_SKINS.default_ball);
-  const { camera } = useThree();
+  const { camera, size } = useThree();
+  const isPortrait = size.width < size.height * 0.9;
 
   // Live Blackboard CanvasTexture
   const boardObj = useMemo(() => createBlackboardCanvas(), []);
@@ -451,27 +452,38 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       ballVfxRef.current.scale.setScalar(flicker);
     }
 
+    // Auto-adapt FOV on portrait mobile screens so the entire pitch, stumps, batsman, bowler & blackboard fit!
+    const targetFov = isPortrait ? 68 : 50;
+    if (Math.abs(camera.fov - targetFov) > 0.5) {
+      camera.fov = targetFov;
+      camera.updateProjectionMatrix();
+    }
+
     // Smooth dynamic camera movement
     if (godBeam && phaseRef.current !== 'idle') {
-      desiredCam.set(Math.sin(t * 1.8) * 6.5, 4.4, 9.5);
-      lookTarget.set(0, 1.6, BATTING_Z + 1);
+      desiredCam.set(Math.sin(t * 1.8) * (isPortrait ? 5.2 : 6.5), isPortrait ? 4.8 : 4.4, isPortrait ? 12.2 : 9.5);
+      lookTarget.set(0, isPortrait ? 0.5 : 1.6, BATTING_Z + 1.5);
     } else if (phaseRef.current === 'outcome' && ev?.runs === 6) {
-      desiredCam.set(2.5, 4.8, 10.8);
-      lookTarget.set(ballRef.current?.position.x * 0.35 || 0, Math.max(1.8, (ballRef.current?.position.y || 2) * 0.55), ballRef.current?.position.z * 0.3 || 0);
+      desiredCam.set(2.5, isPortrait ? 5.2 : 4.8, isPortrait ? 13.5 : 10.8);
+      lookTarget.set(ballRef.current?.position.x * 0.35 || 0, Math.max(1.2, (ballRef.current?.position.y || 2) * 0.55), ballRef.current?.position.z * 0.3 || 0);
     } else if (phaseRef.current === 'outcome' && ev?.isWicket) {
-      desiredCam.set(2.6, 2.4, -1.8);
+      desiredCam.set(2.6, 2.5, isPortrait ? 1.5 : -1.8);
       lookTarget.set(0, 0.85, BATTING_Z - 0.5);
     } else if (cameraMode === 'batting') {
-      desiredCam.set(1.2, 2.55, -8.8);
-      lookTarget.set(0, 1.3, 4.5);
+      desiredCam.set(isPortrait ? 0.9 : 1.2, isPortrait ? 2.9 : 2.55, isPortrait ? -10.2 : -8.8);
+      lookTarget.set(0, 1.0, 4.5);
     } else if (cameraMode === 'bowler') {
-      desiredCam.set(0.9, 3.1, 10.6);
-      lookTarget.set(0, 1.6, BATTING_Z);
+      desiredCam.set(0.9, 3.2, isPortrait ? 13.0 : 10.6);
+      lookTarget.set(0, isPortrait ? 0.4 : 1.6, BATTING_Z);
     } else if (cameraMode === 'blackboard') {
-      desiredCam.set(0, 4.2, 5.2);
-      lookTarget.set(0, 3.7, -13.5);
+      desiredCam.set(0, 4.2, isPortrait ? 9.0 : 5.2);
+      lookTarget.set(0, 3.8, -13.5);
+    } else if (isPortrait) {
+      // Portrait phone framing: pulls back & shifts aim slightly higher so pitch + players sit cleanly above bottom controls!
+      desiredCam.set(Math.sin(t * 0.14) * 0.6, 5.1, 13.8);
+      lookTarget.set(0, -0.35, -3.2);
     } else {
-      // Broadcast cinematic classroom framing showing pitch, players & live blackboard!
+      // Broadcast desktop framing showing pitch, players & live blackboard
       desiredCam.set(Math.sin(t * 0.16) * 0.9, 4.35, 11.4);
       lookTarget.set(0, 1.9, -4.5);
     }

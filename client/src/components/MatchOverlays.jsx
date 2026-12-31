@@ -10,7 +10,14 @@ export function EventBanner({ event }) {
   let sub = '';
   let style = 'from-amber-400 via-yellow-400 to-orange-500 text-slate-950';
 
-  if (b.shreyanSlayedGodarko) {
+  if (b.milestone) {
+    title = b.milestone.title;
+    sub = b.milestone.sub;
+    style =
+      b.milestone.type === 'HATTRICK' || b.milestone.type === '5_WICKETS' || b.milestone.type === '3_WICKETS'
+        ? 'from-rose-600 via-amber-500 to-purple-700 text-white border-2 border-yellow-300'
+        : 'from-amber-400 via-yellow-300 to-emerald-400 text-slate-950 border-2 border-white';
+  } else if (b.shreyanSlayedGodarko) {
     title = 'GODARKO FALLS!';
     sub = `SHREYAN PANDA DISMISSES THE LEGEND (${b.wicketType})!`;
     style = 'from-emerald-600 via-teal-600 to-amber-500 text-white border-2 border-yellow-300';

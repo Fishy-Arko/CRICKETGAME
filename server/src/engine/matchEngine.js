@@ -422,6 +422,10 @@ function formatOvers(legalBalls) {
   return `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
 }
 
+function pickRandom(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
 function pickCommentary({
   delivery,
   shot,
@@ -439,48 +443,106 @@ function pickCommentary({
   shreyanSlayedGodarko,
   clash,
   missedSix,
+  milestone,
 }) {
   if (shreyanSlayedGodarko) {
-    return `HISTORY MADE!! Legendary SHREYAN PANDA breaks GODARKO's invincibility and dismisses him (${wicketType})!!`;
+    return pickRandom([
+      `UNBELIEVABLE!! SHREYAN PANDA SHATTERS THE MYTH! GODARKO IS OUT (${wicketType})! CALL THE PRINCIPAL!!`,
+      `HISTORY WRITTEN ON THE BLACKBOARD! Legendary SHREYAN PANDA dismisses GODARKO (${wicketType})!`,
+      `THE CLASSROOM HAS LOST ITS MIND! SHREYAN PANDA JUST SENT GODARKO BACK TO THE BENCH!`,
+    ]);
+  }
+  if (milestone?.type === 'HATTRICK') {
+    return `HAT-TRICK!! ${bowlerName} takes THREE IN THREE! The benches are literally shaking!`;
+  }
+  if (milestone?.type === 'HUNDRED') {
+    return `CENTURY FOR ${batterName.toUpperCase()}!! 100 RUNS! Chalk confetti everywhere — absolute classroom royalty!`;
+  }
+  if (milestone?.type === 'FIFTY') {
+    return `HALF-CENTURY!! ${batterName} brings up a blazing 50! Raise the golden ruler bat!`;
+  }
+  if (milestone?.type === '5_WICKETS') {
+    return `FIVE-WICKET HAUL!! ${bowlerName} is demolishing the entire batting order! Unstoppable!`;
+  }
+  if (milestone?.type === '3_WICKETS') {
+    return `THREE WICKETS FOR ${bowlerName}! A sensational spell echoing down the school corridor!`;
   }
   if (clash) {
-    return `GODARKO vs GODARKO! Unstoppable shockwave launches the ${delivery} out of the classroom for SIX!`;
+    return `GODARKO vs GODARKO!! A cosmic shockwave rockets the ${delivery} clean out of the window for SIX!`;
   }
   if (isGodarkoBat) {
-    return `GODARKO IS INVINCIBLE! Effortlessly smashes ${bowlerName}'s ${delivery} straight out the window for SIX!`;
+    return pickRandom([
+      `GODARKO IS UNREAL! Obliterates ${bowlerName}'s ${delivery} straight into orbit for SIX!`,
+      `BOOM! SIX MORE! GODARKO treats ${bowlerName}'s ${delivery} like a paper plane!`,
+      `NO MERCY! GODARKO smashes that ${delivery} past the playground wall for a colossal SIX!`,
+    ]);
   }
   if (isGodarkoBowl) {
-    return `GODARKO STRIKES! Unplayable ${delivery} shatters the stumps — ${batterName} is OUT!`;
+    return pickRandom([
+      `STUMPS VAPORIZED! GODARKO's unplayable ${delivery} sends ${batterName} straight back to the desks!`,
+      `WICKET!! Purple-gold thunder from GODARKO leaves ${batterName} frozen!`,
+      `CLEANED UP! Nobody survives a GODARKO ${delivery}! Timber flies everywhere!`,
+    ]);
   }
   if (isExtra) {
-    return `${extraType}! ${bowlerName} loses line near the desks — +1 extra run and re-bowl!`;
+    return pickRandom([
+      `${extraType}! ${bowlerName} sprayed it near the dustbin — free extra run and re-bowl!`,
+      `Oops! ${extraType}! That ${delivery} slipped right off the chalk dust — +1 run!`,
+    ]);
   }
   if (isWicket) {
     if (wicketType === 'Run Out') {
-      return `RUN OUT! Sharp classroom fielding beats the dive — ${batterName} heads back!`;
+      return pickRandom([
+        `RUN OUT!! Bullet throw off the back bench catches ${batterName} short!`,
+        `DIRECT HIT! Sharp classroom fielding sends ${batterName} packing!`,
+      ]);
     }
-    return `OUT! (${wicketType}) ${bowlerName}'s ${delivery} beats ${batterName}'s ${shot}! The students erupt!`;
+    return pickRandom([
+      `OUT!! (${wicketType}) ${bowlerName}'s wicked ${delivery} traps ${batterName}! The whole class ERUPTS!`,
+      `TIMBER!! ${bowlerName} outsmarts ${batterName}'s ${shot} with a peach of a ${delivery}!`,
+      `GOT 'EM!! Big roar across the desks — ${batterName} is walking back (${wicketType})!`,
+    ]);
   }
   if (missedSix) {
-    return `Swing and a MISS! ${batterName} went all-in for a SIX against the ${delivery} and missed it completely!`;
+    return pickRandom([
+      `WHOOSH! Fresh air! ${batterName} swung for the sky on that ${delivery} and missed completely!`,
+      `SWING AND A MISS! ${bowlerName} laughs as the ${delivery} whizzes past the bat!`,
+      `All-in gamble fails! ${batterName} wanted a SIX, got pure classroom breeze instead!`,
+    ]);
   }
   if (runs === 6) {
-    const tag = predictionCorrect ? 'Predicted to perfection!' : 'Sweet-spot launch!';
-    return `MASSIVE SIX! ${batterName} sends the ${delivery} flying over the back benches! ${tag}`;
+    return pickRandom([
+      `HUGE SIX!! ${batterName} launches the ${delivery} straight over the last bench! ${predictionCorrect ? 'Read like a topper!' : 'Pure muscle!'}`,
+      `OUTTA THE ROOM!! Watch the windowpanes — ${batterName} cranks ${bowlerName} for a MASSIVE SIX!`,
+      `KABOOM! SIX RUNS! That ${delivery} is still flying above the school courtyard!`,
+    ]);
   }
   if (runs === 4) {
-    return `CRACKING FOUR! ${batterName} drills ${bowlerName}'s ${delivery} past the desks to the wall!`;
+    return pickRandom([
+      `CRACKING FOUR! ${batterName} rockets the ${delivery} past the front row to the wall!`,
+      `BULLET TO THE BOUNDARY! Sweet timing off ${bowlerName}'s ${delivery} — FOUR runs!`,
+      `PIERCED THE DESKS! Classic classroom drive by ${batterName} for FOUR!`,
+    ]);
   }
   if (runs === 2) {
-    return `Clever running! ${batterName} works it into the aisle gap for a quick double.`;
+    return pickRandom([
+      `Quick double! ${batterName} threads it down the middle aisle for TWO.`,
+      `Smart hustle! ${batterName} steals a sharp two between the benches.`,
+    ]);
   }
   if (runs === 1) {
-    return `Tidy single! ${batterName} nudges the ${delivery} safely and rotates strike.`;
+    return pickRandom([
+      `Tidy single! ${batterName} taps the ${delivery} and rotates strike.`,
+      `Easy one! Good cricket keeping the scoreboard ticking.`,
+    ]);
   }
   if (timingQuality === 'mistimed') {
-    return `Dot ball! ${batterName} mistimed that ${shot} against the ${delivery}.`;
+    return `Dot ball! ${batterName} mistimed that ${shot} against the ${delivery} — pressure rises!`;
   }
-  return `Solid dot! ${bowlerName} keeps it tight with a sharp ${delivery}.`;
+  return pickRandom([
+    `Solid dot! ${bowlerName} pins ${batterName} back with a disciplined ${delivery}.`,
+    `No run! Great energy in the classroom field off that ${delivery}.`,
+  ]);
 }
 
 export function resolveDelivery(match, bowlerMove, batterMove) {
@@ -704,6 +766,8 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
 
   const batterStat = innings.battingStats[innings.strikerSlot];
   const bowlerStat = innings.bowlingStats[innings.bowlerSlot];
+  const prevBatterRuns = batterStat.runs;
+  const prevBowlerWickets = bowlerStat.wickets;
   batterStat.didBat = true;
 
   if (isExtra) {
@@ -744,6 +808,30 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     }
   }
 
+  // Detect special milestone celebrations: 50, 100, 3-Wicket Haul, 5-Wicket Haul, Hat-Trick!
+  let milestone = null;
+  if (!isExtra) {
+    if (isWicket && wicketType !== 'Run Out') {
+      const legalRecent = [...innings.allBalls.filter((b) => !b.isExtra).slice(-2)];
+      const isHatTrick =
+        legalRecent.length === 2 &&
+        legalRecent.every((b) => b.isWicket && b.wicketType !== 'Run Out' && b.bowlerName === bowler.name);
+      if (isHatTrick) {
+        milestone = { type: 'HATTRICK', title: 'HAT-TRICK!!', sub: `${bowler.name} • 3 in 3!`, playerName: bowler.name };
+      } else if (prevBowlerWickets < 5 && bowlerStat.wickets >= 5) {
+        milestone = { type: '5_WICKETS', title: 'FIVE-FOR!! 5 WKTS', sub: `${bowler.name} (${bowlerStat.wickets}/${bowlerStat.runsConceded})`, playerName: bowler.name };
+      } else if (prevBowlerWickets < 3 && bowlerStat.wickets >= 3) {
+        milestone = { type: '3_WICKETS', title: '3-WICKET HAUL!', sub: `${bowler.name} is on FIRE!`, playerName: bowler.name };
+      }
+    } else if (!isWicket) {
+      if (prevBatterRuns < 100 && batterStat.runs >= 100) {
+        milestone = { type: 'HUNDRED', title: 'CENTURY!! 100', sub: `${batter.name} • ${batterStat.runs} (${batterStat.balls})`, playerName: batter.name };
+      } else if (prevBatterRuns < 50 && batterStat.runs >= 50) {
+        milestone = { type: 'FIFTY', title: 'HALF-CENTURY! 50', sub: `${batter.name} • ${batterStat.runs} (${batterStat.balls})`, playerName: batter.name };
+      }
+    }
+  }
+
   const label = isExtra
     ? (extraType === 'Wide' ? 'WD' : 'NB')
     : isWicket
@@ -768,6 +856,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     isWicket,
     wicketType,
     missedSix,
+    milestone,
     label,
     batterName: batter.name,
     bowlerName: bowler.name,
@@ -795,6 +884,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
       shreyanSlayedGodarko,
       clash,
       missedSix,
+      milestone,
     }),
   };
 

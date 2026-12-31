@@ -38,11 +38,11 @@ export function TimingMeter({ active = true, value, onChange, locked = false }) 
   const qualityColor = accuracy >= 0.78 ? 'text-emerald-300' : accuracy >= 0.45 ? 'text-amber-300' : 'text-rose-300';
 
   return (
-    <div className="rounded-xl border border-white/10 bg-black/45 px-3 py-2">
-      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+    <div className="rounded-lg border border-white/10 bg-black/45 px-2 py-1 sm:rounded-xl sm:px-3 sm:py-2">
+      <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider sm:text-[10px]">
         <span className="flex items-center gap-1 text-slate-300">
-          <Target className="h-3 w-3 text-amber-300" />
-          Timing Meter {locked ? '(Locked)' : '• Tap to Lock'}
+          <Target className="h-2.5 w-2.5 text-amber-300 sm:h-3 sm:w-3" />
+          Timing {locked ? '(Locked)' : '• Tap'}
         </span>
         <span className={qualityColor}>{qualityLabel}</span>
       </div>
@@ -51,7 +51,7 @@ export function TimingMeter({ active = true, value, onChange, locked = false }) 
         type="button"
         disabled={locked}
         onClick={() => onChange(Number(cursor.toFixed(2)))}
-        className="relative mt-1.5 h-8 w-full overflow-hidden rounded-full border border-white/25 sm:h-6"
+        className="relative mt-1 h-6 w-full overflow-hidden rounded-full border border-white/25"
         style={{
           background:
             'linear-gradient(90deg, #dc2626 0%, #f59e0b 28%, #22c55e 44%, #4ade80 50%, #22c55e 56%, #f59e0b 72%, #dc2626 100%)',
