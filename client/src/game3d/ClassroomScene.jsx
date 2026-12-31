@@ -336,6 +336,9 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
   const authorityRef = useRef();
   const eventTimeRef = useRef(0);
   const shakeRef = useRef(0);
+  const authorityStageRef = useRef('none'); // none | running | parked
+  const recessTriggeredRef = useRef(false);
+  const catchOutAppliedRef = useRef(false);
 
   const [bowlerState, setBowlerState] = useState('idle');
   const [batterState, setBatterState] = useState('idle');
@@ -374,6 +377,9 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
     setPowerFlicker(animEvent.ball?.unexpectedEvent?.type === 'POWER_CUT');
     setActiveUnexpected(animEvent.ball?.unexpectedEvent?.type || null);
     eventTimeRef.current = 0;
+    authorityStageRef.current = 'none';
+    recessTriggeredRef.current = false;
+    catchOutAppliedRef.current = false;
   }, [animEvent]);
 
   const lookTarget = useMemo(() => new THREE.Vector3(0, 1.6, -2.5), []);
@@ -512,11 +518,20 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         if (authorityRef.current) {
           authorityRef.current.position.x = THREE.MathUtils.lerp(14.8, 10.6, Math.min(1, tOut / 0.9));
         }
-        // Every player on the pitch sprints to the left & right side benches pretending to study!
-        setBatterState(sk < 0.98 ? 'run' : 'idle');
-        setNonStrikerState(sk < 0.98 ? 'run' : 'idle');
-        setBowlerState(sk < 0.98 ? 'runup' : 'idle');
-        setCatchFielderState(sk < 0.98 ? 'run' : 'idle');
+        // Only trigger React anim state changes ONCE per transition (NEVER every frame!)
+        if (sk < 0.98 && authorityStageRef.current !== 'running') {
+          authorityStageRef.current = 'running';
+          setBatterState('run');
+          setNonStrikerState('run');
+          setBowlerState('runup');
+          setCatchFielderState('run');
+        } else if (sk >= 0.98 && authorityStageRef.current !== 'parked') {
+          authorityStageRef.current = 'parked';
+          setBatterState('idle');
+          setNonStrikerState('idle');
+          setBowlerState('idle');
+          setCatchFielderState('idle');
+        }
         if (strikerGroupRef.current) {
           strikerGroupRef.current.position.x = THREE.MathUtils.lerp(0.38, -8.8, sk);
           strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.25, -4.4, sk);
@@ -540,7 +555,8 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         if (fieldersGroupRef.current) {
           fieldersGroupRef.current.position.x = THREE.MathUtils.lerp(0, 2.2, sk);
         }
-      } else if (activeUnexpected === 'RECESS_BELL') {
+      } else if (activeUnexpected === 'RECESS_BELL' && !recessTriggeredRef.current) {
+        recessTriggeredRef.current = true;
         setCrowdCheer(true);
       }
 
@@ -563,7 +579,10 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
             catchFielderRef.current.position.x = THREE.MathUtils.lerp(-5.8, -3.5, Math.min(1, tOut / 0.72));
             catchFielderRef.current.position.z = THREE.MathUtils.lerp(-2.5, -1.8, Math.min(1, tOut / 0.72));
           }
-          if (tOut > 0.92) setBatterState('out');
+          if (tOut > 0.92 && !catchOutAppliedRef.current) {
+            catchOutAppliedRef.current = true;
+            setBatterState('out');
+          }
         } else if (isRunOut) {
           shatterTimeRef.current = Math.max(0, tOut - 0.52);
           const rk = Math.min(1, tOut / 0.75);
@@ -582,7 +601,8 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
               ballRef.current.position.set(THREE.MathUtils.lerp(4.2, 0, tk), THREE.MathUtils.lerp(0.9, 0.6, tk), THREE.MathUtils.lerp(0.5, BATTING_Z - 0.45, tk));
             }
           }
-          if (tOut > 0.85) {
+          if (tOut > 0.85 && !catchOutAppliedRef.current) {
+            catchOutAppliedRef.current = true;
             setBatterState('out');
             setNonStrikerState('idle');
           }
@@ -675,6 +695,9 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         setPowerFlicker(false);
         setActiveUnexpected(null);
         setUmpireState('idle');
+        authorityStageRef.current = 'none';
+        recessTriggeredRef.current = false;
+        catchOutAppliedRef.current = false;
         if (doorPivotRef.current) doorPivotRef.current.rotation.y = 0;
         if (authorityRef.current) authorityRef.current.position.x = 15.2;
         if (bowlerGroupRef.current) bowlerGroupRef.current.position.set(0.1, 0, BOWLING_Z);
