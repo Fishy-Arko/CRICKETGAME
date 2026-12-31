@@ -11,12 +11,14 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApply
   const ownedSet = new Set(profile?.ownedCardIds || []);
   const teamSet = new Set(profile?.activeTeamIds || []);
 
-  // Track which playerGroups currently have their LEGENDARY card in the Playing XI
-  const activeLegendGroups = new Set(
-    cards
-      .filter((c) => teamSet.has(c.id) && c.rarity === 'Legendary' && c.playerGroup)
-      .map((c) => c.playerGroup)
-  );
+  // Track highest active rarity per playerGroup: Legendary (3) > Rare (2) > Common (1)
+  const rarityRank = (r) => (r === 'Legendary' ? 3 : r === 'Rare' ? 2 : 1);
+  const maxActiveRankByGroup = new Map();
+  cards.forEach((c) => {
+    if (!teamSet.has(c.id) || !c.playerGroup) return;
+    const prev = maxActiveRankByGroup.get(c.playerGroup) || 0;
+    if (rarityRank(c.rarity) > prev) maxActiveRankByGroup.set(c.playerGroup, rarityRank(c.rarity));
+  });
 
   const filteredCards = cards.filter((c) => {
     if (filterGender !== 'All' && !c.isGodarko && !c.isShreyanLegend && c.gender !== filterGender) return false;
@@ -112,14 +114,15 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApply
               (card.isGodarko && profile?.godarkoUnlocked) ||
               (card.isShreyanLegend && profile?.shreyanUnlocked);
             const selected = teamSet.has(card.id);
-            const blockedByLegend =
-              card.rarity !== 'Legendary' && card.playerGroup && activeLegendGroups.has(card.playerGroup);
+            const groupMaxRank = card.playerGroup ? (maxActiveRankByGroup.get(card.playerGroup) || 0) : 0;
+            const blockedByHigher = groupMaxRank > rarityRank(card.rarity);
+            const blockerLabel = groupMaxRank === 3 ? 'Legend in XI 🔒' : 'Rare in XI 🔒';
 
             let actionLabel = 'Locked';
             let onAction;
             if (owned) {
-              if (blockedByLegend) {
-                actionLabel = 'Legend in XI 🔒';
+              if (blockedByHigher) {
+                actionLabel = blockerLabel;
                 onAction = undefined;
               } else {
                 actionLabel = selected ? 'In XI ✓' : 'Add to XI';
@@ -158,10 +161,10 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApply
                   upgradeLabel={upgradeLabel}
                   onUpgrade={owned && !card.isGodarko && cardLevel < 5 && onUpgradeCard ? () => onUpgradeCard(card.id) : undefined}
                 />
-                {blockedByLegend && (
+                {blockedByHigher && (
                   <div className="pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2 rounded-xl border border-amber-300/60 bg-slate-950/90 px-2 py-1.5 text-center text-[10px] font-extrabold text-amber-200 shadow-lg">
                     <Lock className="mx-auto mb-0.5 h-3.5 w-3.5 text-amber-300" />
-                    Legendary version active in XI
+                    {groupMaxRank === 3 ? 'Legendary version active in XI' : 'Rare version active in XI'}
                   </div>
                 )}
                 {!owned && card.shopPrice > 0 && (

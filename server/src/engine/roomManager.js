@@ -1,6 +1,7 @@
 import { db } from '../db/store.js';
 import { MAX_CARD_LEVEL } from '../db/seedData.js';
 import {
+  activatePowerOver,
   applyTossDecision,
   buildClientView,
   createMatch,
@@ -159,7 +160,10 @@ class RoomManager {
           const room = {
             roomCode,
             status: 'waiting', // waiting | ready | playing
+            isPublic: Boolean(payload.isPublic),
             maxOvers: Math.max(1, Math.min(20, Math.round(Number(payload.maxOvers) || 5))),
+            pitchCondition: payload.pitchCondition || null,
+            chaosRules: Array.isArray(payload.chaosRules) ? payload.chaosRules : [],
             createdAt: Date.now(),
             updatedAt: Date.now(),
             players: [
@@ -228,6 +232,8 @@ class RoomManager {
             mode: 'multiplayer',
             roomCode,
             maxOvers: room.maxOvers || 5,
+            pitchCondition: room.pitchCondition || null,
+            chaosRules: room.chaosRules || [],
             player1: room.players[0],
             player2: room.players[1],
           });
@@ -520,6 +526,39 @@ class RoomManager {
         room.updatedAt = Date.now();
         io.to(room.roomCode).emit('room:update', this.publicRoomState(room));
         ack({ ok: true });
+      });
+
+      // List public open rooms so friends can join without typing a code!
+      socket.on('rooms:list', (_, ack = () => {}) => {
+        const open = [];
+        for (const room of this.rooms.values()) {
+          if (room.isPublic && room.status === 'waiting' && room.players[0]?.connected) {
+            open.push({
+              roomCode: room.roomCode,
+              hostName: room.players[0].name,
+              maxOvers: room.maxOvers,
+              pitchCondition: room.pitchCondition,
+              chaosCount: (room.chaosRules || []).length,
+            });
+          }
+        }
+        ack({ ok: true, rooms: open.slice(0, 12) });
+      });
+
+      // Online Captain's Power Over (Double Runs / Thunder Over)
+      socket.on('match:powerOver', (payload = {}, ack = () => {}) => {
+        try {
+          const ctx = this.socketToRoom.get(socket.id);
+          if (!ctx || ctx.slot < 0) return ack({ ok: false, error: 'Only players can call a Power Over.' });
+          const room = this.getRoom(ctx.roomCode);
+          if (!room?.match) return ack({ ok: false, error: 'No active match.' });
+          const result = activatePowerOver(room.match, ctx.slot, payload.type);
+          const state = this.publicRoomState(room);
+          io.to(room.roomCode).emit('room:update', state);
+          ack({ ok: true, powerOver: result, room: state });
+        } catch (err) {
+          ack({ ok: false, error: err.message });
+        }
       });
 
       // Explicit Spectator join (friends sit in the classroom desks & watch live!)

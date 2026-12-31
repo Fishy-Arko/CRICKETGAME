@@ -141,6 +141,7 @@ class DataStore {
       careerStats: {},
       captainId: null,
       matchHistory: [],
+      difficultyStats: {},
       wins: 0,
       losses: 0,
       ties: 0,
@@ -221,6 +222,7 @@ class DataStore {
       if (!p.loginStreak || typeof p.loginStreak !== 'object') p.loginStreak = { days: 0, lastClaimDate: '' };
       if (!p.careerStats || typeof p.careerStats !== 'object') p.careerStats = {};
       if (!Array.isArray(p.matchHistory)) p.matchHistory = [];
+      if (!p.difficultyStats || typeof p.difficultyStats !== 'object') p.difficultyStats = {};
       if (p.captainId === undefined) p.captainId = null;
       if (displayName && displayName.trim()) {
         p.displayName = sanitizeName(displayName, p.displayName);
@@ -256,6 +258,7 @@ class DataStore {
       careerStats: row.career_stats || {},
       captainId: row.captain_id || null,
       matchHistory: Array.isArray(row.match_history) ? row.match_history : [],
+      difficultyStats: row.difficulty_stats || {},
       wins: row.wins,
       losses: row.losses,
       ties: row.ties,
@@ -298,6 +301,7 @@ class DataStore {
         career_stats: profile.careerStats || {},
         captain_id: profile.captainId || null,
         match_history: Array.isArray(profile.matchHistory) ? profile.matchHistory : [],
+        difficulty_stats: profile.difficultyStats || {},
         wins: profile.wins,
         losses: profile.losses,
         ties: profile.ties,

@@ -12,6 +12,7 @@ export function CharacterRig({
   rotation = [0, 0, 0],
   jerseyColor = '#2563eb',
   accentColor = '#60a5fa',
+  jerseyNumber = null,
   skinColor = '#d9a06c',
   hairColor = '#1e1b18',
   isGodarko = false,
@@ -256,6 +257,26 @@ export function CharacterRig({
           <boxGeometry args={[0.48, 0.14, 0.02]} />
           <meshStandardMaterial color={trim} roughness={0.4} metalness={isGodarko ? 0.6 : 0.1} />
         </mesh>
+
+        {/* Crisp Back Jersey Number Plaque (visible on active cricketers!) */}
+        {jerseyNumber !== null && !isGodarko && role !== 'spectator' && role !== 'umpire' && (
+          <group position={[0, 1.14, -0.162]}>
+            <mesh>
+              <boxGeometry args={[0.24, 0.24, 0.015]} />
+              <meshStandardMaterial color={trim} roughness={0.4} />
+            </mesh>
+            <mesh position={[0, 0, -0.01]}>
+              <boxGeometry args={[0.045, 0.16, 0.012]} />
+              <meshStandardMaterial color={shirt} />
+            </mesh>
+            {Number(jerseyNumber) >= 10 && (
+              <mesh position={[0.06, 0, -0.01]}>
+                <boxGeometry args={[0.045, 0.16, 0.012]} />
+                <meshStandardMaterial color={shirt} />
+              </mesh>
+            )}
+          </group>
+        )}
 
         {/* GODARKO Royal Cape */}
         {isGodarko && (

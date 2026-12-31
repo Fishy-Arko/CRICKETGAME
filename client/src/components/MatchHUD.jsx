@@ -393,8 +393,8 @@ export function MatchHUD({
           </div>
         </div>
 
-        {/* Live Bonus Challenge & Captain's Power Over Bar */}
-        {!isSpectator && !isMultiplayer && (sb.bonusChallenge || (onActivatePowerOver && sb.powerOverBalls === 0 && ((activeRole === 'bat' && !sb.powerOverUsedBat) || (activeRole === 'bowl' && !sb.powerOverUsedBowl)))) && (
+        {/* Live Bonus Challenge & Captain's Power Over Bar (Works Offline AND Online Multiplayer!) */}
+        {!isSpectator && (sb.bonusChallenge || (onActivatePowerOver && sb.powerOverBalls === 0 && ((activeRole === 'bat' && !sb.powerOverUsedBat) || (activeRole === 'bowl' && !sb.powerOverUsedBowl)))) && (
           <div className="flex flex-wrap items-center justify-center gap-1.5">
             {sb.bonusChallenge && (
               <span className="animate-pulse rounded-full border border-yellow-300/70 bg-amber-500/25 px-3 py-0.5 text-[10px] font-black text-yellow-200 shadow">

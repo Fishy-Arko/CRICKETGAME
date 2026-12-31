@@ -12,6 +12,8 @@ export function RegistrationModal({
   onCreateRoom,
   onJoinRoom,
   onSpectateRoom,
+  openRooms = [],
+  onRefreshOpenRooms,
   waitingRoom = null,
   busy = false,
   error = '',
@@ -23,6 +25,7 @@ export function RegistrationModal({
   const [maxOvers, setMaxOvers] = useState(5);
   const [pitchCondition, setPitchCondition] = useState('');
   const [chaosRules, setChaosRules] = useState([]);
+  const [isPublicRoom, setIsPublicRoom] = useState(true);
   const [joinCode, setJoinCode] = useState('');
   const [mpAction, setMpAction] = useState('create'); // create | join
   const [copied, setCopied] = useState(false);
@@ -199,7 +202,7 @@ export function RegistrationModal({
                 </div>
               </div>
 
-              {mode !== 'multiplayer' && pitchConditions.length > 0 && (
+              {pitchConditions.length > 0 && (
                 <div>
                   <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
                     Classroom Pitch Condition
@@ -231,7 +234,7 @@ export function RegistrationModal({
                 </div>
               )}
 
-              {mode !== 'multiplayer' && chaosModifiers.length > 0 && (
+              {chaosModifiers.length > 0 && (
                 <div>
                   <label className="text-[11px] font-bold uppercase tracking-wider text-fuchsia-300">
                     Chaos Sandbox Modifiers (Optional)
@@ -259,6 +262,18 @@ export function RegistrationModal({
                   </div>
                 </div>
               )}
+
+              {mode === 'multiplayer' && mpAction === 'create' && (
+                <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs font-bold text-sky-200">
+                  <input
+                    type="checkbox"
+                    checked={isPublicRoom}
+                    onChange={(e) => setIsPublicRoom(e.target.checked)}
+                    className="h-4 w-4 accent-amber-400"
+                  />
+                  List room in Public Open Lobby
+                </label>
+              )}
             </div>
           )}
 
@@ -276,30 +291,54 @@ export function RegistrationModal({
                   Create Room
                 </button>
                 <button
-                  onClick={() => setMpAction('join')}
+                  onClick={() => {
+                    setMpAction('join');
+                    onRefreshOpenRooms?.();
+                  }}
                   className={`rounded-xl border py-2 text-xs font-bold transition ${
                     mpAction === 'join'
                       ? 'border-sky-400 bg-sky-500/20 text-sky-200'
                       : 'border-white/10 bg-white/5 text-slate-300'
                   }`}
                 >
-                  Join with Code
+                  Join / Open Lobby
                 </button>
               </div>
 
               {mpAction === 'join' && (
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                    6-Character Room Code
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={6}
-                    value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                    placeholder="e.g. ARKO26"
-                    className="mt-1 w-full rounded-xl border border-sky-400/50 bg-slate-900 px-3.5 py-2.5 text-center font-display text-2xl font-extrabold tracking-[0.28em] text-sky-300 outline-none focus:border-amber-400"
-                  />
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                      6-Character Room Code
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      value={joinCode}
+                      onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                      placeholder="e.g. ARKO26"
+                      className="mt-1 w-full rounded-xl border border-sky-400/50 bg-slate-900 px-3.5 py-2.5 text-center font-display text-2xl font-extrabold tracking-[0.28em] text-sky-300 outline-none focus:border-amber-400"
+                    />
+                  </div>
+                  {openRooms.length > 0 && (
+                    <div className="space-y-1.5 rounded-xl border border-sky-400/25 bg-black/35 p-2.5">
+                      <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-sky-300">
+                        <span>Open Classroom Matches</span>
+                        <button type="button" onClick={onRefreshOpenRooms} className="underline">Refresh</button>
+                      </div>
+                      {openRooms.map((r) => (
+                        <button
+                          key={r.roomCode}
+                          type="button"
+                          onClick={() => onJoinRoom(r.roomCode, p1Name.trim() || 'Player 2')}
+                          className="flex w-full items-center justify-between rounded-lg bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-500/30"
+                        >
+                          <span>{r.hostName} ({r.maxOvers} OV)</span>
+                          <span className="font-mono text-amber-300">{r.roomCode} →</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -316,8 +355,15 @@ export function RegistrationModal({
           disabled={busy || (mode === 'multiplayer' && mpAction === 'join' && joinCode.length !== 6)}
           onClick={() => {
             if (mode === 'multiplayer') {
-              if (mpAction === 'create') onCreateRoom(p1Name.trim() || 'Player 1', maxOvers);
-              else onJoinRoom(joinCode, p1Name.trim() || 'Player 2');
+              if (mpAction === 'create') {
+                onCreateRoom(p1Name.trim() || 'Player 1', maxOvers, {
+                  isPublic: isPublicRoom,
+                  pitchCondition: pitchCondition || null,
+                  chaosRules,
+                });
+              } else {
+                onJoinRoom(joinCode, p1Name.trim() || 'Player 2');
+              }
             } else {
               onStartLocalOrAI({
                 mode,

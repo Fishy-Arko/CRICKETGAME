@@ -32,6 +32,7 @@ create table if not exists public.profiles (
   career_stats jsonb not null default '{}'::jsonb,
   captain_id text,
   match_history jsonb not null default '[]'::jsonb,
+  difficulty_stats jsonb not null default '{}'::jsonb,
   wins integer not null default 0,
   losses integer not null default 0,
   ties integer not null default 0,

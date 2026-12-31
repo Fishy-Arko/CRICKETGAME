@@ -25,6 +25,7 @@ import { DailyQuestsModal } from './components/DailyQuestsModal.jsx';
 import { AuctionDraftModal } from './components/AuctionDraftModal.jsx';
 import { CupBracketModal } from './components/CupBracketModal.jsx';
 import { PracticeNetsModal } from './components/PracticeNetsModal.jsx';
+import { CardRevealModal } from './components/CardRevealModal.jsx';
 import { api, getProfileId } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
@@ -54,6 +55,9 @@ export default function App() {
   const [showQuestsModal, setShowQuestsModal] = useState(false);
   const [showAuctionDraft, setShowAuctionDraft] = useState(false);
   const [showCupBracket, setShowCupBracket] = useState(false);
+  const [revealData, setRevealData] = useState(null);
+  const [openRooms, setOpenRooms] = useState([]);
+  const [serverWaking, setServerWaking] = useState(false);
   const [muted, setMuted] = useState(false);
   const [musicOn, setMusicOn] = useState(false);
   const [commentaryOn, setCommentaryOn] = useState(true);
@@ -247,6 +251,7 @@ export default function App() {
   }, [showQuickToast]);
 
   const refreshProfile = useCallback(async (displayName) => {
+    const wakeTimer = setTimeout(() => setServerWaking(true), 1200);
     try {
       const data = await api.initProfile(displayName);
       setProfile(data.profile);
@@ -265,6 +270,9 @@ export default function App() {
       }
     } catch (err) {
       console.warn('Could not connect to backend API yet:', err.message);
+    } finally {
+      clearTimeout(wakeTimer);
+      setServerWaking(false);
     }
   }, [teamName]);
 
@@ -530,7 +538,7 @@ export default function App() {
     }
   };
 
-  const handleCreateRoom = (playerName, maxOvers = 5) => {
+  const handleCreateRoom = (playerName, maxOvers = 5, opts = {}) => {
     setBusy(true);
     setRegError('');
     const socket = getSocket();
@@ -540,6 +548,9 @@ export default function App() {
         profileId: getProfileId(),
         playerName: playerName || teamName || 'Team 1',
         maxOvers,
+        isPublic: opts.isPublic !== false,
+        pitchCondition: opts.pitchCondition || null,
+        chaosRules: opts.chaosRules || [],
         teamCardIds: profile?.activeTeamIds,
       },
       (res) => {
@@ -551,6 +562,12 @@ export default function App() {
         saveRoomSession(res.roomCode, res.sessionToken, res.slot);
       }
     );
+  };
+
+  const handleRefreshOpenRooms = () => {
+    getSocket().emit('rooms:list', {}, (res) => {
+      if (res?.ok) setOpenRooms(res.rooms || []);
+    });
   };
 
   const handleJoinRoom = (code, playerName) => {
@@ -772,6 +789,14 @@ export default function App() {
   };
 
   const handleActivatePowerOver = async (type) => {
+    if (isMultiplayer) {
+      getSocket().emit('match:powerOver', { type }, (res) => {
+        if (!res?.ok) return showQuickToast(res?.error || 'Power Over unavailable.');
+        soundEngine.milestoneFanfare();
+        showQuickToast(type === 'double_runs' ? '⚡ DOUBLE RUNS OVER!' : '⚡ THUNDER OVER!');
+      });
+      return;
+    }
     try {
       const res = await api.activatePowerOver(match.matchId, type);
       setMatch(res.match);
@@ -942,7 +967,7 @@ export default function App() {
     setProfile(res.profile);
     if (res.cards) setCards(res.cards);
     soundEngine.crateOpen();
-    showQuickToast(`Mystery Box: ${res.reward.title}!`);
+    setRevealData({ reward: res.reward });
     return res;
   };
 
@@ -1047,21 +1072,22 @@ export default function App() {
       if (current.size <= 2) return showQuickToast('Keep at least 2 players in your XI!');
       current.delete(cardId);
     } else {
-      // If adding a Legendary card, automatically remove its Rare/Common version from the XI
-      if (cardObj?.rarity === 'Legendary' && cardObj.playerGroup) {
+      // Hierarchy: Legendary (3) > Rare (2) > Common (1)
+      const rank = (r) => (r === 'Legendary' ? 3 : r === 'Rare' ? 2 : 1);
+      if (cardObj?.playerGroup) {
+        const myRank = rank(cardObj.rarity);
+        const higherActive = cards.some(
+          (other) => other.playerGroup === cardObj.playerGroup && rank(other.rarity) > myRank && current.has(other.id)
+        );
+        if (higherActive) {
+          return showQuickToast(`Cannot use lower-tier ${cardObj.name} while a higher card is in your XI!`);
+        }
         cards.forEach((other) => {
-          if (other.id !== cardObj.id && other.playerGroup === cardObj.playerGroup) {
+          if (other.id !== cardObj.id && other.playerGroup === cardObj.playerGroup && rank(other.rarity) <= myRank) {
             current.delete(other.id);
           }
         });
-        showQuickToast(`Swapped in Legendary ${cardObj.name}!`);
-      } else if (cardObj?.playerGroup) {
-        const legendActive = cards.some(
-          (other) => other.rarity === 'Legendary' && other.playerGroup === cardObj.playerGroup && current.has(other.id)
-        );
-        if (legendActive) {
-          return showQuickToast(`Cannot use Rare/Common ${cardObj.name} while their Legendary card is in your XI!`);
-        }
+        if (myRank >= 2) showQuickToast(`Swapped in ${cardObj.rarity} ${cardObj.name}!`);
       }
       if (current.size >= 11) return showQuickToast('Playing XI limit is 11 players.');
       current.add(cardId);
@@ -1074,8 +1100,8 @@ export default function App() {
     const res = await api.buyCard(cardId);
     setProfile(res.profile);
     if (res.cards) setCards(res.cards);
-    soundEngine.unlockChime();
-    showQuickToast(`Unlocked Legendary ${res.card.name}!`);
+    soundEngine.godarkoFanfare();
+    setRevealData({ card: res.card });
     return res;
   };
 
@@ -1529,6 +1555,8 @@ export default function App() {
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
           onSpectateRoom={handleSpectateRoom}
+          openRooms={openRooms}
+          onRefreshOpenRooms={handleRefreshOpenRooms}
           waitingRoom={waitingRoom}
           busy={busy}
           error={regError}
@@ -1591,6 +1619,22 @@ export default function App() {
           cards={cards}
           onClaim={handleClaimStarterLegend}
         />
+      )}
+
+      {/* Dramatic Card-Flip / Crate Reveal */}
+      {revealData && (
+        <CardRevealModal
+          card={revealData.card}
+          reward={revealData.reward}
+          onClose={() => setRevealData(null)}
+        />
+      )}
+
+      {/* Render Free-Tier Cold-Start Banner */}
+      {serverWaking && (
+        <div className="pointer-events-none fixed left-1/2 top-16 z-[65] -translate-x-1/2 animate-pulse rounded-full border border-amber-300/60 bg-slate-950/92 px-4 py-1.5 text-xs font-extrabold text-amber-200 shadow-2xl">
+          Opening the classroom door... waking server
+        </div>
       )}
 
       {/* Global Toast */}

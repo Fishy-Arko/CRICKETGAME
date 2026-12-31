@@ -47,13 +47,17 @@ const redeemLimiter = new RateLimiter(8, 60_000);
 function enforceUniquePlayerGroups(teamIds, allCards) {
   const byId = new Map(allCards.map((c) => [c.id, c]));
   const selected = (teamIds || []).map((id) => byId.get(id)).filter(Boolean);
-  const legendGroups = new Set(
-    selected.filter((c) => c.rarity === 'Legendary' && c.playerGroup).map((c) => c.playerGroup)
-  );
+  const rank = (r) => (r === 'Legendary' ? 3 : r === 'Rare' ? 2 : 1);
+  const maxRankByGroup = new Map();
+  for (const c of selected) {
+    if (!c.playerGroup) continue;
+    const prev = maxRankByGroup.get(c.playerGroup) || 0;
+    if (rank(c.rarity) > prev) maxRankByGroup.set(c.playerGroup, rank(c.rarity));
+  }
   const seenGroups = new Set();
   const result = [];
   for (const c of selected) {
-    if (c.playerGroup && legendGroups.has(c.playerGroup) && c.rarity !== 'Legendary') continue;
+    if (c.playerGroup && rank(c.rarity) < (maxRankByGroup.get(c.playerGroup) || 0)) continue;
     if (c.playerGroup && seenGroups.has(c.playerGroup)) continue;
     if (c.playerGroup) seenGroups.add(c.playerGroup);
     result.push(c.id);
@@ -936,6 +940,15 @@ apiRouter.post('/match/:matchId/ball', async (req, res) => {
         }
         if (won) progressDailyQuests(profile, { wins: 1 });
         updateCareerStatsFromMatch(profile, match, 0);
+        // Track Rivalry / AI Difficulty Win-Loss Record!
+        if (match.mode === 'ai') {
+          if (!profile.difficultyStats || typeof profile.difficultyStats !== 'object') profile.difficultyStats = {};
+          const diffKey = (match.chaosRules || []).includes('boss_mode') ? 'Boss' : (match.aiDifficulty || 'Medium');
+          if (!profile.difficultyStats[diffKey]) profile.difficultyStats[diffKey] = { wins: 0, losses: 0, ties: 0 };
+          if (match.result?.winnerSlot === 0) profile.difficultyStats[diffKey].wins += 1;
+          else if (match.result?.winnerSlot === null) profile.difficultyStats[diffKey].ties += 1;
+          else profile.difficultyStats[diffKey].losses += 1;
+        }
         // Append to Match History Log (keep latest 20!)
         if (!Array.isArray(profile.matchHistory)) profile.matchHistory = [];
         const inn1 = match.innings[0];

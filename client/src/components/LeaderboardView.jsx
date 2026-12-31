@@ -77,7 +77,25 @@ export function LeaderboardView({ profile, achievementsCatalog = [] }) {
         </div>
 
         {tab === 'history' ? (
-          <div className="mt-5 space-y-2.5">
+          <div className="mt-5 space-y-3">
+            {/* Rivalry & AI Difficulty Record */}
+            {profile?.difficultyStats && Object.keys(profile.difficultyStats).length > 0 && (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {['Easy', 'Medium', 'Hard', 'Legendary', 'Boss'].map((dk) => {
+                  const s = profile.difficultyStats[dk];
+                  if (!s) return null;
+                  return (
+                    <div key={dk} className="glass-dark rounded-2xl border border-white/10 p-2.5 text-center">
+                      <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">{dk === 'Boss' ? 'DOOM Boss' : dk}</div>
+                      <div className="mt-1 font-display text-base font-black text-white">
+                        <span className="text-emerald-300">{s.wins}W</span> – <span className="text-rose-300">{s.losses}L</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {(!profile?.matchHistory || profile.matchHistory.length === 0) ? (
               <div className="glass-dark rounded-3xl border border-white/10 p-8 text-center text-sm text-slate-300">
                 Complete a match to record your classroom match history here!

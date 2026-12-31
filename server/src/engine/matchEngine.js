@@ -71,11 +71,14 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
     pool = [shreyanMaster, ...pool];
   }
 
-  // Enforce mutual exclusion: if a Legendary card exists in pool for a playerGroup,
-  // drop any Rare/Common version of that same player!
-  const legendaryGroups = new Set(
-    pool.filter((c) => c?.rarity === 'Legendary' && c?.playerGroup).map((c) => c.playerGroup)
-  );
+  // Enforce mutual exclusion hierarchy: Legendary (3) > Rare (2) > Common (1)!
+  const rank = (r) => (r === 'Legendary' ? 3 : r === 'Rare' ? 2 : 1);
+  const maxRankByGroup = new Map();
+  for (const c of pool) {
+    if (!c?.playerGroup) continue;
+    const prev = maxRankByGroup.get(c.playerGroup) || 0;
+    if (rank(c.rarity) > prev) maxRankByGroup.set(c.playerGroup, rank(c.rarity));
+  }
 
   const seenIds = new Set();
   const seenGroups = new Set();
@@ -84,7 +87,7 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
     if (!c?.id || seenIds.has(c.id)) continue;
     if (c.isGodarko && !includeGodarko) continue;
     if (c.isShreyanLegend && !includeShreyanLegend) continue;
-    if (c.playerGroup && legendaryGroups.has(c.playerGroup) && c.rarity !== 'Legendary') continue;
+    if (c.playerGroup && rank(c.rarity) < (maxRankByGroup.get(c.playerGroup) || 0)) continue;
     if (c.playerGroup && seenGroups.has(c.playerGroup)) continue;
     seenIds.add(c.id);
     if (c.playerGroup) seenGroups.add(c.playerGroup);
@@ -96,7 +99,7 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
     for (const c of OFFICIAL_NON_LEGEND) {
       if (unique.length >= 11) break;
       if (seenIds.has(c.id)) continue;
-      if (c.playerGroup && (legendaryGroups.has(c.playerGroup) || seenGroups.has(c.playerGroup))) continue;
+      if (c.playerGroup && (maxRankByGroup.has(c.playerGroup) || seenGroups.has(c.playerGroup))) continue;
       seenIds.add(c.id);
       if (c.playerGroup) seenGroups.add(c.playerGroup);
       unique.push(c);
@@ -119,6 +122,7 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
     return {
       id: `${src.id}_s${i}`,
       cardId: src.id,
+      number: src.number ?? (i + 1),
       name: src.name,
       gender: src.gender || 'M',
       nickname: src.nickname || '',
