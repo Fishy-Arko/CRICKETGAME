@@ -202,6 +202,8 @@ export default function App() {
 
     if (ball.overEnded) {
       showQuickToast('Over Complete! Strike rotated to the other end.');
+    } else if (ball.strikeRotated && !ball.isWicket) {
+      showQuickToast('Strike rotated!');
     }
 
     // Trigger energetic spoken target announcement when innings 1 finishes!

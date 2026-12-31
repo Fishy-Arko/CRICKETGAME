@@ -67,7 +67,7 @@ export function PlayerCard({
       {/* Avatar */}
       <div className="my-2 flex justify-center">
         <div className={`relative ${isGod ? 'animate-float-slow' : ''}`}>
-          <AvatarSvg config={card.avatarConfig} isGodarko={isGod} size={compact ? 64 : 84} />
+          <AvatarSvg config={card.avatarConfig} gender={card.gender} isGodarko={isGod} size={compact ? 64 : 84} />
           {selected && (
             <span className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-400 text-slate-950 shadow-lg">
               <Check className="h-4 w-4 stroke-[3]" />

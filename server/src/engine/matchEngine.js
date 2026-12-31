@@ -94,6 +94,7 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
       id: `${src.id}_s${i}`,
       cardId: src.id,
       name: src.name,
+      gender: src.gender || 'M',
       nickname: src.nickname || '',
       teamOwner: baseName,
       role: src.role || 'All-Rounder',
@@ -241,6 +242,7 @@ export function createMatch({
       playerShots: [],
       playerDeliveries: [],
     },
+    triggeredEvents: [],
     createdAt: new Date().toISOString(),
   };
 }
@@ -508,10 +510,16 @@ const UNEXPECTED_EVENTS = [
   },
 ];
 
-function maybePickUnexpectedEvent(isGodarkoEvent, hasChaos, hasMilestone) {
+function maybePickUnexpectedEvent(match, isGodarkoEvent, hasChaos, hasMilestone) {
   if (isGodarkoEvent || hasChaos || hasMilestone) return null;
-  if (Math.random() > 0.14) return null; // ~1 in 7 normal deliveries for maximum comedy without spam!
-  const chosen = pickRandom(UNEXPECTED_EVENTS);
+  if (!Array.isArray(match.triggeredEvents)) match.triggeredEvents = [];
+  const used = new Set(match.triggeredEvents);
+  const available = UNEXPECTED_EVENTS.filter((ev) => !used.has(ev.type));
+  if (available.length === 0) return null;
+  // Higher chance (~28%) so players experience hilarious unique events every match, strictly ONCE per match each!
+  if (Math.random() > 0.28) return null;
+  const chosen = pickRandom(available);
+  match.triggeredEvents.push(chosen.type);
   return {
     type: chosen.type,
     title: chosen.title,
@@ -1031,6 +1039,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
   };
 
   const unexpectedEvent = maybePickUnexpectedEvent(
+    match,
     Boolean(godarkoEvent || shreyanSlayedGodarko),
     Boolean(chaosEvent),
     Boolean(milestone)
@@ -1194,6 +1203,7 @@ function finalizeMatch(match) {
         const card = batTeam.squad[b.slot] || {};
         candidates.push({
           name: b.name,
+          gender: card.gender || 'M',
           teamName: batTeam.name,
           role: card.role || 'Batsman',
           rarity: card.rarity || 'Common',
@@ -1211,6 +1221,7 @@ function finalizeMatch(match) {
         const card = bowlTeam.squad[bw.slot] || {};
         candidates.push({
           name: bw.name,
+          gender: card.gender || 'M',
           teamName: bowlTeam.name,
           role: card.role || 'Bowler',
           rarity: card.rarity || 'Common',

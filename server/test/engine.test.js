@@ -132,6 +132,42 @@ test('2 consecutive Sixes shatter the classroom window; 3 hit the ceiling fan', 
   assert.equal(b3.chaosEvent?.type, 'CEILING_FAN_HIT');
 });
 
+test('Unexpected classroom events happen at most ONCE per match', () => {
+  const match = createMatch({
+    mode: 'local',
+    maxOvers: 10,
+    player1: { name: 'Chaos XI' },
+    player2: { name: 'Bowlers XI' },
+  });
+  performToss(match, 'Heads');
+  match.toss.winnerSlot = 0;
+  applyTossDecision(match, 0, 'BAT');
+  selectOpeners(match, 0, 0, 1);
+  selectBowler(match, 1, 0);
+
+  const seenEvents = new Set();
+  for (let i = 0; i < 60 && match.status === 'active'; i++) {
+    const inn = getActiveInnings(match);
+    if (inn.needsNextBatter) {
+      const s = inn.newBatterAtNonStriker ? inn.strikerSlot : inn.nonStrikerSlot;
+      const avail = inn.battingStats.find((b) => !b.out && b.slot !== s);
+      if (!avail) break;
+      selectNextBatter(match, 0, avail.slot);
+    }
+    if (inn.needsBowler) {
+      const nextB = match.players[1].squad.findIndex((_, slot) => slot !== inn.lastBowlerSlot);
+      selectBowler(match, 1, nextB);
+    }
+    const del = getDeliveriesForStyle(match.players[1].squad[inn.bowlerSlot].bowlingStyle)[0].id;
+    const b = resolveDelivery(match, { delivery: del }, { shot: 'Defend', prediction: del, timing: 0.5 });
+    if (b.unexpectedEvent) {
+      assert.equal(seenEvents.has(b.unexpectedEvent.type), false, `Duplicate event ${b.unexpectedEvent.type}`);
+      seenEvents.add(b.unexpectedEvent.type);
+    }
+  }
+  assert.ok(seenEvents.size >= 1, 'Expected at least 1 unique unexpected event across a long innings');
+});
+
 test('Official roster has 15 boys (incl. Ravi & Amit Raj) + 6 girls + 4 coin Legends + Shreyan + GODARKO', () => {
   const boys = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && c.gender === 'M');
   const girls = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && c.gender === 'F');

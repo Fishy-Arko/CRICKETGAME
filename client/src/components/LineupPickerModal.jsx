@@ -166,7 +166,7 @@ export function LineupPickerModal({
                 )}
 
                 <div className="mt-1">
-                  <AvatarSvg config={p.avatarConfig} isGodarko={p.isGodarko} size={46} />
+                  <AvatarSvg config={p.avatarConfig} gender={p.gender} isGodarko={p.isGodarko} size={46} />
                 </div>
                 <div className="mt-1.5 w-full truncate font-display text-xs font-bold text-white">
                   {p.name}

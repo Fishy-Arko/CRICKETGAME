@@ -82,7 +82,7 @@ export function ManOfTheMatchOverlay({ match, onContinue }) {
                   : 'bg-gradient-to-br from-amber-300 via-yellow-500 to-orange-500'
             }`}
           >
-            <AvatarSvg config={mvp.avatarConfig} isGodarko={isGod} size={136} />
+            <AvatarSvg config={mvp.avatarConfig} gender={mvp.gender} isGodarko={isGod} size={136} />
           </div>
           {(isGod || isShreyan || mvp.rarity === 'Legendary') && (
             <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 inline-flex items-center gap-1 rounded-full bg-yellow-300 px-3 py-0.5 text-[10px] font-black uppercase text-purple-950 shadow-lg">

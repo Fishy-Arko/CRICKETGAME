@@ -15,10 +15,11 @@ export function CharacterRig({
   skinColor = '#d9a06c',
   hairColor = '#1e1b18',
   isGodarko = false,
+  gender = 'M',
   goldBat = false,
   batSkin = 'default_bat',
   scale = 1,
-  animState = 'idle', // idle | runup | bowl | bat_defend | bat_drive | bat_loft | celebrate | out | cheer
+  animState = 'idle', // idle | runup | run | catch | bowl | bat_defend | bat_drive | bat_loft | celebrate | out | cheer
   animProgressRef = null,
 }) {
   const rootRef = useRef();
@@ -82,6 +83,14 @@ export function CharacterRig({
         lArmX = 0.2;
         rArmZ = 0.45;
         lArmZ = -0.45;
+      } else if (animState === 'run') {
+        lLegX = Math.sin(t * 19) * 0.78;
+        rLegX = -Math.sin(t * 19) * 0.78;
+        lArmX = -Math.sin(t * 19) * 0.65;
+        rArmX = Math.sin(t * 19) * 0.55;
+        bodyTiltX = 0.25;
+        bob = Math.abs(Math.sin(t * 19)) * 0.1;
+        batRotX = 0.6;
       } else if (animState === 'celebrate') {
         bob = Math.abs(Math.sin(t * 7)) * 0.22;
         rArmX = -2.6;
@@ -102,6 +111,14 @@ export function CharacterRig({
         bodyTiltX = 0.18 + Math.sin(w * Math.PI) * 0.26;
         lLegX = Math.sin(w * Math.PI) * 0.55;
         rLegX = -Math.sin(w * Math.PI) * 0.5;
+      } else if (animState === 'run') {
+        lLegX = Math.sin(t * 19) * 0.78;
+        rLegX = -Math.sin(t * 19) * 0.78;
+        lArmX = -Math.sin(t * 19) * 0.65;
+        rArmX = Math.sin(t * 19) * 0.55;
+        bodyTiltX = 0.25;
+        bob = Math.abs(Math.sin(t * 19)) * 0.1;
+        batRotX = 0.6;
       } else if (animState === 'celebrate') {
         bob = Math.abs(Math.sin(t * 8)) * 0.25;
         rArmX = -2.8;
@@ -113,7 +130,20 @@ export function CharacterRig({
       rArmX = excited ? -2.6 + Math.sin(t * 14 + position[2]) * 0.35 : -0.3;
       lArmX = excited ? -2.5 - Math.sin(t * 14 + position[2]) * 0.35 : -0.3;
     } else if (role === 'fielder') {
-      if (animState === 'cheer' || animState === 'celebrate') {
+      if (animState === 'catch') {
+        // Jump & snatch high catch overhead!
+        bob = Math.abs(Math.sin(t * 8)) * 0.45 + 0.18;
+        rArmX = -2.9;
+        lArmX = -2.9;
+        bodyTiltX = -0.15;
+      } else if (animState === 'run') {
+        lLegX = Math.sin(t * 18) * 0.7;
+        rLegX = -Math.sin(t * 18) * 0.7;
+        lArmX = -Math.sin(t * 18) * 0.6;
+        rArmX = Math.sin(t * 18) * 0.6;
+        bodyTiltX = 0.22;
+        bob = Math.abs(Math.sin(t * 18)) * 0.08;
+      } else if (animState === 'cheer' || animState === 'celebrate') {
         bob = Math.abs(Math.sin(t * 7 + position[0])) * 0.18;
         rArmX = -2.4;
         lArmX = -2.4;
@@ -281,6 +311,20 @@ export function CharacterRig({
             <sphereGeometry args={[0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
             <meshStandardMaterial color={isGodarko ? '#3b0764' : hairColor} roughness={0.75} />
           </mesh>
+        )}
+
+        {/* 3D Ponytail / Hair Ribbon for Girls */}
+        {gender === 'F' && !isGodarko && (
+          <group position={[0, 1.78, -0.25]}>
+            <mesh rotation={[0.45, 0, 0]} castShadow>
+              <coneGeometry args={[0.1, 0.36, 8]} />
+              <meshStandardMaterial color={hairColor} roughness={0.7} />
+            </mesh>
+            <mesh position={[0, 0.11, 0.02]}>
+              <torusGeometry args={[0.065, 0.022, 8, 12]} />
+              <meshStandardMaterial color={accentColor} />
+            </mesh>
+          </group>
         )}
 
         {/* Umpire Hat */}

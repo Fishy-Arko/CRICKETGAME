@@ -9,6 +9,10 @@ const BATTING_Z = -5.6;
 const BOWLING_Z = 5.6;
 const RELEASE_Z = 5.2;
 
+function evCatchBehind(animEvent) {
+  return Boolean(animEvent?.ball?.isWicket && animEvent?.ball?.wicketType === 'Caught Behind');
+}
+
 function CeilingFan({ position }) {
   const ref = useRef();
   useFrame((_, delta) => {
@@ -235,9 +239,15 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
   const ballVfxRef = useRef();
   const dustRef = useRef();
   const bowlerGroupRef = useRef();
+  const strikerGroupRef = useRef();
+  const nonStrikerGroupRef = useRef();
+  const catchFielderRef = useRef();
+  const shakeRef = useRef(0);
 
   const [bowlerState, setBowlerState] = useState('idle');
   const [batterState, setBatterState] = useState('idle');
+  const [nonStrikerState, setNonStrikerState] = useState('idle');
+  const [catchFielderState, setCatchFielderState] = useState('idle');
   const [crowdCheer, setCrowdCheer] = useState(false);
   const [stumpsShattered, setStumpsShattered] = useState(false);
   const shatterTimeRef = useRef(0);
@@ -258,10 +268,13 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
     bowlProgressRef.current = 0;
     setBowlerState('runup');
     setBatterState('idle');
+    setNonStrikerState('idle');
+    setCatchFielderState('idle');
     setStumpsShattered(false);
     shatterTimeRef.current = 0;
     setCrowdCheer(false);
     setUmpireState('idle');
+    shakeRef.current = 0;
     setBurst({ active: false, color: '#facc15', secondary: '#a855f7', origin: [0, 1.5, BATTING_Z] });
     setGodBeam(Boolean(animEvent.ball?.godarkoEvent));
     setPowerFlicker(animEvent.ball?.unexpectedEvent?.type === 'POWER_CUT');
@@ -344,21 +357,35 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         if (dustRef.current) dustRef.current.visible = false;
 
         if (ev?.isWicket) {
-          setStumpsShattered(true);
+          const isCatch = ev.wicketType === 'Caught' || ev.wicketType === 'Caught Behind';
+          const isRunOut = ev.wicketType === 'Run Out';
+          if (isCatch) {
+            // Keep stumps intact for catches; fielder jumps to catch!
+            setStumpsShattered(false);
+            setCatchFielderState('catch');
+          } else if (isRunOut) {
+            setStumpsShattered(true);
+            setBatterState('run');
+            setNonStrikerState('run');
+          } else {
+            setStumpsShattered(true);
+            setBatterState('out');
+          }
           setBowlerState('celebrate');
-          setBatterState('out');
           setCrowdCheer(true);
           setUmpireState('out');
+          shakeRef.current = 0.28;
           setBurst({
             active: true,
             color: ev.godarkoEvent ? '#facc15' : '#ef4444',
             secondary: '#a855f7',
-            origin: [0, 0.9, BATTING_Z - 0.5],
+            origin: isCatch ? [-3.5, 2.2, -1.8] : [0, 0.9, BATTING_Z - 0.5],
           });
         } else if (ev?.runs >= 4) {
           setBatterState('celebrate');
           setCrowdCheer(true);
           setUmpireState(ev.runs === 6 ? 'celebrate' : 'idle');
+          shakeRef.current = ev.runs === 6 ? 0.24 : 0.1;
           const windowBroke = ev.chaosEvent?.type === 'WINDOW_BROKEN';
           setBurst({
             active: true,
@@ -366,6 +393,9 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
             secondary: windowBroke ? '#7dd3fc' : ev.runs === 6 ? '#d946ef' : '#38bdf8',
             origin: windowBroke ? [-11.5, 4.3, -1] : [0, 1.5, BATTING_Z],
           });
+        } else if (ev?.runs === 1 || ev?.runs === 2) {
+          setBatterState('run');
+          setNonStrikerState('run');
         }
       }
     } else if (phaseRef.current === 'outcome') {
@@ -374,13 +404,56 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       const tOut = phaseTimeRef.current;
 
       if (ev?.isWicket) {
-        shatterTimeRef.current = tOut;
-        if (ballRef.current) {
-          ballRef.current.position.set(
-            Math.sin(tOut * 2) * 0.4,
-            Math.max(0.14, 0.75 - tOut * 0.5),
-            BATTING_Z - tOut * 3.5
-          );
+        const isCatch = ev.wicketType === 'Caught' || ev.wicketType === 'Caught Behind';
+        const isRunOut = ev.wicketType === 'Run Out';
+
+        if (isCatch) {
+          const k = Math.min(1, tOut / 0.95);
+          const targetX = ev.wicketType === 'Caught Behind' ? 0.05 : -3.5;
+          const targetZ = ev.wicketType === 'Caught Behind' ? BATTING_Z - 2.3 : -1.8;
+          if (ballRef.current) {
+            ballRef.current.position.set(
+              THREE.MathUtils.lerp(0, targetX, k),
+              1.1 + Math.sin(k * Math.PI) * (ev.wicketType === 'Caught Behind' ? 1.5 : 4.2),
+              THREE.MathUtils.lerp(BATTING_Z, targetZ, k)
+            );
+          }
+          if (catchFielderRef.current && ev.wicketType === 'Caught') {
+            catchFielderRef.current.position.x = THREE.MathUtils.lerp(-5.8, -3.5, Math.min(1, tOut / 0.72));
+            catchFielderRef.current.position.z = THREE.MathUtils.lerp(-2.5, -1.8, Math.min(1, tOut / 0.72));
+          }
+          if (tOut > 0.92) setBatterState('out');
+        } else if (isRunOut) {
+          shatterTimeRef.current = Math.max(0, tOut - 0.52);
+          const rk = Math.min(1, tOut / 0.75);
+          if (strikerGroupRef.current) {
+            strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.25, 0.2, rk);
+          }
+          if (nonStrikerGroupRef.current) {
+            nonStrikerGroupRef.current.position.z = THREE.MathUtils.lerp(BOWLING_Z - 0.45, -1.6, rk);
+          }
+          if (ballRef.current) {
+            if (tOut < 0.55) {
+              const fk = tOut / 0.55;
+              ballRef.current.position.set(THREE.MathUtils.lerp(0, 4.2, fk), 0.25, THREE.MathUtils.lerp(BATTING_Z, 0.5, fk));
+            } else {
+              const tk = Math.min(1, (tOut - 0.55) / 0.28);
+              ballRef.current.position.set(THREE.MathUtils.lerp(4.2, 0, tk), THREE.MathUtils.lerp(0.9, 0.6, tk), THREE.MathUtils.lerp(0.5, BATTING_Z - 0.45, tk));
+            }
+          }
+          if (tOut > 0.85) {
+            setBatterState('out');
+            setNonStrikerState('idle');
+          }
+        } else {
+          shatterTimeRef.current = tOut;
+          if (ballRef.current) {
+            ballRef.current.position.set(
+              Math.sin(tOut * 2) * 0.4,
+              Math.max(0.14, 0.75 - tOut * 0.5),
+              BATTING_Z - tOut * 3.5
+            );
+          }
         }
       } else if (ev?.runs === 6) {
         const k = Math.min(1, tOut / 1.55);
@@ -400,13 +473,41 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
             THREE.MathUtils.lerp(BATTING_Z, 4.0, k)
           );
         }
-      } else if (ev?.runs === 2 || ev?.runs === 1) {
-        const k = Math.min(1, tOut / 1.1);
+      } else if (ev?.runs === 2) {
+        // Double: BOTH batters sprint across to opposite crease AND sprint back!
+        const k = Math.min(1, tOut / 1.65);
+        const leg = k <= 0.5 ? k * 2 : (1 - k) * 2;
+        if (strikerGroupRef.current) {
+          strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.25, BOWLING_Z - 0.5, leg);
+          strikerGroupRef.current.position.x = 0.65;
+        }
+        if (nonStrikerGroupRef.current) {
+          nonStrikerGroupRef.current.position.z = THREE.MathUtils.lerp(BOWLING_Z - 0.45, BATTING_Z + 0.3, leg);
+          nonStrikerGroupRef.current.position.x = -0.85;
+        }
         if (ballRef.current) {
           ballRef.current.position.set(
-            THREE.MathUtils.lerp(0, 5.2, k),
+            THREE.MathUtils.lerp(0, 6.2, Math.min(1, tOut / 1.2)),
             0.18 + Math.abs(Math.sin(k * Math.PI * 2)) * 0.3,
-            THREE.MathUtils.lerp(BATTING_Z, 0.8, k)
+            THREE.MathUtils.lerp(BATTING_Z, 1.5, Math.min(1, tOut / 1.2))
+          );
+        }
+      } else if (ev?.runs === 1) {
+        // Single: BOTH batters visibly sprint and SWAP ENDS (strike change animation)!
+        const k = Math.min(1, tOut / 1.25);
+        if (strikerGroupRef.current) {
+          strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.25, BOWLING_Z - 0.45, k);
+          strikerGroupRef.current.position.x = THREE.MathUtils.lerp(0.38, -0.85, k);
+        }
+        if (nonStrikerGroupRef.current) {
+          nonStrikerGroupRef.current.position.z = THREE.MathUtils.lerp(BOWLING_Z - 0.45, BATTING_Z + 0.25, k);
+          nonStrikerGroupRef.current.position.x = THREE.MathUtils.lerp(-1.05, 0.38, k);
+        }
+        if (ballRef.current) {
+          ballRef.current.position.set(
+            THREE.MathUtils.lerp(0, 4.6, k),
+            0.18 + Math.abs(Math.sin(k * Math.PI * 2)) * 0.25,
+            THREE.MathUtils.lerp(BATTING_Z, 0.6, k)
           );
         }
       } else if (ev?.isExtra) {
@@ -426,11 +527,16 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         phaseRef.current = 'idle';
         setBowlerState('idle');
         setBatterState('idle');
+        setNonStrikerState('idle');
+        setCatchFielderState('idle');
         setCrowdCheer(false);
         setGodBeam(false);
         setPowerFlicker(false);
         setUmpireState('idle');
         if (bowlerGroupRef.current) bowlerGroupRef.current.position.z = BOWLING_Z;
+        if (strikerGroupRef.current) strikerGroupRef.current.position.set(0.38, 0, BATTING_Z + 0.25);
+        if (nonStrikerGroupRef.current) nonStrikerGroupRef.current.position.set(-1.05, 0, BOWLING_Z - 0.45);
+        if (catchFielderRef.current) catchFielderRef.current.position.set(-5.8, 0, -2.5);
         if (ballRef.current) ballRef.current.position.set(0.32, 1.35, BOWLING_Z);
       }
     } else {
@@ -493,6 +599,12 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
     }
 
     camera.position.lerp(desiredCam, 0.055);
+    // Subtle impact screen shake on Six / Wicket / Run Out / Window Broken
+    if (shakeRef.current > 0.005) {
+      camera.position.x += (Math.random() - 0.5) * shakeRef.current;
+      camera.position.y += (Math.random() - 0.5) * shakeRef.current;
+      shakeRef.current *= 0.88;
+    }
     camera.lookAt(lookTarget);
   });
 
@@ -823,33 +935,39 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
 
       {/* ==================== ACTIVE CRICKETERS ==================== */}
       {/* Striker (Batsman) */}
-      <CharacterRig
-        role="batsman"
-        position={[0.38, 0, BATTING_Z + 0.25]}
-        rotation={[0, Math.PI - 0.35, 0]}
-        jerseyColor={batTeamColor}
-        accentColor="#fde047"
-        skinColor={sb?.striker?.avatarConfig?.skin || '#d9a06c'}
-        hairColor={sb?.striker?.avatarConfig?.hair || '#1e1b18'}
-        isGodarko={strikerIsGodarko}
-        goldBat={goldBat}
-        batSkin={batSkin}
-        animState={batterState}
-        animProgressRef={batProgressRef}
-      />
+      <group ref={strikerGroupRef} position={[0.38, 0, BATTING_Z + 0.25]}>
+        <CharacterRig
+          role="batsman"
+          position={[0, 0, 0]}
+          rotation={[0, Math.PI - 0.35, 0]}
+          jerseyColor={batTeamColor}
+          accentColor="#fde047"
+          skinColor={sb?.striker?.avatarConfig?.skin || '#d9a06c'}
+          hairColor={sb?.striker?.avatarConfig?.hair || '#1e1b18'}
+          gender={sb?.striker?.gender || 'M'}
+          isGodarko={strikerIsGodarko}
+          goldBat={goldBat}
+          batSkin={batSkin}
+          animState={batterState}
+          animProgressRef={batProgressRef}
+        />
+      </group>
 
       {/* Non-striker */}
-      <CharacterRig
-        role="batsman"
-        position={[-1.05, 0, BOWLING_Z - 0.45]}
-        rotation={[0, Math.PI + 0.15, 0]}
-        jerseyColor={batTeamColor}
-        accentColor="#fde047"
-        skinColor={sb?.nonStriker?.avatarConfig?.skin || '#c68642'}
-        hairColor={sb?.nonStriker?.avatarConfig?.hair || '#2c1e16'}
-        scale={0.94}
-        animState={crowdCheer && !stumpsShattered ? 'celebrate' : 'idle'}
-      />
+      <group ref={nonStrikerGroupRef} position={[-1.05, 0, BOWLING_Z - 0.45]}>
+        <CharacterRig
+          role="batsman"
+          position={[0, 0, 0]}
+          rotation={[0, Math.PI + 0.15, 0]}
+          jerseyColor={batTeamColor}
+          accentColor="#fde047"
+          skinColor={sb?.nonStriker?.avatarConfig?.skin || '#c68642'}
+          hairColor={sb?.nonStriker?.avatarConfig?.hair || '#2c1e16'}
+          gender={sb?.nonStriker?.gender || 'M'}
+          scale={0.94}
+          animState={nonStrikerState !== 'idle' ? nonStrikerState : (crowdCheer && !stumpsShattered ? 'celebrate' : 'idle')}
+        />
+      </group>
 
       {/* Bowler */}
       <group ref={bowlerGroupRef} position={[0.1, 0, BOWLING_Z]}>
@@ -861,6 +979,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           accentColor="#93c5fd"
           skinColor={sb?.bowler?.avatarConfig?.skin || '#c68642'}
           hairColor={sb?.bowler?.avatarConfig?.hair || '#1e1b18'}
+          gender={sb?.bowler?.gender || 'M'}
           isGodarko={bowlerIsGodarko}
           animState={bowlerState}
           animProgressRef={bowlProgressRef}
@@ -875,12 +994,25 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         jerseyColor={bowlTeamColor}
         accentColor="#f8fafc"
         skinColor="#e0ac69"
-        animState={crowdCheer && stumpsShattered ? 'cheer' : 'idle'}
+        animState={evCatchBehind(animEvent) ? 'catch' : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')}
       />
 
-      {/* Fielders placed inside the desk ring */}
+      {/* Dynamic Catching Fielder (sprints & leaps on Caught wickets!) */}
+      <group ref={catchFielderRef} position={[-5.8, 0, -2.5]}>
+        <CharacterRig
+          role="fielder"
+          position={[0, 0, 0]}
+          rotation={[0, Math.atan2(5.8, BATTING_Z + 2.5), 0]}
+          jerseyColor={bowlTeamColor}
+          accentColor="#cbd5e1"
+          skinColor={skinPalette[0]}
+          scale={0.92}
+          animState={catchFielderState === 'catch' ? 'catch' : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')}
+        />
+      </group>
+
+      {/* Remaining Fielders */}
       {[
-        [-5.8, 0, -2.5],
         [5.9, 0, -2.0],
         [-5.6, 0, 4.4],
         [6.1, 0, 4.6],
@@ -892,7 +1024,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           rotation={[0, Math.atan2(-pos[0], BATTING_Z - pos[2]), 0]}
           jerseyColor={bowlTeamColor}
           accentColor="#cbd5e1"
-          skinColor={skinPalette[idx % skinPalette.length]}
+          skinColor={skinPalette[(idx + 1) % skinPalette.length]}
           scale={0.92}
           animState={crowdCheer && stumpsShattered ? 'cheer' : 'idle'}
         />
