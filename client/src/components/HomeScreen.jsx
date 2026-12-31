@@ -37,14 +37,14 @@ export function HomeScreen({
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between overflow-y-auto p-3 pt-16 sm:p-8 sm:pt-24">
       {/* Top hero title floating over live 3D classroom */}
       <div className="mx-auto mt-1 max-w-2xl text-center">
-        <h1 className="font-display text-3xl font-black tracking-tight text-white drop-shadow-[0_6px_22px_rgba(0,0,0,0.75)] xs:text-4xl sm:text-6xl">
+        <h1 className="font-display text-3xl font-black tracking-tight text-white drop-shadow-[0_8px_28px_rgba(0,0,0,0.85)] xs:text-4xl sm:text-6xl">
           CRICKET
-          <span className="chalk-text ml-2 block text-2xl font-bold text-amber-300 sm:inline sm:text-5xl">
+          <span className="chalk-text ml-2 block bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 bg-clip-text text-2xl font-bold text-transparent sm:inline sm:text-5xl">
             : Classroom Edition
           </span>
         </h1>
-        <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-100/90 drop-shadow sm:text-sm">
-          19 Classroom Stars • Pace vs Spin • Live 3D Arena
+        <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/55 px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-100/95 backdrop-blur-sm sm:text-xs">
+          21 Stars • Rare & Legendary Packs • Live 3D Arena
         </p>
       </div>
 

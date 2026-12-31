@@ -13,7 +13,7 @@ export function Navbar({ screen, onNavigate, profile, muted, onToggleMute, lowGr
     <>
       {/* TOP BAR (minimal status strip on mobile; full navbar on sm+ desktop/tablet) */}
       <header className="pointer-events-auto fixed left-0 right-0 top-0 z-40 px-2 pt-2 sm:px-5 sm:pt-3">
-        <div className="glass-dark mx-auto flex max-w-6xl items-center justify-between gap-2 rounded-2xl px-3 py-1.5 shadow-2xl sm:px-4 sm:py-2">
+        <div className="glass-dark mx-auto flex max-w-6xl items-center justify-between gap-2 rounded-2xl border border-amber-300/15 px-3 py-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.55)] sm:px-4 sm:py-2">
           {/* Brand */}
           <button
             onClick={() => onNavigate('home')}

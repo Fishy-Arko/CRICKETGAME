@@ -29,13 +29,15 @@ export function PlayerCard({
     <div
       onClick={onClick}
       className={`group relative overflow-hidden rounded-2xl border-2 p-3 transition-all duration-300 ${rarityBg} ${
-        onClick ? 'cursor-pointer hover:-translate-y-1' : ''
+        onClick ? 'cursor-pointer hover:-translate-y-1.5 hover:shadow-[0_18px_40px_rgba(0,0,0,0.5)]' : ''
       } ${selected ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-slate-950' : ''} ${
         !owned && !isGod ? 'opacity-85' : ''
       }`}
     >
       {/* Foil diagonal sheen */}
-      <div className="pointer-events-none absolute -inset-full rotate-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
+      <div className="pointer-events-none absolute -inset-full rotate-12 bg-gradient-to-r from-transparent via-white/15 to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
+      {/* Subtle top specular glass rim */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
 
       {/* Top row: Overall + Rarity badge */}
       <div className="flex items-start justify-between gap-2">
