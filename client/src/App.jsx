@@ -13,7 +13,9 @@ import {
   InningsBreakModal,
   MatchResultModal,
   ScorecardModal,
+  SuperOverBreakModal,
 } from './components/MatchOverlays.jsx';
+import { DrsReviewModal } from './components/DrsReviewModal.jsx';
 import { PlayerCardsView } from './components/PlayerCardsView.jsx';
 import { ShopView } from './components/ShopView.jsx';
 import { LeaderboardView } from './components/LeaderboardView.jsx';
@@ -59,6 +61,7 @@ export default function App() {
   const [bannerEvent, setBannerEvent] = useState(null);
   const [animationHold, setAnimationHold] = useState(false);
   const [motmSeen, setMotmSeen] = useState(false);
+  const [drsTracking, setDrsTracking] = useState(null);
   const [showScorecardModal, setShowScorecardModal] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
 
@@ -334,10 +337,23 @@ export default function App() {
       if (room?.match) setMatch(room.match);
     };
 
+    const onDrsResult = ({ tracking, room }) => {
+      if (room?.match) setMatch(room.match);
+      setDrsTracking(tracking);
+      soundEngine.schoolBell();
+      soundEngine.speak(
+        tracking.overturned
+          ? `Decision overturned! ${tracking.batterName} is not out! Review retained!`
+          : `Ball tracking confirms hitting stumps! ${tracking.batterName} is out!`,
+        { urgent: true, rate: 1.08, pitch: 1.15 }
+      );
+    };
+
     socket.on('room:update', onRoomUpdate);
     socket.on('toss:result', onTossResult);
     socket.on('move:locked', onMoveLocked);
     socket.on('ball:resolved', onBallResolved);
+    socket.on('drs:result', onDrsResult);
     socket.on('room:reaction', onReaction);
     socket.on('player:disconnected', onDisconnected);
     socket.on('player:reconnected', onReconnected);
@@ -347,6 +363,7 @@ export default function App() {
       socket.off('toss:result', onTossResult);
       socket.off('move:locked', onMoveLocked);
       socket.off('ball:resolved', onBallResolved);
+      socket.off('drs:result', onDrsResult);
       socket.off('room:reaction', onReaction);
       socket.off('player:disconnected', onDisconnected);
       socket.off('player:reconnected', onReconnected);
@@ -592,6 +609,12 @@ export default function App() {
           }, 2600);
         }
       }
+      if (res.match.status === 'super_over_break') {
+        setTimeout(() => {
+          soundEngine.milestoneFanfare();
+          soundEngine.speak('Match tied! We are going to a sudden-death Super Over! Six balls, two wickets!', { urgent: true, rate: 1.12, pitch: 1.2 });
+        }, 2500);
+      }
       if (res.match.status === 'completed') {
         setTimeout(() => {
           soundEngine.victoryFanfare();
@@ -606,6 +629,63 @@ export default function App() {
       showQuickToast(err.message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleSetFieldPreset = async (preset) => {
+    soundEngine.click();
+    if (isMultiplayer) {
+      getSocket().emit('match:field', { preset }, (res) => {
+        if (!res?.ok) showQuickToast(res?.error || 'Could not change field.');
+      });
+      return;
+    }
+    try {
+      const res = await api.setFieldPreset(match.matchId, preset);
+      setMatch(res.match);
+      showQuickToast(`Field set to ${preset.toUpperCase()}!`);
+    } catch (err) {
+      showQuickToast(err.message);
+    }
+  };
+
+  const handleRequestDrs = async () => {
+    soundEngine.schoolBell();
+    if (isMultiplayer) {
+      getSocket().emit('match:drs', {}, (res) => {
+        if (!res?.ok) showQuickToast(res?.error || 'DRS unavailable.');
+      });
+      return;
+    }
+    try {
+      const res = await api.requestDrs(match.matchId);
+      setMatch(res.match);
+      setDrsTracking(res.tracking);
+      soundEngine.speak(
+        res.tracking.overturned
+          ? `Decision overturned! ${res.tracking.batterName} is not out! Review retained!`
+          : `Ball tracking confirms hitting stumps! ${res.tracking.batterName} stays out!`,
+        { urgent: true, rate: 1.08, pitch: 1.15 }
+      );
+    } catch (err) {
+      showQuickToast(err.message);
+    }
+  };
+
+  const handleStartSuperOver = async () => {
+    soundEngine.milestoneFanfare();
+    if (isMultiplayer) {
+      getSocket().emit('match:superOver');
+      return;
+    }
+    try {
+      const res = await api.startSuperOver(match.matchId);
+      setMatch(res.match);
+      setAnimEvent(null);
+      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+      setAnimationHold(false);
+    } catch (err) {
+      showQuickToast(err.message);
     }
   };
 
@@ -831,7 +911,7 @@ export default function App() {
     }
   }, [screen, match?.matchId, match?.status, sb?.inningsNumber, sb?.striker?.isGodarko, sb?.strikerSlot, sb?.bowler?.isGodarko, sb?.bowlerSlot, sb?.needsOpeners, sb?.needsNextBatter, sb?.needsBowler, sb?.legalBalls, showQuickToast]);
   let lineupPrompt = null;
-  if (screen === 'match' && match?.status === 'active' && sb && !animationHold) {
+  if (screen === 'match' && match?.status === 'active' && sb && !animationHold && !drsTracking) {
     if (sb.needsOpeners) {
       lineupPrompt = {
         mode: 'openers',
@@ -969,6 +1049,7 @@ export default function App() {
                 setCameraMode((prev) => CAMERA_MODES[(CAMERA_MODES.indexOf(prev) + 1) % CAMERA_MODES.length])
               }
               onSubmitMove={handleSubmitMove}
+              onSetFieldPreset={handleSetFieldPreset}
               onOpenScorecard={() => setShowScorecardModal(true)}
               onExitMatch={handleExitMatch}
               onSendReaction={handleSendReaction}
@@ -997,6 +1078,29 @@ export default function App() {
           )}
 
           <EventBanner event={bannerEvent} />
+
+          {match.status === 'active' && sb?.canReviewDrs && !drsTracking && (
+            <div className="pointer-events-auto fixed inset-x-0 top-16 z-[55] flex justify-center px-4 sm:top-20">
+              <button
+                type="button"
+                onClick={handleRequestDrs}
+                className="animate-pulse-glow rounded-2xl border-2 border-yellow-300 bg-emerald-700 px-5 py-2 font-display text-xs font-black uppercase tracking-wider text-white shadow-2xl transition hover:scale-105 sm:text-sm"
+              >
+                REVIEW (DRS • {sb.drsReviews} Left)
+              </button>
+            </div>
+          )}
+
+          {drsTracking && (
+            <DrsReviewModal
+              tracking={drsTracking}
+              onDone={() => setDrsTracking(null)}
+            />
+          )}
+
+          {(match.status === 'super_over_break' || match.status === 'super_over_inn_break') && !animationHold && (
+            <SuperOverBreakModal match={match} onStartSuperOver={handleStartSuperOver} />
+          )}
 
           {match.status === 'innings_break' && !animationHold && (
             <InningsBreakModal match={match} onNextInnings={handleNextInnings} />

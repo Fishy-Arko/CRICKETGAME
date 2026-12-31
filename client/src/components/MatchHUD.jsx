@@ -28,6 +28,7 @@ export function MatchHUD({
   cameraMode,
   onCycleCamera,
   onSubmitMove,
+  onSetFieldPreset,
   onOpenScorecard,
   onExitMatch,
   onSendReaction,
@@ -141,6 +142,16 @@ export function MatchHUD({
               {roomCode && (
                 <span className="rounded bg-sky-500/25 px-1 text-[8px] font-black tracking-widest text-sky-300">
                   {roomCode}
+                </span>
+              )}
+              {match?.isSuperOver && (
+                <span className="rounded bg-yellow-300 px-1 text-[8px] font-black text-purple-950">
+                  SUPER OVER
+                </span>
+              )}
+              {sb.freeHit && (
+                <span className="animate-pulse rounded bg-amber-400 px-1.5 text-[8px] font-black text-slate-950">
+                  FREE HIT!
                 </span>
               )}
             </div>
@@ -372,10 +383,33 @@ export function MatchHUD({
             </div>
           ) : activeRole === 'bowl' ? (
             <div className="glass-dark rounded-2xl border border-cyan-400/30 p-2 shadow-2xl sm:rounded-3xl sm:p-3.5">
-              <div className="mb-1.5 flex items-center justify-between gap-1.5">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
                 <span className="truncate rounded-md bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-cyan-300 sm:text-[10px]">
                   BOWL • {sb.bowler?.name} ({styleLabel})
                 </span>
+                {/* Live Field Preset Switcher (moves 3D fielders!) */}
+                {onSetFieldPreset && (
+                  <div className="flex items-center gap-0.5 rounded-lg bg-black/45 p-0.5">
+                    {[
+                      { id: 'attacking', label: 'ATK' },
+                      { id: 'balanced', label: 'BAL' },
+                      { id: 'boundary', label: 'BND' },
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => onSetFieldPreset(f.id)}
+                        className={`rounded px-1.5 py-0.5 text-[8px] font-black transition sm:text-[9px] ${
+                          (sb.fieldPreset || 'balanced') === f.id
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'text-slate-300 hover:bg-white/10'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {bowlerIsGod && (
                   <span className="godarko-foil shrink-0 rounded-full border border-yellow-300 px-2 py-0.5 text-[8px] font-black uppercase text-yellow-100 sm:text-[10px]">
                     GUARANTEED WKT

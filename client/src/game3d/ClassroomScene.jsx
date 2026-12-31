@@ -738,6 +738,22 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       camera.updateProjectionMatrix();
     }
 
+    // Live 3D Field Placement shifting smoothly based on Attacking / Balanced / Boundary preset!
+    if (fieldersGroupRef.current && !(activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL')) {
+      const fPreset = sb?.fieldPreset || 'balanced';
+      const fTargets = fPreset === 'attacking'
+        ? [[3.8, -3.2], [-3.8, 1.8], [4.1, 1.8]]
+        : fPreset === 'boundary'
+          ? [[7.5, -1.5], [-7.5, 6.2], [7.6, 6.4]]
+          : [[5.9, -2.0], [-5.6, 4.4], [6.1, 4.6]];
+      fieldersGroupRef.current.children.forEach((child, idx) => {
+        const tgt = fTargets[idx];
+        if (!tgt) return;
+        child.position.x = THREE.MathUtils.lerp(child.position.x, tgt[0], 0.06);
+        child.position.z = THREE.MathUtils.lerp(child.position.z, tgt[1], 0.06);
+      });
+    }
+
     // Smooth dynamic camera movement
     if (godBeam && phaseRef.current !== 'idle') {
       desiredCam.set(Math.sin(t * 1.8) * (isPortrait ? 5.2 : 6.5), isPortrait ? 4.8 : 4.4, isPortrait ? 12.2 : 9.5);
@@ -1196,24 +1212,25 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         />
       </group>
 
-      {/* Remaining Fielders */}
+      {/* Remaining Fielders (smoothly shift between Attacking / Balanced / Boundary!) */}
       <group ref={fieldersGroupRef}>
         {[
           [5.9, 0, -2.0],
           [-5.6, 0, 4.4],
           [6.1, 0, 4.6],
         ].map((pos, idx) => (
-          <CharacterRig
-            key={idx}
-            role="fielder"
-            position={pos}
-            rotation={[0, Math.atan2(-pos[0], BATTING_Z - pos[2]), 0]}
-            jerseyColor={bowlTeamColor}
-            accentColor="#cbd5e1"
-            skinColor={skinPalette[(idx + 1) % skinPalette.length]}
-            scale={0.92}
-            animState={activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL' ? 'run' : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')}
-          />
+          <group key={idx} position={pos}>
+            <CharacterRig
+              role="fielder"
+              position={[0, 0, 0]}
+              rotation={[0, Math.atan2(-pos[0], BATTING_Z - pos[2]), 0]}
+              jerseyColor={bowlTeamColor}
+              accentColor="#cbd5e1"
+              skinColor={skinPalette[(idx + 1) % skinPalette.length]}
+              scale={0.92}
+              animState={activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL' ? 'run' : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')}
+            />
+          </group>
         ))}
       </group>
 
@@ -1287,6 +1304,14 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         <ringGeometry args={[0.12, 0.34, 16]} />
         <meshBasicMaterial color="#fef3c7" transparent opacity={0.65} />
       </mesh>
+
+      {/* FREE HIT Golden Crease Ring */}
+      {sb?.freeHit && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, BATTING_Z + 0.2]}>
+          <ringGeometry args={[1.05, 1.38, 32]} />
+          <meshBasicMaterial color="#fde047" transparent opacity={0.82} side={2} />
+        </mesh>
+      )}
 
       {/* GODARKO Royal Spotlight Column */}
       {godBeam && (

@@ -113,4 +113,20 @@ export const api = {
     request(`/api/match/${matchId}/next-innings`, {
       method: 'POST',
     }),
+
+  setFieldPreset: (matchId, preset) =>
+    request(`/api/match/${matchId}/field`, {
+      method: 'POST',
+      body: JSON.stringify({ preset }),
+    }),
+
+  requestDrs: (matchId) =>
+    request(`/api/match/${matchId}/drs`, {
+      method: 'POST',
+    }),
+
+  startSuperOver: (matchId) =>
+    request(`/api/match/${matchId}/super-over`, {
+      method: 'POST',
+    }),
 };

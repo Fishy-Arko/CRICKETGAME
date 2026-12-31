@@ -6,10 +6,13 @@ import {
   getActiveInnings,
   performToss,
   resolveDelivery,
+  reviewLastWicketDRS,
   selectBowler,
   selectNextBatter,
   selectOpeners,
+  setFieldPreset,
   startSecondInnings,
+  startSuperOver,
 } from './matchEngine.js';
 import { generateId, generateRoomCode, sanitizeName } from '../utils/security.js';
 
@@ -420,6 +423,59 @@ class RoomManager {
           room.moveSeq += 1;
           room.updatedAt = Date.now();
 
+          const state = this.publicRoomState(room);
+          io.to(room.roomCode).emit('room:update', state);
+          ack({ ok: true, room: state });
+        } catch (err) {
+          ack({ ok: false, error: err.message });
+        }
+      });
+
+      // Live Field Preset switch
+      socket.on('match:field', (payload = {}, ack = () => {}) => {
+        try {
+          const ctx = this.socketToRoom.get(socket.id);
+          if (!ctx) return ack({ ok: false, error: 'Not in a room.' });
+          const room = this.getRoom(ctx.roomCode);
+          if (!room?.match) return ack({ ok: false, error: 'No active match.' });
+          setFieldPreset(room.match, ctx.slot, payload.preset);
+          room.updatedAt = Date.now();
+          const state = this.publicRoomState(room);
+          io.to(room.roomCode).emit('room:update', state);
+          ack({ ok: true, room: state });
+        } catch (err) {
+          ack({ ok: false, error: err.message });
+        }
+      });
+
+      // DRS / Chalkboard Review
+      socket.on('match:drs', (_, ack = () => {}) => {
+        try {
+          const ctx = this.socketToRoom.get(socket.id);
+          if (!ctx) return ack({ ok: false, error: 'Not in a room.' });
+          const room = this.getRoom(ctx.roomCode);
+          if (!room?.match) return ack({ ok: false, error: 'No active match.' });
+          const tracking = reviewLastWicketDRS(room.match, ctx.slot);
+          room.updatedAt = Date.now();
+          const state = this.publicRoomState(room);
+          io.to(room.roomCode).emit('drs:result', { tracking, room: state });
+          ack({ ok: true, tracking, room: state });
+        } catch (err) {
+          ack({ ok: false, error: err.message });
+        }
+      });
+
+      // Super Over tie-breaker start
+      socket.on('match:superOver', (_, ack = () => {}) => {
+        try {
+          const ctx = this.socketToRoom.get(socket.id);
+          if (!ctx) return ack({ ok: false, error: 'Not in a room.' });
+          const room = this.getRoom(ctx.roomCode);
+          if (!room?.match) return ack({ ok: false, error: 'No active match.' });
+          startSuperOver(room.match);
+          room.pendingMoves = { 0: null, 1: null };
+          room.moveSeq += 1;
+          room.updatedAt = Date.now();
           const state = this.publicRoomState(room);
           io.to(room.roomCode).emit('room:update', state);
           ack({ ok: true, room: state });

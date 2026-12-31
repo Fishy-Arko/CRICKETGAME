@@ -9,10 +9,13 @@ import {
   getActiveInnings,
   performToss,
   resolveDelivery,
+  reviewLastWicketDRS,
   selectBowler,
   selectNextBatter,
   selectOpeners,
+  setFieldPreset,
   startSecondInnings,
+  startSuperOver,
 } from '../engine/matchEngine.js';
 import { chooseAIMove, chooseAITossDecision } from '../engine/aiEngine.js';
 import { RateLimiter, sanitizeName, verifySecretCode } from '../utils/security.js';
@@ -556,6 +559,39 @@ apiRouter.post('/match/:matchId/next-innings', (req, res) => {
     const match = activeMatches.get(req.params.matchId);
     if (!match) return res.status(404).json({ error: 'Match not found.' });
     startSecondInnings(match);
+    res.json({ ok: true, match: buildClientView(match) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/match/:matchId/field', (req, res) => {
+  try {
+    const match = activeMatches.get(req.params.matchId);
+    if (!match) return res.status(404).json({ error: 'Match not found.' });
+    const preset = setFieldPreset(match, 0, req.body?.preset);
+    res.json({ ok: true, preset, match: buildClientView(match) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/match/:matchId/drs', (req, res) => {
+  try {
+    const match = activeMatches.get(req.params.matchId);
+    if (!match) return res.status(404).json({ error: 'Match not found.' });
+    const tracking = reviewLastWicketDRS(match, 0);
+    res.json({ ok: true, tracking, match: buildClientView(match) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/match/:matchId/super-over', (req, res) => {
+  try {
+    const match = activeMatches.get(req.params.matchId);
+    if (!match) return res.status(404).json({ error: 'Match not found.' });
+    startSuperOver(match);
     res.json({ ok: true, match: buildClientView(match) });
   } catch (err) {
     res.status(400).json({ error: err.message });

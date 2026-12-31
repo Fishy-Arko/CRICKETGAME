@@ -36,6 +36,12 @@ const WICKET_TYPES = {
   'Off Spin': 'Bowled',
 };
 
+export const FIELD_PRESETS = {
+  attacking: { id: 'attacking', label: 'Attacking', desc: '+Wicket edge • tighter ring', wicketMod: 0.065, fourMod: 0.07 },
+  balanced:  { id: 'balanced',  label: 'Balanced',  desc: 'Classic classroom spread',  wicketMod: 0,     fourMod: 0 },
+  boundary:  { id: 'boundary',  label: 'Boundary',  desc: 'Deep near desks • saves 4s', wicketMod: -0.04, fourMod: -0.11 },
+};
+
 const OFFICIAL_NON_LEGEND = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend);
 
 function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = false, includeShreyanLegend = false) {
@@ -113,13 +119,15 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
   });
 }
 
-function createInningsState(battingIdx, bowlingIdx, battingTeam, bowlingTeam, target = null) {
+function createInningsState(battingIdx, bowlingIdx, battingTeam, bowlingTeam, target = null, maxBalls = MAX_LEGAL_BALLS, maxWickets = MAX_WICKETS) {
   return {
     battingIdx,
     bowlingIdx,
     runs: 0,
     wickets: 0,
     legalBalls: 0,
+    maxBalls,
+    maxWickets,
     extras: { wides: 0, noBalls: 0, total: 0 },
     target,
     strikerSlot: 0,
@@ -130,6 +138,10 @@ function createInningsState(battingIdx, bowlingIdx, battingTeam, bowlingTeam, ta
     needsNextBatter: false,
     newBatterAtNonStriker: false,
     needsBowler: true,
+    freeHit: false,
+    fieldPreset: 'balanced',
+    drsReviews: 1,
+    lastWicketDrs: null,
     consecutiveSixes: 0,
     consecutiveFours: 0,
     consecutiveDots: 0,
@@ -235,7 +247,10 @@ export function createMatch({
       decision: null,
     },
     currentInningsNumber: 1,
+    isSuperOver: false,
+    superOverPhase: 0, // 0 = regular match, 1 = SO inn1, 2 = SO inn2
     innings: [null, null],
+    superOverInnings: [null, null],
     lastBall: null,
     result: null,
     patternMemory: {
@@ -325,7 +340,9 @@ export function applyTossDecision(match, actorSlot, decision) {
     bowlingIdx,
     match.players[battingIdx],
     match.players[bowlingIdx],
-    null
+    null,
+    match.maxLegalBalls ?? MAX_LEGAL_BALLS,
+    MAX_WICKETS
   );
   match.innings[0] = inn;
   autoPickAIOpeners(match, inn);
@@ -349,7 +366,9 @@ export function startSecondInnings(match) {
     bowlingIdx,
     match.players[battingIdx],
     match.players[bowlingIdx],
-    target
+    target,
+    match.maxLegalBalls ?? MAX_LEGAL_BALLS,
+    MAX_WICKETS
   );
   match.innings[1] = inn;
   autoPickAIOpeners(match, inn);
@@ -421,7 +440,113 @@ export function selectBowler(match, actorSlot, bowlerSlot) {
   return inn;
 }
 
+export function startSuperOver(match) {
+  if (match.status !== 'super_over_break' && match.status !== 'super_over_inn_break') {
+    throw new Error('Super Over is not ready.');
+  }
+  if (match.status === 'super_over_break') {
+    // Real cricket rule: team that batted 2nd in regulation bats 1st in the Super Over!
+    const regInn2 = match.innings[1];
+    const batIdx = regInn2.battingIdx;
+    const bowlIdx = regInn2.bowlingIdx;
+    match.isSuperOver = true;
+    match.superOverPhase = 1;
+    const soInn = createInningsState(batIdx, bowlIdx, match.players[batIdx], match.players[bowlIdx], null, 6, 2);
+    match.superOverInnings[0] = soInn;
+    autoPickAIOpeners(match, soInn);
+    autoPickAIBowler(match, soInn);
+    match.status = 'active';
+    match.lastBall = null;
+  } else {
+    const so1 = match.superOverInnings[0];
+    match.superOverPhase = 2;
+    const soInn = createInningsState(so1.bowlingIdx, so1.battingIdx, match.players[so1.bowlingIdx], match.players[so1.battingIdx], so1.runs + 1, 6, 2);
+    match.superOverInnings[1] = soInn;
+    autoPickAIOpeners(match, soInn);
+    autoPickAIBowler(match, soInn);
+    match.status = 'active';
+    match.lastBall = null;
+  }
+  return match;
+}
+
+export function setFieldPreset(match, actorSlot, preset) {
+  const inn = getActiveInnings(match);
+  if (!inn) throw new Error('No active innings.');
+  if (match.mode === 'multiplayer' && actorSlot !== inn.bowlingIdx) {
+    throw new Error('Only the bowling team can change the field.');
+  }
+  if (!FIELD_PRESETS[preset]) throw new Error('Invalid field preset.');
+  inn.fieldPreset = preset;
+  return inn.fieldPreset;
+}
+
+export function reviewLastWicketDRS(match, actorSlot) {
+  const inn = getActiveInnings(match);
+  if (!inn || !inn.lastWicketDrs) throw new Error('No wicket available to review.');
+  if (match.mode === 'multiplayer' && actorSlot !== inn.battingIdx) {
+    throw new Error('Only the batting team can request a DRS review.');
+  }
+  if (inn.drsReviews <= 0) throw new Error('No DRS reviews remaining in this innings.');
+
+  const info = inn.lastWicketDrs;
+  inn.lastWicketDrs = null;
+
+  // Higher overturn odds on LBW / Caught Behind; DOOMARKO wickets are never overturned!
+  const overturnProb = info.isDoomWicket
+    ? 0
+    : info.wicketType === 'LBW'
+      ? 0.42
+      : info.wicketType === 'Caught Behind'
+        ? 0.36
+        : 0.22;
+
+  const overturned = Math.random() < overturnProb;
+  const tracking = {
+    pitching: overturned ? 'OUTSIDE LEG' : 'IN LINE',
+    impact: overturned && info.wicketType === 'LBW' ? 'UMPIRE CALL / OUTSIDE' : 'IN LINE',
+    wickets: overturned ? 'MISSING STUMPS!' : 'HITTING STUMPS!',
+    overturned,
+    wicketType: info.wicketType,
+    batterName: info.batterName,
+    bowlerName: info.bowlerName,
+    verdict: overturned ? 'NOT OUT' : 'OUT',
+  };
+
+  if (overturned) {
+    // Restore batter cleanly! Successful review is retained!
+    inn.wickets = Math.max(0, inn.wickets - 1);
+    const bStat = inn.battingStats[info.dismissedSlot];
+    if (bStat) {
+      bStat.out = false;
+      bStat.dismissal = 'not out';
+    }
+    const bwStat = inn.bowlingStats[info.bowlerSlot];
+    if (bwStat && info.wicketType !== 'Run Out') {
+      bwStat.wickets = Math.max(0, bwStat.wickets - 1);
+    }
+    inn.fallOfWickets.pop();
+    inn.needsNextBatter = false;
+    inn.newBatterAtNonStriker = false;
+    if (match.lastBall) {
+      match.lastBall.isWicket = false;
+      match.lastBall.label = '0';
+      match.lastBall.commentary = `DRS OVERTURNED! Hawk-Eye shows ${tracking.wickets} — ${info.batterName} is NOT OUT! Review retained!`;
+    }
+  } else {
+    inn.drsReviews = Math.max(0, inn.drsReviews - 1);
+    if (match.lastBall) {
+      match.lastBall.commentary = `DRS UPHELD! Ball tracking confirms ${tracking.wickets} — ${info.batterName} stays OUT! Review lost.`;
+    }
+  }
+
+  return tracking;
+}
+
 export function getActiveInnings(match) {
+  if (match.isSuperOver && match.superOverPhase > 0) {
+    return match.superOverInnings[match.superOverPhase - 1];
+  }
   return match.innings[match.currentInningsNumber - 1];
 }
 
@@ -733,6 +858,9 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
   const isGodarkoBowl = Boolean(bowler.isGodarko);
   const isShreyanBowl = Boolean(bowler.isShreyanLegend);
   const isGodarkoSlayerDuel = isGodarkoBat && isShreyanBowl;
+  const wasFreeHit = Boolean(innings.freeHit);
+  const fieldCfg = FIELD_PRESETS[innings.fieldPreset] || FIELD_PRESETS.balanced;
+  innings.lastWicketDrs = null;
 
   const rawTiming = Number.isFinite(Number(batterMove?.timing)) ? clamp(Number(batterMove.timing), 0, 1) : 0.5;
   const timingAccuracy = 1 - Math.min(1, Math.abs(rawTiming - 0.5) * 2);
@@ -809,23 +937,29 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
       legalDelivery = false;
       extraType = rngExtra < extraChance * 0.65 ? 'Wide' : 'No Ball';
       runs = 1;
+      if (extraType === 'No Ball') {
+        innings.freeHit = true; // Next legal ball is a FREE HIT!
+      }
     } else if (shot === 'Six') {
       // STRICT BOOM-OR-BUST SIX RULE:
       // Selecting SIX results ONLY in: 6, complete miss (0 dot), or WICKET (OUT)!
+      // On a FREE HIT, batter cannot be dismissed!
       const sixChance = clamp(
         0.16 +
           statDiff * 0.16 +
           matchup * 0.45 +
           batAbilityBonus +
           (predictionCorrect ? 0.16 : -0.05) +
-          (timingAccuracy - 0.5) * 0.30 -
+          (timingAccuracy - 0.5) * 0.30 +
+          (wasFreeHit ? 0.18 : 0) -
           bowlDeceptionBonus * 0.5,
         0.06,
-        0.48
+        0.66
       );
-      const outChance = clamp(
+      const outChance = wasFreeHit ? 0 : clamp(
         0.28 +
           slayerWicketBoost +
+          fieldCfg.wicketMod +
           bowlDeceptionBonus +
           Math.max(0, -matchup) * 0.45 -
           statDiff * 0.12 -
@@ -833,7 +967,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
           (predictionCorrect ? -0.09 : 0.04) +
           (0.5 - timingAccuracy) * 0.22,
         0.16,
-        0.52
+        0.54
       );
       const roll = Math.random();
       if (roll < outChance) {
@@ -861,6 +995,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
       const wicketChance = clamp(
         baseWicketRisk +
           slayerWicketBoost +
+          fieldCfg.wicketMod +
           bowlDeceptionBonus +
           Math.max(0, -matchup) * 0.50 -
           statDiff * 0.14 -
@@ -872,11 +1007,11 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
       );
 
       const roll = Math.random();
-      if (roll < wicketChance) {
+      if (roll < wicketChance && (!wasFreeHit || ((shot === 'Single' || shot === 'Double') && Math.random() < 0.22))) {
         isWicket = true;
-        wicketType = WICKET_TYPES[delivery] || 'Bowled';
-        if (isGodarkoSlayerDuel) shreyanSlayedGodarko = true;
-        if ((shot === 'Single' || shot === 'Double') && Math.random() < clamp(0.28 + fieldFactor * 0.25 - (battingPlayer.equippedBatAbility === 'strike_rotator' ? 0.12 : 0), 0.08, 0.55)) {
+        wicketType = wasFreeHit ? 'Run Out' : (WICKET_TYPES[delivery] || 'Bowled');
+        if (isGodarkoSlayerDuel && !wasFreeHit) shreyanSlayedGodarko = true;
+        if (!wasFreeHit && (shot === 'Single' || shot === 'Double') && Math.random() < clamp(0.28 + fieldFactor * 0.25 - (battingPlayer.equippedBatAbility === 'strike_rotator' ? 0.12 : 0), 0.08, 0.55)) {
           wicketType = 'Run Out';
         }
         runs = 0;
@@ -885,7 +1020,8 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
           0.44 +
             statDiff * 0.30 +
             matchup * 0.8 +
-            batAbilityBonus -
+            batAbilityBonus +
+            (shot === 'Four' ? fieldCfg.fourMod : 0) -
             bowlDeceptionBonus * 0.55 +
             (predictionCorrect ? 0.20 : -0.04) +
             (timingAccuracy - 0.5) * 0.40,
@@ -1045,6 +1181,25 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     Boolean(milestone)
   );
 
+  // Consume Free Hit flag on a legal delivery
+  if (legalDelivery && wasFreeHit) {
+    innings.freeHit = false;
+  }
+
+  // Flag wicket eligibility for Chalkboard DRS Review (1 per innings, non-Run-Out)
+  let drsEligible = false;
+  if (isWicket && wicketType !== 'Run Out' && !isGodarkoBowl && innings.drsReviews > 0) {
+    drsEligible = true;
+    innings.lastWicketDrs = {
+      dismissedSlot: innings.strikerSlot,
+      bowlerSlot: innings.bowlerSlot,
+      batterName: batter.name,
+      bowlerName: bowler.name,
+      wicketType,
+      isDoomWicket: isGodarkoBowl,
+    };
+  }
+
   const label = isExtra
     ? (extraType === 'Wide' ? 'WD' : 'NB')
     : isWicket
@@ -1066,6 +1221,10 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     runs,
     isExtra,
     extraType,
+    wasFreeHit,
+    nextBallFreeHit: Boolean(innings.freeHit),
+    drsEligible,
+    fieldPreset: innings.fieldPreset,
     isWicket,
     wicketType,
     missedSix,
@@ -1118,10 +1277,11 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     ballRecord.strikeRotated = true;
   }
 
-  const allOut = innings.wickets >= MAX_WICKETS;
-  const maxBalls = match.maxLegalBalls ?? MAX_LEGAL_BALLS;
+  const maxWkts = innings.maxWickets ?? MAX_WICKETS;
+  const maxBalls = innings.maxBalls ?? match.maxLegalBalls ?? MAX_LEGAL_BALLS;
+  const allOut = innings.wickets >= maxWkts;
   const oversDone = innings.legalBalls >= maxBalls;
-  const chasedTarget = match.currentInningsNumber === 2 && innings.target !== null && innings.runs >= innings.target;
+  const chasedTarget = (match.isSuperOver ? match.superOverPhase === 2 : match.currentInningsNumber === 2) && innings.target !== null && innings.runs >= innings.target;
 
   let overCompleted = false;
   if (legalDelivery && innings.legalBalls % 6 === 0) {
@@ -1158,21 +1318,31 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
       innings.currentOverBalls = [];
     }
 
-    if (match.currentInningsNumber === 1) {
+    if (match.isSuperOver) {
+      if (match.superOverPhase === 1) {
+        match.status = 'super_over_inn_break';
+      } else {
+        finalizeMatch(match, true);
+      }
+    } else if (match.currentInningsNumber === 1) {
       match.status = 'innings_break';
+    } else if (match.innings[0].runs === innings.runs) {
+      // TIE! Trigger thrilling 1-over, 2-wicket SUDDEN-DEATH SUPER OVER!
+      match.status = 'super_over_break';
     } else {
-      finalizeMatch(match);
+      finalizeMatch(match, false);
     }
   }
 
   return ballRecord;
 }
 
-function finalizeMatch(match) {
-  const inn1 = match.innings[0];
-  const inn2 = match.innings[1];
+function finalizeMatch(match, afterSuperOver = false) {
+  const inn1 = afterSuperOver ? match.superOverInnings[0] : match.innings[0];
+  const inn2 = afterSuperOver ? match.superOverInnings[1] : match.innings[1];
   const team1 = match.players[inn1.battingIdx];
   const team2 = match.players[inn2.battingIdx];
+  const maxWkts = afterSuperOver ? 2 : MAX_WICKETS;
 
   match.status = 'completed';
 
@@ -1183,15 +1353,21 @@ function finalizeMatch(match) {
   if (inn2.runs > inn1.runs) {
     winnerSlot = inn2.battingIdx;
     winnerName = team2.name;
-    const wicketsLeft = MAX_WICKETS - inn2.wickets;
-    summary = `${team2.name} won by ${wicketsLeft} wicket${wicketsLeft === 1 ? '' : 's'}!`;
+    const wicketsLeft = maxWkts - inn2.wickets;
+    summary = afterSuperOver
+      ? `${team2.name} WON THE SUPER OVER by ${wicketsLeft} wicket${wicketsLeft === 1 ? '' : 's'}!`
+      : `${team2.name} won by ${wicketsLeft} wicket${wicketsLeft === 1 ? '' : 's'}!`;
   } else if (inn1.runs > inn2.runs) {
     winnerSlot = inn1.battingIdx;
     winnerName = team1.name;
     const margin = inn1.runs - inn2.runs;
-    summary = `${team1.name} won by ${margin} run${margin === 1 ? '' : 's'}!`;
+    summary = afterSuperOver
+      ? `${team1.name} WON THE SUPER OVER by ${margin} run${margin === 1 ? '' : 's'}!`
+      : `${team1.name} won by ${margin} run${margin === 1 ? '' : 's'}!`;
   } else {
-    summary = `Match Tied at ${inn1.runs} runs apiece!`;
+    summary = afterSuperOver
+      ? `INCREDIBLE! Super Over TIED too at ${inn1.runs} — Trophy Shared!`
+      : `Match Tied at ${inn1.runs} runs apiece!`;
   }
 
   const candidates = [];
@@ -1270,8 +1446,8 @@ export function buildClientView(match) {
   if (activeInn) {
     const batTeam = match.players[activeInn.battingIdx];
     const bowlTeam = match.players[activeInn.bowlingIdx];
-    const matchOvers = match.maxOvers ?? MAX_OVERS;
-    const matchMaxBalls = match.maxLegalBalls ?? MAX_LEGAL_BALLS;
+    const matchMaxBalls = activeInn.maxBalls ?? match.maxLegalBalls ?? MAX_LEGAL_BALLS;
+    const matchOvers = Math.round(matchMaxBalls / 6);
     const ballsRemaining = Math.max(0, matchMaxBalls - activeInn.legalBalls);
     const runsNeeded = activeInn.target !== null ? Math.max(0, activeInn.target - activeInn.runs) : null;
     const crr = activeInn.legalBalls > 0 ? ((activeInn.runs / activeInn.legalBalls) * 6).toFixed(2) : '0.00';
@@ -1318,6 +1494,10 @@ export function buildClientView(match) {
       needsNextBatter: Boolean(activeInn.needsNextBatter),
       newBatterAtNonStriker: Boolean(activeInn.newBatterAtNonStriker),
       needsBowler: Boolean(activeInn.needsBowler),
+      freeHit: Boolean(activeInn.freeHit),
+      fieldPreset: activeInn.fieldPreset || 'balanced',
+      drsReviews: activeInn.drsReviews ?? 1,
+      canReviewDrs: Boolean(activeInn.lastWicketDrs && activeInn.drsReviews > 0),
       brokenWindows: activeInn.brokenWindows || 0,
       consecutiveSixes: activeInn.consecutiveSixes || 0,
       lastBowlerSlot: activeInn.lastBowlerSlot,
@@ -1340,6 +1520,8 @@ export function buildClientView(match) {
     mode: match.mode,
     aiDifficulty: match.aiDifficulty,
     maxOvers: match.maxOvers ?? MAX_OVERS,
+    isSuperOver: Boolean(match.isSuperOver),
+    superOverPhase: match.superOverPhase || 0,
     theme: match.theme,
     status: match.status,
     toss: match.toss,

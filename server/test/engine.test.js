@@ -8,10 +8,13 @@ import {
   MAX_LEGAL_BALLS,
   performToss,
   resolveDelivery,
+  reviewLastWicketDRS,
   selectBowler,
   selectNextBatter,
   selectOpeners,
+  setFieldPreset,
   startSecondInnings,
+  startSuperOver,
 } from '../src/engine/matchEngine.js';
 import { chooseAIMove } from '../src/engine/aiEngine.js';
 import { BASE_PLAYER_CARDS, getDeliveriesForStyle, SHOP_ITEMS } from '../src/db/seedData.js';
@@ -166,6 +169,61 @@ test('Unexpected classroom events happen at most ONCE per match', () => {
     }
   }
   assert.ok(seenEvents.size >= 1, 'Expected at least 1 unique unexpected event across a long innings');
+});
+
+test('Gameplay Depth: Free Hit blocks wickets, Field Presets switch, DRS reviews work, and Super Over breaks ties', () => {
+  const match = createMatch({
+    mode: 'local',
+    maxOvers: 2,
+    player1: { name: 'Team One' },
+    player2: { name: 'Team Two' },
+  });
+  performToss(match, 'Heads');
+  match.toss.winnerSlot = 0;
+  applyTossDecision(match, 0, 'BAT');
+  selectOpeners(match, 0, 0, 1);
+  selectBowler(match, 1, 0);
+
+  // Field preset switching
+  assert.equal(setFieldPreset(match, 1, 'attacking'), 'attacking');
+  assert.equal(setFieldPreset(match, 1, 'boundary'), 'boundary');
+
+  // Free Hit protection prevents non-Run-Out dismissals
+  const inn = getActiveInnings(match);
+  inn.freeHit = true;
+  for (let i = 0; i < 10; i++) {
+    if (inn.needsBowler) {
+      const nb = match.players[1].squad.findIndex((_, slot) => slot !== inn.lastBowlerSlot);
+      selectBowler(match, 1, nb);
+    }
+    inn.freeHit = true;
+    const curDel = getDeliveriesForStyle(match.players[1].squad[inn.bowlerSlot].bowlingStyle)[0].id;
+    const b = resolveDelivery(match, { delivery: curDel }, { shot: 'Six', prediction: curDel, timing: 0.05 });
+    assert.equal(b.isWicket, false, 'Should never be dismissed on Free Hit Six swing');
+  }
+
+  // DRS Review restores batter on overturn or deducts review on upheld
+  inn.wickets = 1;
+  inn.battingStats[0].out = true;
+  inn.needsNextBatter = true;
+  inn.lastWicketDrs = { dismissedSlot: 0, bowlerSlot: 0, batterName: 'Batter', bowlerName: 'Bowler', wicketType: 'LBW', isDoomWicket: false };
+  const tracking = reviewLastWicketDRS(match, 0);
+  assert.ok(tracking.verdict === 'NOT OUT' || tracking.verdict === 'OUT');
+  if (tracking.overturned) {
+    assert.equal(inn.wickets, 0);
+    assert.equal(inn.drsReviews, 1);
+  } else {
+    assert.equal(inn.drsReviews, 0);
+  }
+
+  // Super Over creation after tied match
+  match.status = 'super_over_break';
+  match.innings[1] = createMatch({ mode: 'local', maxOvers: 2, player1: { name: 'Team One' }, player2: { name: 'Team Two' } }).innings[0] || inn;
+  startSuperOver(match);
+  assert.equal(match.isSuperOver, true);
+  assert.equal(match.superOverPhase, 1);
+  assert.equal(getActiveInnings(match).maxBalls, 6);
+  assert.equal(getActiveInnings(match).maxWickets, 2);
 });
 
 test('Official roster has 15 boys (incl. Ravi & Amit Raj) + 6 girls + 4 coin Legends + Shreyan + GODARKO', () => {
@@ -442,7 +500,8 @@ test('Full AI vs Player match renames AI to "AI" and completes 2 innings cleanly
     const inn = getActiveInnings(match);
     if (inn.needsOpeners) selectOpeners(match, inn.battingIdx, 0, 1);
     if (inn.needsNextBatter) {
-      const next = inn.battingStats.find((b) => !b.out && b.slot !== inn.nonStrikerSlot);
+      const surviving = inn.newBatterAtNonStriker ? inn.strikerSlot : inn.nonStrikerSlot;
+      const next = inn.battingStats.find((b) => !b.out && b.slot !== surviving);
       if (next) selectNextBatter(match, inn.battingIdx, next.slot);
     }
     if (inn.needsBowler) {

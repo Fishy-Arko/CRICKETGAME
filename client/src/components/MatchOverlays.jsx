@@ -66,9 +66,11 @@ export function EventBanner({ event }) {
     sub = `${b.delivery} smashed past the desks!`;
     style = 'from-amber-400 via-orange-500 to-amber-600 text-slate-950';
   } else if (b.isExtra) {
-    title = b.extraType.toUpperCase() + '!';
-    sub = '+1 Extra • Free Re-bowl';
-    style = 'from-sky-400 to-blue-600 text-white';
+    title = b.extraType === 'No Ball' ? 'NO BALL • FREE HIT!' : b.extraType.toUpperCase() + '!';
+    sub = b.extraType === 'No Ball' ? 'Next ball: CANNOT GET OUT (except Run Out)!' : '+1 Extra • Free Re-bowl';
+    style = b.extraType === 'No Ball'
+      ? 'from-amber-400 via-yellow-300 to-rose-500 text-slate-950 border-2 border-white'
+      : 'from-sky-400 to-blue-600 text-white';
   } else {
     return null;
   }
@@ -193,6 +195,38 @@ export function MatchResultModal({ match, onRematch, onHome, mySlot = 0 }) {
             <FullScorecard match={match} />
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+export function SuperOverBreakModal({ match, onStartSuperOver }) {
+  const isPhase2 = match?.status === 'super_over_inn_break';
+  const target = isPhase2 && match?.scoreboard ? match.scoreboard.runs + 1 : null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-md">
+      <div className="godarko-foil w-full max-w-md animate-pop-in rounded-3xl border-2 border-yellow-300 p-6 text-center shadow-[0_0_60px_rgba(250,204,21,0.45)]">
+        <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/70 px-3 py-1 text-[11px] font-black uppercase tracking-[0.22em] text-yellow-300">
+          <Flame className="h-3.5 w-3.5" />
+          Sudden Death Tie-Breaker
+        </span>
+        <h2 className="mt-3 font-display text-4xl font-black text-white drop-shadow">
+          SUPER OVER!
+        </h2>
+        <p className="mt-1 text-xs font-bold text-yellow-100">
+          {isPhase2
+            ? `Target set: ${target} runs in 6 balls (2 wickets max)!`
+            : 'Scores level! 1 Over • 2 Wickets Max • Winner Takes ALL!'}
+        </p>
+
+        <button
+          onClick={onStartSuperOver}
+          className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-yellow-300 py-3 font-display text-base font-black text-purple-950 shadow-xl transition hover:bg-yellow-200"
+        >
+          {isPhase2 ? 'Start Super Over Chase' : 'Unleash Super Over!'}
+          <ArrowRight className="h-5 w-5" />
+        </button>
       </div>
     </div>
   );

@@ -180,11 +180,12 @@ export function drawBlackboardScoreboard(ctx, canvas, texture, { match, theme, b
   });
 
   // Event flash ribbon
-  if (bannerText) {
-    ctx.fillStyle = 'rgba(250,204,21,0.95)';
+  const liveTag = bannerText || (sb.freeHit ? 'FREE HIT! NEXT BALL' : match?.isSuperOver ? 'SUPER OVER!' : null);
+  if (liveTag) {
+    ctx.fillStyle = sb.freeHit ? 'rgba(253,224,71,0.98)' : 'rgba(250,204,21,0.95)';
     ctx.font = 'bold 34px "Patrick Hand", cursive';
     ctx.textAlign = 'center';
-    ctx.fillText(`★ ${bannerText} ★`, w / 2, 474);
+    ctx.fillText(`★ ${liveTag} ★`, w / 2, 474);
   }
 
   texture.needsUpdate = true;
