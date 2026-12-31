@@ -1,6 +1,7 @@
 import React from 'react';
 import { Crown, Flame, RotateCcw, Trophy, Home, ArrowRight, FileText, X } from 'lucide-react';
 import { FullScorecard } from './FullScorecard.jsx';
+import { ShareCardButton } from './ShareCardButton.jsx';
 
 export function EventBanner({ event }) {
   if (!event?.ball) return null;
@@ -129,13 +130,18 @@ export function InningsBreakModal({ match, onNextInnings }) {
   );
 }
 
-export function MatchResultModal({ match, onRematch, onHome, mySlot = 0 }) {
+export function MatchResultModal({ match, onRematch, onHome, onNextTournamentRound, mySlot = 0 }) {
   const [showCard, setShowCard] = React.useState(false);
   const res = match?.result;
   if (!res) return null;
 
   const isTie = res.winnerSlot === null;
   const didWin = match.mode === 'local' ? true : res.winnerSlot === mySlot;
+  const isCupMatch = Boolean(match.isTournament);
+  const cupRound = Number(match.tournamentRound || 1);
+  const canAdvanceCup = isCupMatch && didWin && cupRound < 3 && Boolean(onNextTournamentRound);
+  const wonCupFinal = isCupMatch && didWin && cupRound >= 3;
+  const nextStageLabel = cupRound === 1 ? 'Semifinal' : 'Grand Final';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-md">
@@ -144,8 +150,20 @@ export function MatchResultModal({ match, onRematch, onHome, mySlot = 0 }) {
           <Trophy className="h-9 w-9" />
         </div>
 
+        {isCupMatch && (
+          <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-3 py-0.5 text-[10px] font-black uppercase tracking-widest text-amber-300">
+            Classroom Cup • {match.tournamentStage || `Round ${cupRound}`}
+          </div>
+        )}
+
         <h2 className="mt-3 font-display text-3xl font-black text-white sm:text-4xl">
-          {isTie ? 'MATCH TIED!' : didWin ? 'VICTORY!' : 'DEFEAT'}
+          {wonCupFinal
+            ? 'CUP CHAMPION!'
+            : isTie
+              ? 'MATCH TIED!'
+              : didWin
+                ? 'VICTORY!'
+                : 'DEFEAT'}
         </h2>
         <p className="mt-1 text-sm font-bold text-amber-300">{res.summary}</p>
 
@@ -165,15 +183,28 @@ export function MatchResultModal({ match, onRematch, onHome, mySlot = 0 }) {
           +{didWin ? res.rewards.winnerCoins : isTie ? 150 : res.rewards.participantCoins} Chalk Coins Earned!
         </div>
 
+        {/* Next Tournament Round CTA */}
+        {canAdvanceCup && (
+          <button
+            onClick={() => onNextTournamentRound(cupRound + 1)}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-yellow-300 via-amber-400 to-orange-500 py-3 font-display text-sm font-black uppercase tracking-wide text-slate-950 shadow-xl transition hover:brightness-110"
+          >
+            <Trophy className="h-4 w-4" />
+            Advance to {nextStageLabel}
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        )}
+
         {/* Actions */}
-        <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-4">
           <button
             onClick={() => setShowCard((v) => !v)}
             className="flex items-center justify-center gap-2 rounded-2xl bg-white/10 py-2.5 text-xs font-extrabold text-white hover:bg-white/20"
           >
             <FileText className="h-4 w-4 text-sky-300" />
-            {showCard ? 'Hide Scorecard' : 'Full Scorecard'}
+            {showCard ? 'Hide Scorecard' : 'Scorecard'}
           </button>
+          <ShareCardButton match={match} />
           <button
             onClick={onRematch}
             className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 py-2.5 text-xs font-extrabold text-slate-950 hover:brightness-110"
@@ -186,7 +217,7 @@ export function MatchResultModal({ match, onRematch, onHome, mySlot = 0 }) {
             className="flex items-center justify-center gap-2 rounded-2xl bg-white/10 py-2.5 text-xs font-extrabold text-slate-200 hover:bg-white/20"
           >
             <Home className="h-4 w-4" />
-            Classroom Lobby
+            Lobby
           </button>
         </div>
 

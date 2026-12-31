@@ -10,6 +10,9 @@ export function PlayerCard({
   onClick,
   actionLabel,
   onAction,
+  level = 1,
+  upgradeLabel,
+  onUpgrade,
   compact = false,
 }) {
   const isGod = Boolean(card.isGodarko);
@@ -40,6 +43,11 @@ export function PlayerCard({
             {card.overall}
           </span>
           <span className="text-[9px] font-bold uppercase tracking-wider text-slate-300">OVR</span>
+          {owned && !isGod && (
+            <span className="mt-0.5 rounded bg-emerald-400/25 px-1.5 py-0.2 text-[8px] font-black uppercase text-emerald-200">
+              Lv {level}{level >= 5 ? ' MAX' : ''}
+            </span>
+          )}
         </div>
 
         <div className="flex flex-col items-end gap-1">
@@ -124,6 +132,19 @@ export function PlayerCard({
           }`}
         >
           {actionLabel}
+        </button>
+      )}
+
+      {owned && !isGod && onUpgrade && upgradeLabel && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onUpgrade();
+          }}
+          className="mt-1.5 w-full rounded-xl border border-amber-300/50 bg-amber-400/20 py-1 text-[10px] font-black uppercase tracking-wide text-amber-200 transition hover:bg-amber-400/35"
+        >
+          {upgradeLabel}
         </button>
       )}
     </div>

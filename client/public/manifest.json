@@ -1,0 +1,18 @@
+{
+  "name": "CRICKET: Classroom Edition",
+  "short_name": "ClassroomCricket",
+  "description": "3D classroom multiplayer cricket game with DOOMARKO, Shreyan Panda, DRS, Super Overs & Classroom Cup!",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#070d19",
+  "theme_color": "#1c4230",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

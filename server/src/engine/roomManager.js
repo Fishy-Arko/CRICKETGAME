@@ -1,4 +1,5 @@
 import { db } from '../db/store.js';
+import { MAX_CARD_LEVEL } from '../db/seedData.js';
 import {
   applyTossDecision,
   buildClientView,
@@ -36,7 +37,17 @@ class RoomManager {
 
   async resolvePlayerPayload(profileId, fallbackName, customSquad = null, teamColor = '#2563eb') {
     const profile = await db.getOrCreateProfile(profileId, fallbackName);
-    const allCards = await db.getAllCardsForProfile(profile.id);
+    const rawCards = await db.getAllCardsForProfile(profile.id);
+    const cardLevels = profile.cardLevels || {};
+    const allCards = rawCards.map((card) => {
+      const level = Math.max(1, Math.min(MAX_CARD_LEVEL, Number(cardLevels[card.id] || 1)));
+      if (level <= 1 || card.isGodarko) return { ...card, level };
+      const bonus = (level - 1) * 2;
+      const batting = Math.min(98, card.batting + bonus);
+      const bowling = Math.min(98, card.bowling + bonus);
+      const fielding = Math.min(98, card.fielding + bonus);
+      return { ...card, level, batting, bowling, fielding, overall: Math.round((batting + bowling + fielding) / 3) };
+    });
     const cardMap = new Map(allCards.map((c) => [c.id, c]));
 
     let squad = [];
@@ -54,7 +65,7 @@ class RoomManager {
     return {
       profileId: profile.id,
       name: sanitizeName(fallbackName, profile.displayName),
-      teamColor,
+      teamColor: profile.teamJerseyColor || teamColor,
       godarkoUnlocked: Boolean(profile.godarkoUnlocked),
       shreyanUnlocked: Boolean(profile.shreyanUnlocked),
       equippedBatAbility: profile.equippedBatAbility,

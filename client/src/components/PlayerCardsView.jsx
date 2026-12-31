@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Coins, Crown, Lock, Users } from 'lucide-react';
+import { ArrowUpCircle, Coins, Crown, Lock, Users } from 'lucide-react';
 import { PlayerCard } from './PlayerCard.jsx';
 
-export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onBuyCard }) {
+export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onBuyCard, onUpgradeCard }) {
   const [filterGender, setFilterGender] = useState('All'); // All | M | F
   const [filterRarity, setFilterRarity] = useState('All');
 
@@ -107,14 +107,26 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onBuyCa
               onAction = () => onBuyCard?.(card.id);
             }
 
+            const cardLevel = Math.max(1, Math.min(5, Number(card.level || profile?.cardLevels?.[card.id] || 1)));
+            const upgradeCost = cardLevel >= 5 ? 0 : cardLevel * 200;
+            const upgradeLabel =
+              owned && !card.isGodarko && cardLevel < 5
+                ? profile?.infiniteCoins
+                  ? `Upgrade Lv ${cardLevel + 1} (FREE ∞)`
+                  : `Upgrade Lv ${cardLevel + 1} (${upgradeCost}c)`
+                : undefined;
+
             return (
               <div key={card.id} className="relative">
                 <PlayerCard
                   card={card}
                   owned={owned}
                   selected={selected}
+                  level={cardLevel}
                   actionLabel={actionLabel}
                   onAction={onAction}
+                  upgradeLabel={upgradeLabel}
+                  onUpgrade={owned && !card.isGodarko && cardLevel < 5 && onUpgradeCard ? () => onUpgradeCard(card.id) : undefined}
                 />
                 {blockedByLegend && (
                   <div className="pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2 rounded-xl border border-amber-300/60 bg-slate-950/90 px-2 py-1.5 text-center text-[10px] font-extrabold text-amber-200 shadow-lg">

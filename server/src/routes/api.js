@@ -1,7 +1,19 @@
 import express from 'express';
 import { config } from '../config.js';
 import { db } from '../db/store.js';
-import { BASE_PLAYER_CARDS, DELIVERIES, PACE_DELIVERIES, SHOP_ITEMS, SHOTS, SPIN_DELIVERIES } from '../db/seedData.js';
+import {
+  ACHIEVEMENTS,
+  BASE_PLAYER_CARDS,
+  DELIVERIES,
+  getCardUpgradeCost,
+  MAX_CARD_LEVEL,
+  PACE_DELIVERIES,
+  SHOP_ITEMS,
+  SHOTS,
+  SPIN_DELIVERIES,
+  TEAM_KIT_PRESETS,
+  TOURNAMENT_ROUNDS,
+} from '../db/seedData.js';
 import {
   applyTossDecision,
   buildClientView,
@@ -42,9 +54,36 @@ function enforceUniquePlayerGroups(teamIds, allCards) {
   return result.slice(0, 11);
 }
 
+function applyCardLevelBoost(card, cardLevels = {}) {
+  const level = Math.max(1, Math.min(MAX_CARD_LEVEL, Number(cardLevels?.[card.id] || 1)));
+  if (level <= 1 || card.isGodarko) return { ...card, level };
+  const bonus = (level - 1) * 2;
+  const batting = Math.min(98, card.batting + bonus);
+  const bowling = Math.min(98, card.bowling + bonus);
+  const fielding = Math.min(98, card.fielding + bonus);
+  return {
+    ...card,
+    level,
+    batting,
+    bowling,
+    fielding,
+    overall: Math.round((batting + bowling + fielding) / 3),
+  };
+}
+
+function awardAchievement(profile, achievementId) {
+  if (!Array.isArray(profile.achievements)) profile.achievements = [];
+  if (profile.achievements.includes(achievementId)) return null;
+  const def = ACHIEVEMENTS.find((a) => a.id === achievementId);
+  if (!def) return null;
+  profile.achievements.push(achievementId);
+  if (!profile.infiniteCoins) profile.chalkCoins += def.reward;
+  return def;
+}
+
 async function buildSquadForProfile(profile, requestedIds = null) {
   const allCards = await db.getAllCardsForProfile(profile.id);
-  const byId = new Map(allCards.map((c) => [c.id, c]));
+  const byId = new Map(allCards.map((c) => [c.id, applyCardLevelBoost(c, profile.cardLevels)]));
   const ids = Array.isArray(requestedIds) && requestedIds.length > 0
     ? requestedIds
     : profile.activeTeamIds;
@@ -53,7 +92,7 @@ async function buildSquadForProfile(profile, requestedIds = null) {
     .map((id) => byId.get(id))
     .filter((c) => c && (c.isGodarko ? profile.godarkoUnlocked : c.isShreyanLegend ? profile.shreyanUnlocked : profile.ownedCardIds.includes(c.id)));
   if (squad.length > 0) return squad;
-  return allCards.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend);
+  return allCards.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend).map((c) => applyCardLevelBoost(c, profile.cardLevels));
 }
 
 apiRouter.get('/health', (_req, res) => {
@@ -80,14 +119,17 @@ apiRouter.post('/profile/init', async (req, res) => {
   try {
     const profile = await db.getOrCreateProfile(req.body?.profileId, req.body?.displayName);
     const cards = await db.getAllCardsForProfile(profile.id);
-    const visibleCards = cards.filter(
-      (c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked)
-    );
+    const visibleCards = cards
+      .filter((c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked))
+      .map((c) => applyCardLevelBoost(c, profile.cardLevels));
     res.json({
       profile,
       cards: visibleCards,
       allBaseCardCount: BASE_PLAYER_CARDS.length,
       shopItems: db.getShopCatalog(),
+      achievementsCatalog: ACHIEVEMENTS,
+      tournamentRounds: TOURNAMENT_ROUNDS,
+      kitPresets: TEAM_KIT_PRESETS,
       dbMode: db.getDbMode(),
     });
   } catch (err) {
@@ -98,9 +140,15 @@ apiRouter.post('/profile/init', async (req, res) => {
 apiRouter.patch('/profile/:profileId', async (req, res) => {
   try {
     const profile = await db.getOrCreateProfile(req.params.profileId);
-    const { displayName, activeTeamIds, selectedTheme, selectedCosmetic, selectedBatSkin, selectedBallSkin, equippedBatAbility, equippedBowlAbility } = req.body || {};
+    const { displayName, activeTeamIds, selectedTheme, selectedCosmetic, selectedBatSkin, selectedBallSkin, teamJerseyColor, teamAccentColor, equippedBatAbility, equippedBowlAbility } = req.body || {};
 
     if (displayName) profile.displayName = sanitizeName(displayName, profile.displayName);
+    if (typeof teamJerseyColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(teamJerseyColor)) {
+      profile.teamJerseyColor = teamJerseyColor;
+    }
+    if (typeof teamAccentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(teamAccentColor)) {
+      profile.teamAccentColor = teamAccentColor;
+    }
     if (Array.isArray(activeTeamIds)) {
       const allCards = await db.getAllCardsForProfile(profile.id);
       const valid = activeTeamIds
@@ -199,6 +247,104 @@ apiRouter.post('/profile/claim-starter-legend', async (req, res) => {
       (c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked)
     );
     res.json({ ok: true, card: chosen, profile, cards: visibleCards });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Player Card Level-Up (Lv 1 -> Lv 5, boosts BAT / BOWL / FLD +2 per level!)
+apiRouter.post('/cards/upgrade', async (req, res) => {
+  try {
+    const { profileId, cardId } = req.body || {};
+    const profile = await db.getOrCreateProfile(profileId);
+    const allCards = await db.getAllCardsForProfile(profile.id);
+    const card = allCards.find((c) => c.id === cardId);
+    if (!card || card.isGodarko) {
+      return res.status(400).json({ error: 'This card cannot be upgraded.' });
+    }
+    const owned = profile.ownedCardIds.includes(card.id) || (card.isShreyanLegend && profile.shreyanUnlocked);
+    if (!owned) {
+      return res.status(403).json({ error: 'Own this card first before upgrading.' });
+    }
+    if (!profile.cardLevels) profile.cardLevels = {};
+    const curLevel = Number(profile.cardLevels[card.id] || 1);
+    if (curLevel >= MAX_CARD_LEVEL) {
+      return res.status(400).json({ error: 'Card is already MAX LEVEL (Lv 5)!' });
+    }
+    const cost = getCardUpgradeCost(curLevel);
+    if (!profile.infiniteCoins && profile.chalkCoins < cost) {
+      return res.status(400).json({ error: `Need ${cost} Chalk Coins to upgrade to Lv ${curLevel + 1}.` });
+    }
+    if (!profile.infiniteCoins) profile.chalkCoins -= cost;
+    profile.cardLevels[card.id] = curLevel + 1;
+    await db.saveProfile(profile);
+
+    const visibleCards = allCards
+      .filter((c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked))
+      .map((c) => applyCardLevelBoost(c, profile.cardLevels));
+    res.json({
+      ok: true,
+      upgradedCard: applyCardLevelBoost(card, profile.cardLevels),
+      profile,
+      cards: visibleCards,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Start a 3-Round Classroom Cup Tournament!
+apiRouter.post('/tournament/start', async (req, res) => {
+  try {
+    const { profileId, maxOvers = 3, player1Name, player1TeamIds } = req.body || {};
+    const profile = await db.getOrCreateProfile(profileId, player1Name);
+    const roundIdx = Math.max(1, Math.min(3, Number(req.body?.round) || 1));
+    const roundCfg = TOURNAMENT_ROUNDS[roundIdx - 1];
+    profile.tournament = {
+      active: true,
+      round: roundIdx,
+      stage: roundCfg.stage,
+      opponentName: roundCfg.opponentName,
+      maxOvers: Math.max(2, Math.min(10, Number(maxOvers) || 3)),
+      completedCups: profile.tournament?.completedCups || 0,
+    };
+    await db.saveProfile(profile);
+
+    const p1Squad = await buildSquadForProfile(profile, player1TeamIds);
+    const aiSquad = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend)
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 11);
+
+    const match = createMatch({
+      mode: 'ai',
+      aiDifficulty: roundCfg.difficulty,
+      maxOvers: profile.tournament.maxOvers,
+      player1: {
+        profileId: profile.id,
+        name: sanitizeName(player1Name, profile.displayName),
+        teamColor: profile.teamJerseyColor || '#2563eb',
+        godarkoUnlocked: profile.godarkoUnlocked,
+        shreyanUnlocked: profile.shreyanUnlocked,
+        equippedBatAbility: profile.equippedBatAbility,
+        equippedBowlAbility: profile.equippedBowlAbility,
+        selectedCosmetic: profile.selectedCosmetic,
+        selectedTheme: profile.selectedTheme,
+        squad: p1Squad,
+      },
+      player2: {
+        profileId: null,
+        name: roundCfg.opponentName,
+        teamColor: '#dc2626',
+        godarkoUnlocked: false,
+        shreyanUnlocked: false,
+        squad: aiSquad,
+      },
+    });
+    match.isTournament = true;
+    match.tournamentRound = roundIdx;
+    match.tournamentStage = roundCfg.stage;
+    activeMatches.set(match.matchId, match);
+    res.json({ ok: true, profile, match: buildClientView(match), round: roundCfg });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -410,7 +556,7 @@ apiRouter.post('/match/create', async (req, res) => {
       player1: {
         profileId: profile.id,
         name: sanitizeName(player1Name, profile.displayName),
-        teamColor: '#2563eb',
+        teamColor: profile.teamJerseyColor || '#2563eb',
         godarkoUnlocked: profile.godarkoUnlocked,
         shreyanUnlocked: profile.shreyanUnlocked,
         equippedBatAbility: profile.equippedBatAbility,
@@ -516,21 +662,63 @@ apiRouter.post('/match/:matchId/ball', async (req, res) => {
     const ball = resolveDelivery(match, bowlMove, batMove);
 
     let updatedProfile = null;
+    const newlyUnlockedBadges = [];
+    // Track live ball-based achievements immediately!
+    const p1Id = match.players[0]?.profileId;
+    if (p1Id && (ball.chaosEvent?.type === 'WINDOW_BROKEN' || ball.shreyanSlayedGodarko || ball.milestone?.type === 'HUNDRED' || ball.milestone?.type === 'HATTRICK' || ball.unexpectedEvent?.type === 'TEACHER_SCOLDING' || ball.unexpectedEvent?.type === 'PRINCIPAL_PATROL')) {
+      const prof = await db.getOrCreateProfile(p1Id);
+      if (ball.chaosEvent?.type === 'WINDOW_BROKEN') { const a = awardAchievement(prof, 'window_breaker'); if (a) newlyUnlockedBadges.push(a); }
+      if (ball.shreyanSlayedGodarko) { const a = awardAchievement(prof, 'doom_slayer'); if (a) newlyUnlockedBadges.push(a); }
+      if (ball.milestone?.type === 'HUNDRED') { const a = awardAchievement(prof, 'century_club'); if (a) newlyUnlockedBadges.push(a); }
+      if (ball.milestone?.type === 'HATTRICK') { const a = awardAchievement(prof, 'hattrick_hero'); if (a) newlyUnlockedBadges.push(a); }
+      if (ball.unexpectedEvent?.type === 'TEACHER_SCOLDING' || ball.unexpectedEvent?.type === 'PRINCIPAL_PATROL') {
+        const a = awardAchievement(prof, 'teacher_survivor');
+        if (a) newlyUnlockedBadges.push(a);
+      }
+      if (newlyUnlockedBadges.length > 0) {
+        await db.saveProfile(prof);
+        updatedProfile = prof;
+      }
+    }
+
     if (match.status === 'completed') {
       await db.recordMatchResult(match);
       const p1 = match.players[0];
       if (p1.profileId) {
         const profile = await db.getOrCreateProfile(p1.profileId);
         profile.matchesPlayed += 1;
-        if (match.result?.winnerSlot === 0) {
+        const won = match.result?.winnerSlot === 0;
+        if (won) {
           profile.wins += 1;
-          profile.chalkCoins += match.result.rewards.winnerCoins;
+          if (!profile.infiniteCoins) profile.chalkCoins += match.result.rewards.winnerCoins;
+          const fw = awardAchievement(profile, 'first_win');
+          if (fw) newlyUnlockedBadges.push(fw);
+          // Tournament progression!
+          if (match.isTournament && profile.tournament?.active) {
+            const curRound = Number(match.tournamentRound || profile.tournament.round || 1);
+            const roundCfg = TOURNAMENT_ROUNDS[curRound - 1];
+            if (!profile.infiniteCoins && roundCfg) profile.chalkCoins += roundCfg.reward;
+            if (curRound >= 3) {
+              profile.tournament.active = false;
+              profile.tournament.round = 1;
+              profile.tournament.completedCups = (profile.tournament.completedCups || 0) + 1;
+              const cc = awardAchievement(profile, 'cup_champion');
+              if (cc) newlyUnlockedBadges.push(cc);
+            } else {
+              profile.tournament.round = curRound + 1;
+              profile.tournament.stage = TOURNAMENT_ROUNDS[curRound].stage;
+            }
+          }
         } else if (match.result?.winnerSlot === null) {
           profile.ties += 1;
-          profile.chalkCoins += 150;
+          if (!profile.infiniteCoins) profile.chalkCoins += 150;
         } else {
           profile.losses += 1;
-          profile.chalkCoins += match.result.rewards.participantCoins;
+          if (!profile.infiniteCoins) profile.chalkCoins += match.result.rewards.participantCoins;
+          if (match.isTournament && profile.tournament?.active) {
+            profile.tournament.active = false;
+            profile.tournament.round = 1;
+          }
         }
         for (const inn of match.innings) {
           if (!inn) continue;
@@ -548,7 +736,7 @@ apiRouter.post('/match/:matchId/ball', async (req, res) => {
       }
     }
 
-    res.json({ ok: true, ball, match: buildClientView(match), profile: updatedProfile });
+    res.json({ ok: true, ball, match: buildClientView(match), profile: updatedProfile, newlyUnlockedBadges });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -576,12 +764,18 @@ apiRouter.post('/match/:matchId/field', (req, res) => {
   }
 });
 
-apiRouter.post('/match/:matchId/drs', (req, res) => {
+apiRouter.post('/match/:matchId/drs', async (req, res) => {
   try {
     const match = activeMatches.get(req.params.matchId);
     if (!match) return res.status(404).json({ error: 'Match not found.' });
     const tracking = reviewLastWicketDRS(match, 0);
-    res.json({ ok: true, tracking, match: buildClientView(match) });
+    let badge = null;
+    if (tracking.overturned && match.players[0]?.profileId) {
+      const prof = await db.getOrCreateProfile(match.players[0].profileId);
+      badge = awardAchievement(prof, 'drs_genius');
+      if (badge) await db.saveProfile(prof);
+    }
+    res.json({ ok: true, tracking, match: buildClientView(match), badge });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

@@ -968,3 +968,36 @@ export const SHOP_ITEMS = [
 export const STARTER_OWNED_CARD_IDS = BASE_PLAYER_CARDS.filter(
   (c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend
 ).map((c) => c.id);
+
+export const ACHIEVEMENTS = [
+  { id: 'first_win',        title: 'First Bell Victory',  desc: 'Win your first match',                       reward: 150, icon: 'trophy' },
+  { id: 'window_breaker',   title: 'Window Breaker',      desc: 'Hit 2 Sixes in a row to break a window',     reward: 200, icon: 'flame' },
+  { id: 'doom_slayer',      title: 'Doom Slayer',         desc: 'Dismiss DOOMARKO using SHREYAN PANDA',       reward: 500, icon: 'crown' },
+  { id: 'century_club',     title: 'Century Club',        desc: 'Score 100+ runs with one batter',            reward: 300, icon: 'award' },
+  { id: 'hattrick_hero',    title: 'Hat-Trick Hero',      desc: 'Take 3 wickets in 3 consecutive legal balls',reward: 350, icon: 'zap' },
+  { id: 'drs_genius',       title: 'Chalkboard Genius',   desc: 'Overturn a wicket using DRS Review',         reward: 200, icon: 'eye' },
+  { id: 'teacher_survivor', title: 'Teacher Survivor',    desc: 'Survive a Teacher or Principal raid',        reward: 150, icon: 'shield' },
+  { id: 'cup_champion',     title: 'Class Cup Champion',  desc: 'Win the 3-round Classroom Cup Tournament',   reward: 600, icon: 'trophy' },
+];
+
+export const TOURNAMENT_ROUNDS = [
+  { round: 1, stage: 'Quarterfinal', opponentName: 'Backbench XI',    difficulty: 'Medium', reward: 200 },
+  { round: 2, stage: 'Semifinal',    opponentName: 'Topper Titans',   difficulty: 'Hard',   reward: 350 },
+  { round: 3, stage: 'Grand Final',  opponentName: "Principal's XI",  difficulty: 'Legendary', reward: 600 },
+];
+
+export const TEAM_KIT_PRESETS = [
+  { id: 'royal_blue',     label: 'Royal Blue',     primary: '#2563eb', accent: '#fde047' },
+  { id: 'crimson_red',    label: 'Crimson Red',    primary: '#dc2626', accent: '#fef08a' },
+  { id: 'emerald_green',  label: 'Emerald Green',  primary: '#059669', accent: '#a7f3d0' },
+  { id: 'gold_amber',     label: 'Gold Amber',     primary: '#d97706', accent: '#fef3c7' },
+  { id: 'purple_storm',   label: 'Purple Storm',   primary: '#7c3aed', accent: '#f5d0fe' },
+  { id: 'teal_cyber',     label: 'Cyber Teal',     primary: '#0891b2', accent: '#67e8f9' },
+  { id: 'orange_blaze',   label: 'Orange Blaze',   primary: '#ea580c', accent: '#fed7aa' },
+  { id: 'midnight_black', label: 'Midnight Black', primary: '#1e293b', accent: '#facc15' },
+];
+
+export const MAX_CARD_LEVEL = 5;
+export function getCardUpgradeCost(currentLevel) {
+  return currentLevel >= MAX_CARD_LEVEL ? 0 : currentLevel * 200;
+}

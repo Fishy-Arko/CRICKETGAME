@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { MatchGraphs } from './MatchGraphs.jsx';
 
 export function FullScorecard({ match }) {
   const summaries = (match?.inningsSummaries || []).filter(Boolean);
@@ -95,6 +96,9 @@ export function FullScorecard({ match }) {
           </tbody>
         </table>
       </div>
+
+      {/* Chalkboard Run Worm & Manhattan Bar Chart */}
+      <MatchGraphs match={match} />
 
       {/* Over-by-over pills */}
       {inn.oversHistory?.length > 0 && (

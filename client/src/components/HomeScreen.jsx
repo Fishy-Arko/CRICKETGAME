@@ -1,15 +1,22 @@
 import React from 'react';
-import { Crown, Globe, Play, ShoppingBag, Swords, Users, ArrowRight } from 'lucide-react';
+import { Crown, Globe, Play, ShoppingBag, Swords, Trophy, Users, ArrowRight } from 'lucide-react';
 
 export function HomeScreen({
   profile,
+  kitPresets = [],
+  tournamentRounds = [],
   teamName,
   onTeamNameChange,
   onSaveTeamName,
   onOpenRegister,
+  onStartTournament,
+  onSetTeamKit,
   onNavigate,
 }) {
   const ready = teamName.trim().length > 0;
+  const activeCup = profile?.tournament?.active ? profile.tournament : null;
+  const nextRoundNum = activeCup ? Math.max(1, Math.min(3, Number(activeCup.round) || 1)) : 1;
+  const nextRoundCfg = tournamentRounds[nextRoundNum - 1] || { stage: 'Quarterfinal', opponentName: 'Backbench XI' };
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between overflow-y-auto p-3 pt-16 sm:p-8 sm:pt-24">
@@ -28,7 +35,7 @@ export function HomeScreen({
 
       {/* Fluid Team Name + Mode Selector */}
       <div className="pointer-events-auto mx-auto w-full max-w-3xl pb-20 sm:pb-0">
-        {/* Step 1: Enter Team Name */}
+        {/* Step 1: Enter Team Name + Team Kit Colors */}
         <div className="glass-dark mb-3 rounded-2xl border border-amber-300/35 p-3 shadow-2xl sm:p-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <label className="shrink-0 text-[11px] font-black uppercase tracking-[0.18em] text-amber-300">
@@ -44,6 +51,32 @@ export function HomeScreen({
               className="w-full rounded-xl border border-white/15 bg-slate-900/90 px-4 py-2 font-display text-base font-bold text-white outline-none transition focus:border-amber-400"
             />
           </div>
+
+          {kitPresets.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">Kit:</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {kitPresets.map((kit) => {
+                  const isActive = (profile?.teamJerseyColor || '#2563eb') === kit.primary;
+                  return (
+                    <button
+                      key={kit.id}
+                      type="button"
+                      title={kit.label}
+                      aria-label={kit.label}
+                      onClick={() => onSetTeamKit?.(kit)}
+                      className={`h-6 w-6 rounded-full border-2 transition ${
+                        isActive
+                          ? 'scale-110 border-white ring-2 ring-amber-300'
+                          : 'border-white/30 hover:scale-105 hover:border-white/80'
+                      }`}
+                      style={{ background: `linear-gradient(135deg, ${kit.primary} 55%, ${kit.accent} 100%)` }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Step 2: Single Player / Multiplayer / Local */}
@@ -106,6 +139,33 @@ export function HomeScreen({
             <div className="text-xs font-medium text-emerald-100/85">Same device showdown</div>
           </button>
         </div>
+
+        {/* Classroom Cup Tournament Banner */}
+        <button
+          disabled={!ready}
+          onClick={() => {
+            onSaveTeamName();
+            onStartTournament?.(nextRoundNum);
+          }}
+          className="mt-2.5 flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-yellow-300/75 bg-gradient-to-r from-purple-900/90 via-amber-700/85 to-yellow-600/90 px-4 py-2.5 text-left text-white shadow-[0_10px_28px_rgba(234,179,8,0.3)] backdrop-blur-md transition hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-yellow-300 text-slate-950 shadow">
+              <Trophy className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="font-display text-sm font-black tracking-wide sm:text-base">
+                {activeCup ? `Continue Classroom Cup: ${nextRoundCfg.stage}` : 'Classroom Cup Tournament'}
+              </div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-yellow-100/90">
+                {activeCup
+                  ? `vs ${nextRoundCfg.opponentName} • Round ${nextRoundNum}/3`
+                  : `3-Round Knockout • Win ${profile?.tournament?.completedCups ? `(${profile.tournament.completedCups} Won)` : 'Bonus Coins & Trophy'}`}
+              </div>
+            </div>
+          </div>
+          <ArrowRight className="h-4 w-4 shrink-0 text-yellow-200" />
+        </button>
 
         {/* Quick nav pills */}
         <div className="mt-3 flex flex-wrap items-center justify-center gap-2">

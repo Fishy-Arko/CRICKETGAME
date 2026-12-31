@@ -35,6 +35,9 @@ export default function App() {
   const [teamName, setTeamName] = useState(() => localStorage.getItem('cricket_team_name') || '');
   const [cards, setCards] = useState([]);
   const [shopItems, setShopItems] = useState([]);
+  const [achievementsCatalog, setAchievementsCatalog] = useState([]);
+  const [tournamentRounds, setTournamentRounds] = useState([]);
+  const [kitPresets, setKitPresets] = useState([]);
   const [muted, setMuted] = useState(false);
   const [commentaryOn, setCommentaryOn] = useState(true);
 
@@ -218,6 +221,9 @@ export default function App() {
       setProfile(data.profile);
       setCards(data.cards || []);
       setShopItems(data.shopItems || []);
+      if (data.achievementsCatalog) setAchievementsCatalog(data.achievementsCatalog);
+      if (data.tournamentRounds) setTournamentRounds(data.tournamentRounds);
+      if (data.kitPresets) setKitPresets(data.kitPresets);
       if (!teamName && data.profile?.displayName && data.profile.displayName !== 'Challenger') {
         setTeamName(data.profile.displayName);
       }
@@ -597,6 +603,13 @@ export default function App() {
       setMatch(res.match);
       if (res.profile) setProfile(res.profile);
       triggerBallFeedback(res.ball);
+      if (Array.isArray(res.newlyUnlockedBadges) && res.newlyUnlockedBadges.length > 0) {
+        const badgeNames = res.newlyUnlockedBadges.map((b) => b.title).join(', ');
+        setTimeout(() => {
+          soundEngine.unlockChime();
+          showQuickToast(`Badge Unlocked: ${badgeNames}!`);
+        }, 1200);
+      }
       if (res.match.status === 'innings_break') {
         const inn1 = res.match.inningsSummaries?.[0];
         if (inn1) {
@@ -661,6 +674,11 @@ export default function App() {
       const res = await api.requestDrs(match.matchId);
       setMatch(res.match);
       setDrsTracking(res.tracking);
+      if (res.badge) {
+        soundEngine.unlockChime();
+        showQuickToast(`Badge Unlocked: ${res.badge.title}!`);
+        refreshProfile();
+      }
       soundEngine.speak(
         res.tracking.overturned
           ? `Decision overturned! ${res.tracking.batterName} is not out! Review retained!`
@@ -829,6 +847,61 @@ export default function App() {
     return res;
   };
 
+  const handleUpgradeCard = async (cardId) => {
+    try {
+      const res = await api.upgradeCard(cardId);
+      setProfile(res.profile);
+      if (res.cards) setCards(res.cards);
+      soundEngine.unlockChime();
+      showQuickToast(`${res.upgradedCard.name} upgraded to Lv ${res.upgradedCard.level}!`);
+    } catch (err) {
+      showQuickToast(err.message);
+    }
+  };
+
+  const handleStartTournament = async (round = 1) => {
+    setBusy(true);
+    try {
+      const res = await api.startTournament({
+        round,
+        maxOvers: profile?.tournament?.maxOvers || 3,
+        player1Name: teamName.trim() || profile?.displayName || 'My Team',
+        player1TeamIds: profile?.activeTeamIds,
+      });
+      setProfile(res.profile);
+      setIsMultiplayer(false);
+      setRoomCode(null);
+      setMySlot(0);
+      setMatch(res.match);
+      setShowRegister(false);
+      setScreen('match');
+      setMotmSeen(false);
+      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+      setAnimationHold(false);
+      setAnimEvent(null);
+      soundEngine.milestoneFanfare();
+      showQuickToast(`Classroom Cup ${res.round.stage}: vs ${res.round.opponentName}!`);
+    } catch (err) {
+      showQuickToast(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSetTeamKit = async (kit) => {
+    try {
+      const res = await api.updateProfile({
+        teamJerseyColor: kit.primary,
+        teamAccentColor: kit.accent,
+      });
+      if (res.profile) setProfile(res.profile);
+      soundEngine.click();
+      showQuickToast(`Kit updated: ${kit.label}!`);
+    } catch (err) {
+      showQuickToast(err.message);
+    }
+  };
+
   const handleClaimStarterLegend = async (cardId) => {
     const res = await api.claimStarterLegend(cardId);
     setProfile(res.profile);
@@ -987,10 +1060,14 @@ export default function App() {
       {screen === 'home' && !showIntro && (
         <HomeScreen
           profile={profile}
+          kitPresets={kitPresets}
+          tournamentRounds={tournamentRounds}
           teamName={teamName}
           onTeamNameChange={setTeamName}
           onSaveTeamName={handleSaveTeamName}
           onOpenRegister={handleOpenRegister}
+          onStartTournament={handleStartTournament}
+          onSetTeamKit={handleSetTeamKit}
           onNavigate={(s) => {
             soundEngine.click();
             navigateTo(s);
@@ -1004,6 +1081,7 @@ export default function App() {
           cards={cards}
           onToggleTeamCard={handleToggleTeamCard}
           onBuyCard={handleBuyCard}
+          onUpgradeCard={handleUpgradeCard}
         />
       )}
 
@@ -1023,7 +1101,12 @@ export default function App() {
         />
       )}
 
-      {screen === 'leaderboard' && <LeaderboardView />}
+      {screen === 'leaderboard' && (
+        <LeaderboardView
+          profile={profile}
+          achievementsCatalog={achievementsCatalog}
+        />
+      )}
 
       {/* Live Match Interface */}
       {screen === 'match' && match && (
@@ -1117,9 +1200,17 @@ export default function App() {
             <MatchResultModal
               match={match}
               mySlot={mySlot}
+              onNextTournamentRound={(nextRound) => {
+                setMotmSeen(false);
+                handleStartTournament(nextRound);
+              }}
               onRematch={() => {
                 setMotmSeen(false);
-                handleRematch();
+                if (match.isTournament) {
+                  handleStartTournament(match.tournamentRound || 1);
+                } else {
+                  handleRematch();
+                }
               }}
               onHome={() => {
                 setMotmSeen(false);

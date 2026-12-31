@@ -53,6 +53,18 @@ export const api = {
       body: JSON.stringify({ profileId: getProfileId(), cardId }),
     }),
 
+  upgradeCard: (cardId) =>
+    request('/api/cards/upgrade', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), cardId }),
+    }),
+
+  startTournament: (payload) =>
+    request('/api/tournament/start', {
+      method: 'POST',
+      body: JSON.stringify({ ...payload, profileId: getProfileId() }),
+    }),
+
   claimStarterLegend: (cardId) =>
     request('/api/profile/claim-starter-legend', {
       method: 'POST',

@@ -17,7 +17,15 @@ import {
   startSuperOver,
 } from '../src/engine/matchEngine.js';
 import { chooseAIMove } from '../src/engine/aiEngine.js';
-import { BASE_PLAYER_CARDS, getDeliveriesForStyle, SHOP_ITEMS } from '../src/db/seedData.js';
+import {
+  ACHIEVEMENTS,
+  BASE_PLAYER_CARDS,
+  getCardUpgradeCost,
+  getDeliveriesForStyle,
+  SHOP_ITEMS,
+  TEAM_KIT_PRESETS,
+  TOURNAMENT_ROUNDS,
+} from '../src/db/seedData.js';
 import { generateRoomCode, verifySecretCode } from '../src/utils/security.js';
 import { config } from '../src/config.js';
 
@@ -517,4 +525,13 @@ test('Full AI vs Player match renames AI to "AI" and completes 2 innings cleanly
   const view = buildClientView(match);
   assert.ok(view.scoreboard.availableDeliveries.length >= 4);
   assert.ok(match.innings[0].legalBalls <= MAX_LEGAL_BALLS);
+});
+
+test('Classroom Cup rounds, achievements, team kits, and card upgrade costs are configured', () => {
+  assert.equal(ACHIEVEMENTS.length, 8);
+  assert.equal(TOURNAMENT_ROUNDS.length, 3);
+  assert.equal(TEAM_KIT_PRESETS.length, 8);
+  assert.equal(getCardUpgradeCost(1), 200);
+  assert.equal(getCardUpgradeCost(4), 800);
+  assert.equal(getCardUpgradeCost(5), 0);
 });

@@ -129,8 +129,13 @@ class DataStore {
       selectedCosmetic: 'default_bat',
       selectedBatSkin: 'default_bat',
       selectedBallSkin: 'default_ball',
+      teamJerseyColor: '#2563eb',
+      teamAccentColor: '#fde047',
       equippedBatAbility: null,
       equippedBowlAbility: null,
+      cardLevels: {},
+      achievements: [],
+      tournament: { active: false, round: 1, completedCups: 0, maxOvers: 3 },
       wins: 0,
       losses: 0,
       ties: 0,
@@ -202,6 +207,11 @@ class DataStore {
       if (p.starterLegendClaimed === undefined) p.starterLegendClaimed = false;
       if (!p.selectedBatSkin) p.selectedBatSkin = p.selectedCosmetic?.endsWith('_bat') ? p.selectedCosmetic : 'default_bat';
       if (!p.selectedBallSkin) p.selectedBallSkin = p.selectedCosmetic?.endsWith('_ball') ? p.selectedCosmetic : 'default_ball';
+      if (!p.teamJerseyColor) p.teamJerseyColor = '#2563eb';
+      if (!p.teamAccentColor) p.teamAccentColor = '#fde047';
+      if (!p.cardLevels || typeof p.cardLevels !== 'object') p.cardLevels = {};
+      if (!Array.isArray(p.achievements)) p.achievements = [];
+      if (!p.tournament) p.tournament = { active: false, round: 1, completedCups: 0, maxOvers: 3 };
       if (displayName && displayName.trim()) {
         p.displayName = sanitizeName(displayName, p.displayName);
         p.updatedAt = new Date().toISOString();
@@ -216,11 +226,21 @@ class DataStore {
       id: row.id,
       displayName: row.display_name,
       chalkCoins: row.chalk_coins,
+      infiniteCoins: Boolean(row.infinite_coins),
+      starterLegendClaimed: Boolean(row.starter_legend_claimed),
       godarkoUnlocked: Boolean(row.godarko_unlocked),
+      shreyanUnlocked: Boolean(row.shreyan_unlocked),
       selectedTheme: row.selected_theme,
       selectedCosmetic: row.selected_cosmetic,
+      selectedBatSkin: row.selected_bat_skin || 'default_bat',
+      selectedBallSkin: row.selected_ball_skin || 'default_ball',
+      teamJerseyColor: row.team_jersey_color || '#2563eb',
+      teamAccentColor: row.team_accent_color || '#fde047',
       equippedBatAbility: row.equipped_bat_ability,
       equippedBowlAbility: row.equipped_bowl_ability,
+      cardLevels: row.card_levels || {},
+      achievements: Array.isArray(row.achievements) ? row.achievements : [],
+      tournament: row.tournament || { active: false, round: 1, completedCups: 0, maxOvers: 3 },
       wins: row.wins,
       losses: row.losses,
       ties: row.ties,
@@ -243,11 +263,21 @@ class DataStore {
       await this.supabase.from('profiles').update({
         display_name: profile.displayName,
         chalk_coins: profile.chalkCoins,
+        infinite_coins: Boolean(profile.infiniteCoins),
+        starter_legend_claimed: Boolean(profile.starterLegendClaimed),
         godarko_unlocked: profile.godarkoUnlocked,
+        shreyan_unlocked: Boolean(profile.shreyanUnlocked),
         selected_theme: profile.selectedTheme,
         selected_cosmetic: profile.selectedCosmetic,
+        selected_bat_skin: profile.selectedBatSkin || 'default_bat',
+        selected_ball_skin: profile.selectedBallSkin || 'default_ball',
+        team_jersey_color: profile.teamJerseyColor || '#2563eb',
+        team_accent_color: profile.teamAccentColor || '#fde047',
         equipped_bat_ability: profile.equippedBatAbility,
         equipped_bowl_ability: profile.equippedBowlAbility,
+        card_levels: profile.cardLevels || {},
+        achievements: profile.achievements || [],
+        tournament: profile.tournament || { active: false, round: 1, completedCups: 0, maxOvers: 3 },
         wins: profile.wins,
         losses: profile.losses,
         ties: profile.ties,
