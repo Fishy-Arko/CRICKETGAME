@@ -4,6 +4,7 @@ import { db } from '../db/store.js';
 import {
   ACHIEVEMENTS,
   BASE_PLAYER_CARDS,
+  CARD_PACKS,
   CHAOS_MODIFIERS,
   DAILY_QUEST_TEMPLATES,
   DELIVERIES,
@@ -229,6 +230,7 @@ apiRouter.post('/profile/init', async (req, res) => {
       quickChatTaunts: QUICK_CHAT_TAUNTS,
       streakRewards: LOGIN_STREAK_REWARDS,
       mysteryBoxPrice: MYSTERY_BOX_PRICE,
+      cardPacks: CARD_PACKS,
       dbMode: db.getDbMode(),
     });
   } catch (err) {
@@ -663,6 +665,78 @@ apiRouter.post('/quests/claim', async (req, res) => {
     if (!profile.infiniteCoins) profile.chalkCoins += quest.reward;
     await db.saveProfile(profile);
     res.json({ ok: true, reward: quest.reward, quest, profile });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Open a multi-card Classroom Pack (Starter / Golden Bench / Royal Principal!)
+apiRouter.post('/shop/open-pack', async (req, res) => {
+  try {
+    const { profileId, packId } = req.body || {};
+    const pack = CARD_PACKS.find((p) => p.id === packId);
+    if (!pack) return res.status(404).json({ error: 'Pack not found.' });
+    const profile = await db.getOrCreateProfile(profileId);
+    if (!profile.infiniteCoins && profile.chalkCoins < pack.price) {
+      return res.status(400).json({ error: `Need ${pack.price} Chalk Coins to open ${pack.name}.` });
+    }
+    if (!profile.infiniteCoins) profile.chalkCoins -= pack.price;
+
+    const allCards = await db.getAllCardsForProfile(profile.id);
+    if (!profile.cardLevels) profile.cardLevels = {};
+
+    const pickCardPull = (rarity) => {
+      const pool = allCards.filter((c) => !c.isGodarko && c.rarity === rarity && (rarity !== 'Legendary' || !c.isShreyanLegend || Math.random() < 0.14));
+      const unowned = pool.filter((c) => !profile.ownedCardIds.includes(c.id));
+      const chosenPool = unowned.length > 0 ? unowned : pool;
+      const card = chosenPool[Math.floor(Math.random() * chosenPool.length)];
+      if (!card) return null;
+      const isNew = !profile.ownedCardIds.includes(card.id);
+      if (isNew) {
+        profile.ownedCardIds.push(card.id);
+        if (card.isShreyanLegend) profile.shreyanUnlocked = true;
+        return { kind: 'card', isNew: true, rarity: card.rarity, card };
+      }
+      // Duplicate card -> upgrades level (or grants bonus coins if already Lv 5!)
+      const curLv = Number(profile.cardLevels[card.id] || 1);
+      if (curLv < MAX_CARD_LEVEL) {
+        profile.cardLevels[card.id] = curLv + 1;
+        return { kind: 'levelup', isNew: false, newLevel: curLv + 1, rarity: card.rarity, card };
+      }
+      const coinComp = rarity === 'Legendary' ? 900 : rarity === 'Rare' ? 400 : 180;
+      if (!profile.infiniteCoins) profile.chalkCoins += coinComp;
+      return { kind: 'coins', rarity, title: `+${coinComp} Coins`, desc: `Duplicate ${card.name} converted!` };
+    };
+
+    const pulls = [];
+    if (pack.id === 'pack_chalk_starter') {
+      pulls.push(pickCardPull('Rare'));
+      pulls.push(pickCardPull(Math.random() < 0.35 ? 'Rare' : 'Common'));
+      const bonus = [180, 260, 350][Math.floor(Math.random() * 3)];
+      if (!profile.infiniteCoins) profile.chalkCoins += bonus;
+      pulls.push({ kind: 'coins', rarity: 'Rare', title: `+${bonus} Chalk Coins`, desc: 'Bonus Starter Coins!' });
+    } else if (pack.id === 'pack_golden_bench') {
+      const gotLegend = Math.random() < 0.32;
+      pulls.push(pickCardPull(gotLegend ? 'Legendary' : 'Rare'));
+      pulls.push(pickCardPull('Rare'));
+      const bonus = [320, 450, 620][Math.floor(Math.random() * 3)];
+      if (!profile.infiniteCoins) profile.chalkCoins += bonus;
+      pulls.push({ kind: 'coins', rarity: gotLegend ? 'Legendary' : 'Epic', title: `+${bonus} Chalk Coins`, desc: 'Golden Bench Bonus!' });
+    } else {
+      // Royal Principal Pack: GUARANTEED 1 Legendary + 1 Rare + 1 Rare/Legendary + bonus coins!
+      pulls.push(pickCardPull('Legendary'));
+      pulls.push(pickCardPull(Math.random() < 0.25 ? 'Legendary' : 'Rare'));
+      pulls.push(pickCardPull('Rare'));
+      const bonus = [550, 750, 1000][Math.floor(Math.random() * 3)];
+      if (!profile.infiniteCoins) profile.chalkCoins += bonus;
+      pulls.push({ kind: 'coins', rarity: 'Legendary', title: `+${bonus} Chalk Coins`, desc: 'Principal Jackpot Bonus!' });
+    }
+
+    await db.saveProfile(profile);
+    const visibleCards = allCards
+      .filter((c) => !c.isGodarko || profile.godarkoUnlocked)
+      .map((c) => applyCardLevelBoost(c, profile.cardLevels));
+    res.json({ ok: true, pack, pulls: pulls.filter(Boolean), profile, cards: visibleCards });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

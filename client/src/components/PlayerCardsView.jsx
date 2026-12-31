@@ -1,9 +1,18 @@
 import React, { useState } from 'react';
-import { ArrowUpCircle, Coins, Crown, Lock, Users } from 'lucide-react';
+import { Crown, Lock, ShoppingBag, Users } from 'lucide-react';
 import { PlayerCard } from './PlayerCard.jsx';
 import { PlayerCareerModal } from './PlayerCareerModal.jsx';
 
-export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApplyPresetXI, onSetCaptain, onBuyCard, onUpgradeCard }) {
+export function PlayerCardsView({
+  profile,
+  cards = [],
+  onToggleTeamCard,
+  onApplyPresetXI,
+  onSetCaptain,
+  onUpgradeCard,
+  onOpenShop,
+}) {
+  const [viewTab, setViewTab] = useState('xi'); // xi (Current 11) | owned (All Owned Players)
   const [filterGender, setFilterGender] = useState('All'); // All | M | F
   const [filterRarity, setFilterRarity] = useState('All');
   const [careerCard, setCareerCard] = useState(null);
@@ -11,24 +20,38 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApply
   const ownedSet = new Set(profile?.ownedCardIds || []);
   const teamSet = new Set(profile?.activeTeamIds || []);
 
+  // STRICTLY show ONLY the players the user owns! Unowned cards live in the Shop!
+  const isCardOwned = (c) =>
+    ownedSet.has(c.id) ||
+    (c.isGodarko && profile?.godarkoUnlocked) ||
+    (c.isShreyanLegend && profile?.shreyanUnlocked);
+
+  const ownedCards = cards.filter(isCardOwned);
+  const currentXI = ownedCards
+    .filter((c) => teamSet.has(c.id))
+    .sort((a, b) => (b.isGodarko ? 1 : 0) - (a.isGodarko ? 1 : 0) || b.overall - a.overall);
+  const shopAvailableCount = cards.filter((c) => !isCardOwned(c) && !c.isGodarko && c.shopPrice > 0).length;
+
   // Track highest active rarity per playerGroup: Legendary (3) > Rare (2) > Common (1)
   const rarityRank = (r) => (r === 'Legendary' ? 3 : r === 'Rare' ? 2 : 1);
   const maxActiveRankByGroup = new Map();
-  cards.forEach((c) => {
+  ownedCards.forEach((c) => {
     if (!teamSet.has(c.id) || !c.playerGroup) return;
     const prev = maxActiveRankByGroup.get(c.playerGroup) || 0;
     if (rarityRank(c.rarity) > prev) maxActiveRankByGroup.set(c.playerGroup, rarityRank(c.rarity));
   });
 
-  const filteredCards = cards.filter((c) => {
-    if (filterGender !== 'All' && !c.isGodarko && !c.isShreyanLegend && c.gender !== filterGender) return false;
-    if (filterRarity !== 'All' && c.rarity !== filterRarity) return false;
-    return true;
-  });
+  const baseList = viewTab === 'xi' ? currentXI : ownedCards;
+  const filteredCards = baseList
+    .filter((c) => {
+      if (viewTab === 'xi') return true;
+      if (filterGender !== 'All' && !c.isGodarko && !c.isShreyanLegend && c.gender !== filterGender) return false;
+      if (filterRarity !== 'All' && c.rarity !== filterRarity) return false;
+      return true;
+    })
+    .sort((a, b) => (teamSet.has(b.id) ? 1 : 0) - (teamSet.has(a.id) ? 1 : 0) || b.overall - a.overall);
 
-  const boysCount = cards.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant && c.gender === 'M').length;
-  const girlsCount = cards.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant && c.gender === 'F').length;
-  const legendsOwned = cards.filter((c) => c.rarity === 'Legendary' && (ownedSet.has(c.id) || (c.isGodarko && profile?.godarkoUnlocked) || (c.isShreyanLegend && profile?.shreyanUnlocked))).length;
+  const legendsOwned = ownedCards.filter((c) => c.rarity === 'Legendary').length;
 
   return (
     <div className="fixed inset-0 z-20 overflow-y-auto bg-slate-950/82 px-3 pb-24 pt-16 backdrop-blur-md sm:px-4 sm:pb-16 sm:pt-20">
@@ -40,50 +63,83 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApply
               My Team
             </h2>
             <p className="text-xs text-slate-300">
-              {boysCount} Boys + {girlsCount} Girls + {legendsOwned} Legends • Pick up to 11 ({teamSet.size}/11 selected). Using a Legendary card locks its Rare/Common version.
+              Showing only players you own ({ownedCards.length} Owned • {legendsOwned} Legends • {currentXI.length}/11 in Current XI).
             </p>
           </div>
-          {profile?.godarkoUnlocked && (
-            <span className="godarko-foil inline-flex items-center gap-1.5 rounded-full border border-yellow-300 px-3 py-1 text-xs font-black text-yellow-100">
-              <Crown className="h-3.5 w-3.5 text-yellow-300" />
-              DOOMARKO Ready in Squad
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {profile?.godarkoUnlocked && (
+              <span className="godarko-foil inline-flex items-center gap-1.5 rounded-full border border-yellow-300 px-3 py-1 text-xs font-black text-yellow-100">
+                <Crown className="h-3.5 w-3.5 text-yellow-300" />
+                DOOMARKO Ready
+              </span>
+            )}
+            {onOpenShop && shopAvailableCount > 0 && (
+              <button
+                onClick={onOpenShop}
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/60 bg-amber-400/20 px-3.5 py-1.5 text-xs font-black text-amber-200 transition hover:bg-amber-400/35"
+              >
+                <ShoppingBag className="h-3.5 w-3.5" />
+                {shopAvailableCount} More in Shop →
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Filters */}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <div className="flex gap-1 rounded-full bg-white/5 p-1">
-            {[
-              { id: 'All', label: 'All Players' },
-              { id: 'M', label: `Boys` },
-              { id: 'F', label: `Girls (${girlsCount})` },
-            ].map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setFilterGender(f.id)}
-                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-                  filterGender === f.id ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+        {/* View Toggle: Current 11 vs All Owned Players */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex gap-1.5 rounded-2xl bg-white/10 p-1">
+            <button
+              onClick={() => setViewTab('xi')}
+              className={`rounded-xl px-4 py-1.5 text-xs font-black transition ${
+                viewTab === 'xi' ? 'bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 shadow' : 'text-slate-200 hover:text-white'
+              }`}
+            >
+              Current 11 ({currentXI.length}/11)
+            </button>
+            <button
+              onClick={() => setViewTab('owned')}
+              className={`rounded-xl px-4 py-1.5 text-xs font-black transition ${
+                viewTab === 'owned' ? 'bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 shadow' : 'text-slate-200 hover:text-white'
+              }`}
+            >
+              All Owned ({ownedCards.length})
+            </button>
           </div>
 
-          <div className="flex gap-1">
-            {['All', 'Common', 'Rare', 'Legendary'].map((r) => (
-              <button
-                key={r}
-                onClick={() => setFilterRarity(r)}
-                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-                  filterRarity === r ? 'bg-white text-slate-950' : 'bg-white/10 text-slate-300 hover:bg-white/20'
-                }`}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
+          {viewTab === 'owned' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex gap-1 rounded-full bg-white/5 p-1">
+                {[
+                  { id: 'All', label: 'All' },
+                  { id: 'M', label: 'Boys' },
+                  { id: 'F', label: 'Girls' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    onClick={() => setFilterGender(f.id)}
+                    className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                      filterGender === f.id ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-1">
+                {['All', 'Common', 'Rare', 'Legendary'].map((r) => (
+                  <button
+                    key={r}
+                    onClick={() => setFilterRarity(r)}
+                    className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                      filterRarity === r ? 'bg-white text-slate-950' : 'bg-white/10 text-slate-300 hover:bg-white/20'
+                    }`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Smart Auto-Pick XI Presets */}
@@ -109,28 +165,16 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApply
 
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {filteredCards.map((card) => {
-            const owned =
-              ownedSet.has(card.id) ||
-              (card.isGodarko && profile?.godarkoUnlocked) ||
-              (card.isShreyanLegend && profile?.shreyanUnlocked);
             const selected = teamSet.has(card.id);
             const groupMaxRank = card.playerGroup ? (maxActiveRankByGroup.get(card.playerGroup) || 0) : 0;
             const blockedByHigher = groupMaxRank > rarityRank(card.rarity);
             const blockerLabel = groupMaxRank === 3 ? 'Legend in XI 🔒' : 'Rare in XI 🔒';
 
-            let actionLabel = 'Locked';
-            let onAction;
-            if (owned) {
-              if (blockedByHigher) {
-                actionLabel = blockerLabel;
-                onAction = undefined;
-              } else {
-                actionLabel = selected ? 'In XI ✓' : 'Add to XI';
-                onAction = () => onToggleTeamCard(card.id);
-              }
-            } else if (card.shopPrice > 0) {
-              actionLabel = profile?.infiniteCoins ? 'Claim Free (∞)' : `Buy ${card.shopPrice}c`;
-              onAction = () => onBuyCard?.(card.id);
+            let actionLabel = selected ? 'In XI ✓' : 'Add to XI';
+            let onAction = () => onToggleTeamCard(card.id);
+            if (blockedByHigher) {
+              actionLabel = blockerLabel;
+              onAction = undefined;
             }
 
             const cardLevel = Math.max(1, Math.min(5, Number(card.level || profile?.cardLevels?.[card.id] || 1)));
@@ -141,7 +185,7 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApply
             };
             const upgradeCost = cardLevel >= 5 ? 0 : (upgradeTables[card.rarity] || upgradeTables.Common)[cardLevel];
             const upgradeLabel =
-              owned && !card.isGodarko && cardLevel < 5
+              !card.isGodarko && cardLevel < 5
                 ? profile?.infiniteCoins
                   ? `Upgrade Lv ${cardLevel + 1} (FREE ∞)`
                   : `Upgrade Lv ${cardLevel + 1} (${upgradeCost}c)`
@@ -151,7 +195,7 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApply
               <div key={card.id} className="relative">
                 <PlayerCard
                   card={card}
-                  owned={owned}
+                  owned
                   selected={selected}
                   isCaptain={profile?.captainId === card.id}
                   level={cardLevel}
@@ -159,18 +203,12 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApply
                   actionLabel={actionLabel}
                   onAction={onAction}
                   upgradeLabel={upgradeLabel}
-                  onUpgrade={owned && !card.isGodarko && cardLevel < 5 && onUpgradeCard ? () => onUpgradeCard(card.id) : undefined}
+                  onUpgrade={!card.isGodarko && cardLevel < 5 && onUpgradeCard ? () => onUpgradeCard(card.id) : undefined}
                 />
                 {blockedByHigher && (
                   <div className="pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2 rounded-xl border border-amber-300/60 bg-slate-950/90 px-2 py-1.5 text-center text-[10px] font-extrabold text-amber-200 shadow-lg">
                     <Lock className="mx-auto mb-0.5 h-3.5 w-3.5 text-amber-300" />
                     {groupMaxRank === 3 ? 'Legendary version active in XI' : 'Rare version active in XI'}
-                  </div>
-                )}
-                {!owned && card.shopPrice > 0 && (
-                  <div className="pointer-events-none absolute left-2 top-2 rounded-full bg-slate-950/85 px-2 py-0.5 text-[9px] font-black text-amber-300">
-                    <Coins className="mr-0.5 inline h-2.5 w-2.5" />
-                    {profile?.infiniteCoins ? 'FREE ∞' : card.shopPrice}
                   </div>
                 )}
               </div>
@@ -185,7 +223,7 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApply
           stats={profile?.careerStats?.[careerCard.id]}
           isCaptain={profile?.captainId === careerCard.id}
           onSetCaptain={
-            ownedSet.has(careerCard.id) && onSetCaptain
+            onSetCaptain
               ? (id) => {
                   onSetCaptain(id);
                   setCareerCard(null);

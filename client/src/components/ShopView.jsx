@@ -9,10 +9,12 @@ export function ShopView({
   godarkoCard = null,
   shreyanCard = null,
   mysteryBoxPrice = 250,
+  cardPacks = [],
   onRedeemCode,
   onBuyItem,
   onBuyCard,
   onOpenCrate,
+  onOpenPack,
   onEquipTheme,
   onEquipCosmetic,
   onEquipAbility,
@@ -20,9 +22,22 @@ export function ShopView({
   const [vaultCode, setVaultCode] = useState('');
   const [vaultBusy, setVaultBusy] = useState(false);
   const [crateBusy, setCrateBusy] = useState(false);
+  const [packBusyId, setPackBusyId] = useState(null);
   const [crateReward, setCrateReward] = useState(null);
   const [toast, setToast] = useState(null);
   const [category, setCategory] = useState('all');
+
+  const handleOpenPack = async (pack) => {
+    if (!onOpenPack) return;
+    setPackBusyId(pack.id);
+    try {
+      await onOpenPack(pack.id);
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setPackBusyId(null);
+    }
+  };
 
   const handleOpenCrate = async () => {
     if (!onOpenCrate) return;
@@ -121,6 +136,53 @@ export function ShopView({
           >
             {toast.text}
           </div>
+        )}
+
+        {/* ==================== CLASSROOM CARD PACKS (PACK OPENING!) ==================== */}
+        {cardPacks.length > 0 && (
+          <section className="space-y-3">
+            <div>
+              <h3 className="flex items-center gap-2 font-display text-2xl font-extrabold text-amber-300">
+                <Sparkles className="h-6 w-6 text-yellow-300" />
+                Classroom Card Packs
+              </h3>
+              <p className="text-xs text-slate-300">
+                Rip open multi-card packs for Rare & Legendary pulls — duplicates automatically upgrade card levels!
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {cardPacks.map((pack) => (
+                <div
+                  key={pack.id}
+                  className={`flex flex-col justify-between rounded-3xl border-2 bg-gradient-to-br p-5 shadow-xl transition hover:-translate-y-1 ${pack.gradient} ${pack.accent}`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-full bg-black/45 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-yellow-200">
+                        {pack.tier} Pack
+                      </span>
+                      <span className="text-[10px] font-black uppercase text-white/85">
+                        {pack.pullCount} Pulls
+                      </span>
+                    </div>
+                    <h4 className="mt-2.5 font-display text-xl font-black text-white">{pack.name}</h4>
+                    <p className="mt-1 text-xs font-semibold text-white/85">{pack.desc}</p>
+                  </div>
+                  <button
+                    disabled={packBusyId === pack.id}
+                    onClick={() => handleOpenPack(pack)}
+                    className="mt-4 w-full rounded-2xl bg-yellow-300 py-2.5 font-display text-sm font-black text-purple-950 shadow-lg transition hover:bg-yellow-200 active:scale-95 disabled:opacity-60"
+                  >
+                    {packBusyId === pack.id
+                      ? 'Opening Pack...'
+                      : profile?.infiniteCoins
+                        ? 'Open Pack (FREE ∞)'
+                        : `Open Pack (${pack.price}c)`}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
         )}
 
         {/* ==================== MYSTERY CHALK BOX CRATE ==================== */}

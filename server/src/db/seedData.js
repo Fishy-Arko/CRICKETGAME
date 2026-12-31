@@ -1130,6 +1130,39 @@ export const DAILY_QUEST_TEMPLATES = [
 export const LOGIN_STREAK_REWARDS = [100, 140, 180, 220, 280, 360, 500];
 export const MYSTERY_BOX_PRICE = 250;
 
+export const CARD_PACKS = [
+  {
+    id: 'pack_chalk_starter',
+    name: 'Chalk Starter Pack',
+    tier: 'Rare',
+    price: 750,
+    pullCount: 3,
+    desc: '3 pulls: Guaranteed 1 Rare card + Chalk Coins / Level Boost!',
+    gradient: 'from-sky-700 via-blue-800 to-slate-900',
+    accent: 'border-sky-300',
+  },
+  {
+    id: 'pack_golden_bench',
+    name: 'Golden Bench Pack',
+    tier: 'Epic',
+    price: 2100,
+    pullCount: 3,
+    desc: '3 pulls: Guaranteed 1 Rare+ with 30% chance at a Legendary Star!',
+    gradient: 'from-purple-800 via-fuchsia-800 to-amber-700',
+    accent: 'border-fuchsia-300',
+  },
+  {
+    id: 'pack_royal_principal',
+    name: 'Royal Principal Pack',
+    tier: 'Legendary',
+    price: 4600,
+    pullCount: 4,
+    desc: '4 pulls: GUARANTEED 1 Legendary Card + 1 Rare + bonus rewards!',
+    gradient: 'from-amber-600 via-yellow-600 to-purple-900',
+    accent: 'border-yellow-300',
+  },
+];
+
 export const QUICK_CHAT_TAUNTS = [
   { id: 'chalked',   text: 'Chalked!' },
   { id: 'principal', text: "Principal's coming!" },

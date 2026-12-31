@@ -77,6 +77,12 @@ export const api = {
       body: JSON.stringify({ profileId: getProfileId() }),
     }),
 
+  openPack: (packId) =>
+    request('/api/shop/open-pack', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), packId }),
+    }),
+
   claimStreak: () =>
     request('/api/quests/claim-streak', {
       method: 'POST',

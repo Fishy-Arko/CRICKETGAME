@@ -21,6 +21,7 @@ import { chooseAIMove } from '../src/engine/aiEngine.js';
 import {
   ACHIEVEMENTS,
   BASE_PLAYER_CARDS,
+  CARD_PACKS,
   CHAOS_MODIFIERS,
   DAILY_QUEST_TEMPLATES,
   getCardUpgradeCost,
@@ -560,6 +561,8 @@ test('Classroom Cup rounds, achievements, team kits, and card upgrade costs are 
   assert.equal(getCardUpgradeCost(1, 'Legendary'), 800);
   assert.equal(getCardUpgradeCost(4, 'Legendary'), 3500);
   assert.equal(getCardUpgradeCost(5, 'Legendary'), 0);
+  assert.equal(CARD_PACKS.length, 3);
+  assert.ok(CARD_PACKS.every((p) => p.price > 0 && p.pullCount >= 3));
 });
 
 test('Pitch conditions, chaos modifiers, daily quests, streaks, crates & quick chat work', () => {

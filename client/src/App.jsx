@@ -26,6 +26,7 @@ import { AuctionDraftModal } from './components/AuctionDraftModal.jsx';
 import { CupBracketModal } from './components/CupBracketModal.jsx';
 import { PracticeNetsModal } from './components/PracticeNetsModal.jsx';
 import { CardRevealModal } from './components/CardRevealModal.jsx';
+import { PackOpenModal } from './components/PackOpenModal.jsx';
 import { api, getProfileId } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
@@ -52,6 +53,8 @@ export default function App() {
   const [quickChatTaunts, setQuickChatTaunts] = useState([]);
   const [streakRewards, setStreakRewards] = useState([100, 140, 180, 220, 280, 360, 500]);
   const [mysteryBoxPrice, setMysteryBoxPrice] = useState(250);
+  const [cardPacks, setCardPacks] = useState([]);
+  const [packResult, setPackResult] = useState(null);
   const [showQuestsModal, setShowQuestsModal] = useState(false);
   const [showAuctionDraft, setShowAuctionDraft] = useState(false);
   const [showCupBracket, setShowCupBracket] = useState(false);
@@ -265,6 +268,7 @@ export default function App() {
       if (data.quickChatTaunts) setQuickChatTaunts(data.quickChatTaunts);
       if (data.streakRewards) setStreakRewards(data.streakRewards);
       if (data.mysteryBoxPrice) setMysteryBoxPrice(data.mysteryBoxPrice);
+      if (data.cardPacks) setCardPacks(data.cardPacks);
       if (!teamName && data.profile?.displayName && data.profile.displayName !== 'Challenger') {
         setTeamName(data.profile.displayName);
       }
@@ -971,6 +975,15 @@ export default function App() {
     return res;
   };
 
+  const handleOpenPack = async (packId) => {
+    const res = await api.openPack(packId);
+    setProfile(res.profile);
+    if (res.cards) setCards(res.cards);
+    soundEngine.crateOpen();
+    setPackResult({ pack: res.pack, pulls: res.pulls || [] });
+    return res;
+  };
+
   const handleClaimStreak = async () => {
     try {
       const res = await api.claimStreak();
@@ -1382,8 +1395,8 @@ export default function App() {
           onToggleTeamCard={handleToggleTeamCard}
           onApplyPresetXI={handleApplyPresetXI}
           onSetCaptain={handleSetCaptain}
-          onBuyCard={handleBuyCard}
           onUpgradeCard={handleUpgradeCard}
+          onOpenShop={() => navigateTo('shop')}
         />
       )}
 
@@ -1395,10 +1408,12 @@ export default function App() {
           godarkoCard={godarkoCard}
           shreyanCard={shreyanCard}
           mysteryBoxPrice={mysteryBoxPrice}
+          cardPacks={cardPacks}
           onRedeemCode={handleRedeemCode}
           onBuyItem={handleBuyItem}
           onBuyCard={handleBuyCard}
           onOpenCrate={handleOpenCrate}
+          onOpenPack={handleOpenPack}
           onEquipTheme={handleEquipTheme}
           onEquipCosmetic={handleEquipCosmetic}
           onEquipAbility={handleEquipAbility}
@@ -1627,6 +1642,15 @@ export default function App() {
           card={revealData.card}
           reward={revealData.reward}
           onClose={() => setRevealData(null)}
+        />
+      )}
+
+      {/* Multi-Card Pack Opening Reveal */}
+      {packResult && (
+        <PackOpenModal
+          pack={packResult.pack}
+          pulls={packResult.pulls}
+          onClose={() => setPackResult(null)}
         />
       )}
 
