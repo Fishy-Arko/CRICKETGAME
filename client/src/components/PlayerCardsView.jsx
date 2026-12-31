@@ -142,6 +142,32 @@ export function PlayerCardsView({
           )}
         </div>
 
+        {/* Live Squad Balance & Average OVR Bar (Current 11) */}
+        {currentXI.length > 0 && (() => {
+          const avg = (k) => Math.round(currentXI.reduce((sum, c) => sum + (Number(c[k]) || 0), 0) / currentXI.length);
+          const paceCt = currentXI.filter((c) => c.bowlingStyle === 'pace' || c.bowlingStyle === 'all').length;
+          const spinCt = currentXI.filter((c) => c.bowlingStyle === 'spin' || c.bowlingStyle === 'all').length;
+          const girlsCt = currentXI.filter((c) => c.gender === 'F').length;
+          return (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300/30 bg-black/40 px-3.5 py-2.5 text-[11px] font-bold">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-amber-300">OVR <strong className="text-white">{avg('overall')}</strong></span>
+                <span className="text-amber-200">BAT <strong className="text-white">{avg('batting')}</strong></span>
+                <span className="text-cyan-300">BOWL <strong className="text-white">{avg('bowling')}</strong></span>
+                <span className="text-emerald-300">FLD <strong className="text-white">{avg('fielding')}</strong></span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                <span className="rounded bg-orange-500/25 px-2 py-0.5 text-orange-200">Pace: {paceCt}</span>
+                <span className="rounded bg-purple-500/25 px-2 py-0.5 text-purple-200">Spin: {spinCt}</span>
+                <span className="rounded bg-pink-500/25 px-2 py-0.5 text-pink-200">Girls: {girlsCt}</span>
+                {spinCt === 0 && (
+                  <span className="rounded bg-rose-500/30 px-2 py-0.5 text-rose-200">⚠ No Spinner!</span>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Smart Auto-Pick XI Presets */}
         {onApplyPresetXI && (
           <div className="mt-3 flex flex-wrap items-center gap-1.5">

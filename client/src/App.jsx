@@ -43,6 +43,7 @@ export default function App() {
   const [teamEmblem, setTeamEmblem] = useState(() => localStorage.getItem('cricket_team_emblem') || '🦁');
   const [lowGraphics, setLowGraphics] = useState(() => localStorage.getItem('cricket_low_gfx') === '1');
   const [showPracticeNets, setShowPracticeNets] = useState(false);
+  const [installPromptEvent, setInstallPromptEvent] = useState(null);
   const [cards, setCards] = useState([]);
   const [shopItems, setShopItems] = useState([]);
   const [achievementsCatalog, setAchievementsCatalog] = useState([]);
@@ -282,6 +283,13 @@ export default function App() {
 
   useEffect(() => {
     refreshProfile();
+    // Capture browser PWA install prompt for the one-tap "Install App" button!
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPromptEvent(e);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -984,6 +992,22 @@ export default function App() {
     return res;
   };
 
+  const handleRedeemDust = async (cardId) => {
+    const res = await api.redeemDust(cardId);
+    setProfile(res.profile);
+    if (res.cards) setCards(res.cards);
+    soundEngine.godarkoFanfare();
+    setRevealData({ card: res.card });
+    return res;
+  };
+
+  const handleInstallApp = async () => {
+    if (!installPromptEvent) return;
+    installPromptEvent.prompt();
+    await installPromptEvent.userChoice.catch(() => {});
+    setInstallPromptEvent(null);
+  };
+
   const handleClaimStreak = async () => {
     try {
       const res = await api.claimStreak();
@@ -1379,6 +1403,8 @@ export default function App() {
           }}
           onSetTeamKit={handleSetTeamKit}
           onOpenQuests={() => setShowQuestsModal(true)}
+          canInstallApp={Boolean(installPromptEvent)}
+          onInstallApp={handleInstallApp}
           musicOn={musicOn}
           onToggleMusic={handleToggleMusic}
           onNavigate={(s) => {
@@ -1414,6 +1440,7 @@ export default function App() {
           onBuyCard={handleBuyCard}
           onOpenCrate={handleOpenCrate}
           onOpenPack={handleOpenPack}
+          onRedeemDust={handleRedeemDust}
           onEquipTheme={handleEquipTheme}
           onEquipCosmetic={handleEquipCosmetic}
           onEquipAbility={handleEquipAbility}
@@ -1483,6 +1510,7 @@ export default function App() {
               teamName={lineupPrompt.teamName}
               candidates={lineupPrompt.candidates}
               canPick={lineupPrompt.canPick}
+              striker={sb?.striker || null}
               onConfirmOpeners={handleConfirmOpeners}
               onConfirmBatter={handleConfirmNextBatter}
               onConfirmBowler={handleConfirmBowler}

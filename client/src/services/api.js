@@ -83,6 +83,12 @@ export const api = {
       body: JSON.stringify({ profileId: getProfileId(), packId }),
     }),
 
+  redeemDust: (cardId) =>
+    request('/api/shop/redeem-dust', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), cardId }),
+    }),
+
   claimStreak: () =>
     request('/api/quests/claim-streak', {
       method: 'POST',

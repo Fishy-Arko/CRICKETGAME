@@ -18,6 +18,8 @@ export function HomeScreen({
   onOpenPracticeNets,
   onSetTeamKit,
   onOpenQuests,
+  canInstallApp = false,
+  onInstallApp,
   musicOn = false,
   onToggleMusic,
   onNavigate,
@@ -254,6 +256,14 @@ export function HomeScreen({
             )}
             Shop {profile?.godarkoUnlocked ? '• DOOMARKO' : '• Vault'}
           </button>
+          {canInstallApp && onInstallApp && (
+            <button
+              onClick={onInstallApp}
+              className="animate-pulse-glow inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-400 px-3.5 py-2 text-xs font-black text-slate-950 shadow-lg transition hover:brightness-110"
+            >
+              📲 Install App
+            </button>
+          )}
           {onToggleMusic && (
             <button
               onClick={onToggleMusic}

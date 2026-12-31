@@ -1,0 +1,13 @@
+{
+  "appId": "com.arko.cricketclassroom",
+  "appName": "Cricket Classroom",
+  "webDir": "client/dist",
+  "server": {
+    "url": "https://cricketgame-3x6a.onrender.com",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0f172a"
+  }
+}

@@ -13,6 +13,7 @@ export function LineupPickerModal({
   teamName,
   candidates = [],
   canPick = true,
+  striker = null,
   onConfirmOpeners,
   onConfirmBatter,
   onConfirmBowler,
@@ -100,6 +101,16 @@ export function LineupPickerModal({
               <p className="text-[11px] font-bold text-emerald-300">
                 Over Complete! Strike has rotated to the other end.
               </p>
+            )}
+            {mode === 'bowler' && striker && (
+              <div className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-black text-cyan-200">
+                🎯 Scout: {striker.name} is{' '}
+                {striker.isGodarko
+                  ? 'only vulnerable to SHREYAN PANDA!'
+                  : striker.bowlingStyle === 'spin'
+                    ? 'stronger vs spin — try PACE!'
+                    : 'weaker vs spin — try GOOGLY/SPIN!'}
+              </div>
             )}
           </div>
           {mode === 'openers' && (

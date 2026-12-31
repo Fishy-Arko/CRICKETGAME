@@ -334,7 +334,7 @@ apiRouter.post('/profile/claim-starter-legend', async (req, res) => {
     if (profile.starterLegendClaimed) {
       return res.status(400).json({ error: 'Free starter Legendary already claimed.' });
     }
-    const chosen = BASE_PLAYER_CARDS.find((c) => c.id === cardId && c.isStarterLegend);
+    const chosen = BASE_PLAYER_CARDS.find((c) => c.id === cardId && c.isStarterPickerEligible);
     if (!chosen) {
       return res.status(400).json({ error: 'Invalid starter Legendary card.' });
     }
@@ -703,9 +703,11 @@ apiRouter.post('/shop/open-pack', async (req, res) => {
         profile.cardLevels[card.id] = curLv + 1;
         return { kind: 'levelup', isNew: false, newLevel: curLv + 1, rarity: card.rarity, card };
       }
-      const coinComp = rarity === 'Legendary' ? 900 : rarity === 'Rare' ? 400 : 180;
+      const dustComp = rarity === 'Legendary' ? 40 : rarity === 'Rare' ? 18 : 8;
+      const coinComp = rarity === 'Legendary' ? 600 : rarity === 'Rare' ? 280 : 120;
       if (!profile.infiniteCoins) profile.chalkCoins += coinComp;
-      return { kind: 'coins', rarity, title: `+${coinComp} Coins`, desc: `Duplicate ${card.name} converted!` };
+      profile.chalkDust = Number(profile.chalkDust || 0) + dustComp;
+      return { kind: 'coins', rarity, title: `+${dustComp} Dust & +${coinComp}c`, desc: `Maxed ${card.name} duplicate converted!` };
     };
 
     const pulls = [];
@@ -716,12 +718,20 @@ apiRouter.post('/shop/open-pack', async (req, res) => {
       if (!profile.infiniteCoins) profile.chalkCoins += bonus;
       pulls.push({ kind: 'coins', rarity: 'Rare', title: `+${bonus} Chalk Coins`, desc: 'Bonus Starter Coins!' });
     } else if (pack.id === 'pack_golden_bench') {
-      const gotLegend = Math.random() < 0.32;
+      const pityNow = Number(profile.goldenPackPity || 0) + 1;
+      const pityHit = pityNow >= 4;
+      const gotLegend = pityHit || Math.random() < 0.32;
+      profile.goldenPackPity = gotLegend ? 0 : pityNow;
       pulls.push(pickCardPull(gotLegend ? 'Legendary' : 'Rare'));
       pulls.push(pickCardPull('Rare'));
       const bonus = [320, 450, 620][Math.floor(Math.random() * 3)];
       if (!profile.infiniteCoins) profile.chalkCoins += bonus;
-      pulls.push({ kind: 'coins', rarity: gotLegend ? 'Legendary' : 'Epic', title: `+${bonus} Chalk Coins`, desc: 'Golden Bench Bonus!' });
+      pulls.push({
+        kind: 'coins',
+        rarity: gotLegend ? 'Legendary' : 'Epic',
+        title: `+${bonus} Chalk Coins`,
+        desc: pityHit ? 'PITY TRIGGERED! Guaranteed Legend!' : 'Golden Bench Bonus!',
+      });
     } else {
       // Royal Principal Pack: GUARANTEED 1 Legendary + 1 Rare + 1 Rare/Legendary + bonus coins!
       pulls.push(pickCardPull('Legendary'));
@@ -737,6 +747,36 @@ apiRouter.post('/shop/open-pack', async (req, res) => {
       .filter((c) => !c.isGodarko || profile.godarkoUnlocked)
       .map((c) => applyCardLevelBoost(c, profile.cardLevels));
     res.json({ ok: true, pack, pulls: pulls.filter(Boolean), profile, cards: visibleCards });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Redeem 100 Chalk Dust to directly unlock ANY unowned Legendary Card (except DOOMARKO)
+apiRouter.post('/shop/redeem-dust', async (req, res) => {
+  try {
+    const { profileId, cardId } = req.body || {};
+    const profile = await db.getOrCreateProfile(profileId);
+    const dustCost = 100;
+    if (Number(profile.chalkDust || 0) < dustCost) {
+      return res.status(400).json({ error: `Need ${dustCost} Chalk Dust (currently ${profile.chalkDust || 0}).` });
+    }
+    const card = BASE_PLAYER_CARDS.find((c) => c.id === cardId && !c.isGodarko && c.rarity === 'Legendary');
+    if (!card) return res.status(404).json({ error: 'Legendary card not found.' });
+    if (profile.ownedCardIds.includes(card.id)) {
+      return res.status(400).json({ error: 'You already own this Legendary card!' });
+    }
+    profile.chalkDust = Number(profile.chalkDust || 0) - dustCost;
+    profile.ownedCardIds.push(card.id);
+    if (card.isShreyanLegend) profile.shreyanUnlocked = true;
+    const allCards = await db.getAllCardsForProfile(profile.id);
+    profile.activeTeamIds = enforceUniquePlayerGroups([card.id, ...(profile.activeTeamIds || [])], allCards);
+    await db.saveProfile(profile);
+
+    const visibleCards = allCards
+      .filter((c) => !c.isGodarko || profile.godarkoUnlocked)
+      .map((c) => applyCardLevelBoost(c, profile.cardLevels));
+    res.json({ ok: true, card, profile, cards: visibleCards });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

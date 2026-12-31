@@ -142,6 +142,8 @@ class DataStore {
       captainId: null,
       matchHistory: [],
       difficultyStats: {},
+      chalkDust: 0,
+      goldenPackPity: 0,
       wins: 0,
       losses: 0,
       ties: 0,
@@ -223,6 +225,8 @@ class DataStore {
       if (!p.careerStats || typeof p.careerStats !== 'object') p.careerStats = {};
       if (!Array.isArray(p.matchHistory)) p.matchHistory = [];
       if (!p.difficultyStats || typeof p.difficultyStats !== 'object') p.difficultyStats = {};
+      if (!Number.isFinite(Number(p.chalkDust))) p.chalkDust = 0;
+      if (!Number.isFinite(Number(p.goldenPackPity))) p.goldenPackPity = 0;
       if (p.captainId === undefined) p.captainId = null;
       if (displayName && displayName.trim()) {
         p.displayName = sanitizeName(displayName, p.displayName);
@@ -259,6 +263,8 @@ class DataStore {
       captainId: row.captain_id || null,
       matchHistory: Array.isArray(row.match_history) ? row.match_history : [],
       difficultyStats: row.difficulty_stats || {},
+      chalkDust: Number(row.chalk_dust || 0),
+      goldenPackPity: Number(row.golden_pack_pity || 0),
       wins: row.wins,
       losses: row.losses,
       ties: row.ties,
@@ -302,6 +308,8 @@ class DataStore {
         captain_id: profile.captainId || null,
         match_history: Array.isArray(profile.matchHistory) ? profile.matchHistory : [],
         difficulty_stats: profile.difficultyStats || {},
+        chalk_dust: Number(profile.chalkDust || 0),
+        golden_pack_pity: Number(profile.goldenPackPity || 0),
         wins: profile.wins,
         losses: profile.losses,
         ties: profile.ties,

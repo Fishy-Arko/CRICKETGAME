@@ -15,6 +15,7 @@ export function ShopView({
   onBuyCard,
   onOpenCrate,
   onOpenPack,
+  onRedeemDust,
   onEquipTheme,
   onEquipCosmetic,
   onEquipAbility,
@@ -24,6 +25,8 @@ export function ShopView({
   const [crateBusy, setCrateBusy] = useState(false);
   const [packBusyId, setPackBusyId] = useState(null);
   const [crateReward, setCrateReward] = useState(null);
+  const [cardSearch, setCardSearch] = useState('');
+  const [hideOwned, setHideOwned] = useState(false);
   const [toast, setToast] = useState(null);
   const [category, setCategory] = useState('all');
 
@@ -91,12 +94,23 @@ export function ShopView({
 
   const ownedItems = new Set(profile?.ownedItemIds || []);
   const ownedCards = new Set(profile?.ownedCardIds || []);
+  const q = cardSearch.trim().toLowerCase();
+  const matchesFilter = (c, owned) => {
+    if (hideOwned && owned) return false;
+    if (!q) return true;
+    return `${c.name} ${c.role} ${c.bowlingStyle}`.toLowerCase().includes(q);
+  };
+
   const coinLegends = cards
     .filter((c) => !c.isGodarko && c.rarity === 'Legendary' && c.shopPrice > 0)
+    .filter((c) => matchesFilter(c, ownedCards.has(c.id) || (c.isShreyanLegend && profile?.shreyanUnlocked)))
     .sort((a, b) => (b.isShreyanLegend ? 1 : 0) - (a.isShreyanLegend ? 1 : 0) || b.overall - a.overall);
   const rareCards = cards
     .filter((c) => c.isRareVariant && c.shopPrice > 0)
+    .filter((c) => matchesFilter(c, ownedCards.has(c.id)))
     .sort((a, b) => b.overall - a.overall);
+  const goldenPityLeft = Math.max(1, 4 - Number(profile?.goldenPackPity || 0));
+  const chalkDust = Number(profile?.chalkDust || 0);
 
   const categories = [
     { id: 'all', label: 'All Items' },
@@ -117,9 +131,15 @@ export function ShopView({
               Unlock card packs, abilities, cosmetics, classroom themes & the Legendary Vault.
             </p>
           </div>
-          <div className="inline-flex items-center gap-2 rounded-2xl border border-amber-400/50 bg-amber-500/15 px-4 py-2 font-display text-lg font-extrabold text-amber-300">
-            <Coins className="h-5 w-5" />
-            {profile?.infiniteCoins ? '∞ Infinite Coins' : `${profile?.chalkCoins ?? 0} Chalk Coins`}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 rounded-2xl border border-fuchsia-400/45 bg-fuchsia-500/15 px-3 py-2 font-display text-sm font-extrabold text-fuchsia-200">
+              <Sparkles className="h-4 w-4" />
+              {chalkDust} Dust
+            </div>
+            <div className="inline-flex items-center gap-2 rounded-2xl border border-amber-400/50 bg-amber-500/15 px-4 py-2 font-display text-lg font-extrabold text-amber-300">
+              <Coins className="h-5 w-5" />
+              {profile?.infiniteCoins ? '∞ Infinite Coins' : `${profile?.chalkCoins ?? 0} Chalk Coins`}
+            </div>
           </div>
         </div>
 
@@ -167,6 +187,11 @@ export function ShopView({
                     </div>
                     <h4 className="mt-2.5 font-display text-xl font-black text-white">{pack.name}</h4>
                     <p className="mt-1 text-xs font-semibold text-white/85">{pack.desc}</p>
+                    {pack.id === 'pack_golden_bench' && (
+                      <div className="mt-2 inline-flex rounded-full bg-black/45 px-2.5 py-0.5 text-[10px] font-black text-yellow-300">
+                        Pity: Guaranteed Legend in {goldenPityLeft} pack{goldenPityLeft === 1 ? '' : 's'}
+                      </div>
+                    )}
                   </div>
                   <button
                     disabled={packBusyId === pack.id}
@@ -358,6 +383,26 @@ export function ShopView({
           </div>
         </section>
 
+        {/* ==================== SHOP CARD SEARCH & HIDE OWNED ==================== */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-black/35 p-3">
+          <input
+            type="text"
+            value={cardSearch}
+            onChange={(e) => setCardSearch(e.target.value)}
+            placeholder="Search player, role, pace or spin..."
+            className="w-full rounded-xl border border-white/15 bg-slate-900/90 px-3.5 py-2 text-xs font-semibold text-white outline-none focus:border-amber-400 sm:max-w-xs"
+          />
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-200">
+            <input
+              type="checkbox"
+              checked={hideOwned}
+              onChange={(e) => setHideOwned(e.target.checked)}
+              className="h-4 w-4 accent-amber-400"
+            />
+            Unowned Only
+          </label>
+        </div>
+
         {/* ==================== COIN-EARNABLE LEGENDARY STARS ==================== */}
         {coinLegends.length > 0 && (
           <section className="space-y-3">
@@ -381,17 +426,24 @@ export function ShopView({
                     actionLabel={
                       owned
                         ? 'Owned ✓'
-                        : profile?.infiniteCoins
-                          ? 'Claim Free (∞)'
-                          : `Buy (${card.shopPrice} Coins)`
+                        : chalkDust >= 100 && onRedeemDust
+                          ? `Craft (100 Dust)`
+                          : profile?.infiniteCoins
+                            ? 'Claim Free (∞)'
+                            : `Buy (${card.shopPrice} Coins)`
                     }
                     onAction={
                       owned
                         ? undefined
                         : async () => {
                             try {
-                              await onBuyCard?.(card.id);
-                              showToast(`Unlocked Legendary ${card.name}! Added to your XI!`, 'godarko');
+                              if (chalkDust >= 100 && onRedeemDust) {
+                                await onRedeemDust(card.id);
+                                showToast(`Crafted Legendary ${card.name} with 100 Chalk Dust!`, 'godarko');
+                              } else {
+                                await onBuyCard?.(card.id);
+                                showToast(`Unlocked Legendary ${card.name}! Added to your XI!`, 'godarko');
+                              }
                             } catch (err) {
                               showToast(err.message, 'error');
                             }
