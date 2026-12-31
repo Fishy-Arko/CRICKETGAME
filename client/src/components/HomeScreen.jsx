@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarCheck, Crown, Gavel, Globe, Music, Play, ShoppingBag, Swords, Target, Trophy, Users, ArrowRight } from 'lucide-react';
+import { BookOpen, CalendarCheck, Crown, Gavel, Globe, Music, Play, ShoppingBag, Swords, Target, Trophy, Users, ArrowRight } from 'lucide-react';
 
 const TEAM_EMBLEMS = ['🦁', '⚡', '🔥', '👑', '🦅', '🎯', '🛡️', '🏆'];
 
@@ -16,6 +16,7 @@ export function HomeScreen({
   onOpenCupBracket,
   onOpenAuctionDraft,
   onOpenPracticeNets,
+  onOpenGuide,
   onSetTeamKit,
   onOpenQuests,
   canInstallApp = false,
@@ -238,6 +239,15 @@ export function HomeScreen({
             <Target className="h-3.5 w-3.5 text-emerald-300" />
             Practice Nets
           </button>
+          {onOpenGuide && (
+            <button
+              onClick={onOpenGuide}
+              className="glass-dark inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-sky-200 transition hover:bg-white/15"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-sky-300" />
+              How to Play
+            </button>
+          )}
           <button
             onClick={() => onNavigate('cards')}
             className="glass-dark inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold text-slate-100 transition hover:bg-white/15"

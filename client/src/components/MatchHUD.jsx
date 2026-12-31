@@ -6,6 +6,7 @@ import {
   Crown,
   EyeOff,
   FileText,
+  HelpCircle,
   Lock,
   LogOut,
   Mic,
@@ -38,6 +39,7 @@ export function MatchHUD({
   onSubmitMove,
   onSetFieldPreset,
   onOpenScorecard,
+  onOpenGuide,
   onExitMatch,
   onSendReaction,
   onSendTaunt,
@@ -297,6 +299,15 @@ export function MatchHUD({
             >
               <FileText className="h-3.5 w-3.5 text-sky-300" />
             </button>
+            {onOpenGuide && (
+              <button
+                onClick={onOpenGuide}
+                title="How to Bat & Bowl"
+                className="rounded-lg bg-white/10 p-1.5 text-amber-200 hover:bg-white/20"
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+              </button>
+            )}
             {isMultiplayer && (
               <button
                 onClick={() => setShowEmojiBar((s) => !s)}

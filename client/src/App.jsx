@@ -27,6 +27,7 @@ import { CupBracketModal } from './components/CupBracketModal.jsx';
 import { PracticeNetsModal } from './components/PracticeNetsModal.jsx';
 import { CardRevealModal } from './components/CardRevealModal.jsx';
 import { PackOpenModal } from './components/PackOpenModal.jsx';
+import { HowToPlayModal } from './components/HowToPlayModal.jsx';
 import { api, getProfileId } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
@@ -43,6 +44,7 @@ export default function App() {
   const [teamEmblem, setTeamEmblem] = useState(() => localStorage.getItem('cricket_team_emblem') || '🦁');
   const [lowGraphics, setLowGraphics] = useState(() => localStorage.getItem('cricket_low_gfx') === '1');
   const [showPracticeNets, setShowPracticeNets] = useState(false);
+  const [guideTab, setGuideTab] = useState(null); // null | 'bat' | 'bowl' | 'tips'
   const [installPromptEvent, setInstallPromptEvent] = useState(null);
   const [cards, setCards] = useState([]);
   const [shopItems, setShopItems] = useState([]);
@@ -1401,6 +1403,10 @@ export default function App() {
             soundEngine.click();
             setShowPracticeNets(true);
           }}
+          onOpenGuide={() => {
+            soundEngine.click();
+            setGuideTab('bat');
+          }}
           onSetTeamKit={handleSetTeamKit}
           onOpenQuests={() => setShowQuestsModal(true)}
           canInstallApp={Boolean(installPromptEvent)}
@@ -1486,6 +1492,7 @@ export default function App() {
               onSubmitMove={handleSubmitMove}
               onSetFieldPreset={handleSetFieldPreset}
               onOpenScorecard={() => setShowScorecardModal(true)}
+              onOpenGuide={() => setGuideTab(sb?.battingTeamSlot === mySlot ? 'bat' : 'bowl')}
               onExitMatch={handleExitMatch}
               onSendReaction={handleSendReaction}
               onSendTaunt={handleSendTaunt}
@@ -1640,6 +1647,13 @@ export default function App() {
         <PracticeNetsModal
           onTriggerBallAnim={(ev) => setAnimEvent(ev)}
           onClose={() => setShowPracticeNets(false)}
+        />
+      )}
+
+      {guideTab && (
+        <HowToPlayModal
+          initialTab={guideTab}
+          onClose={() => setGuideTab(null)}
         />
       )}
 
