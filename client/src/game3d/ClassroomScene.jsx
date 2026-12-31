@@ -40,6 +40,184 @@ function CeilingFan({ position, slow = false }) {
   );
 }
 
+function CheerleaderGirl({ position, rotation = [0, 0, 0], topColor = '#ec4899', accentColor = '#fde047', skin = '#e6b88a', hair = '#1e1b18', phase = 0, cheer = false, hide = false }) {
+  const bodyRef = useRef();
+  const lArmRef = useRef();
+  const rArmRef = useRef();
+  const ponyRef = useRef();
+
+  useFrame((state, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.05);
+    const sm = 1 - Math.exp(-12 * dt);
+    const t = state.clock.elapsedTime + phase;
+
+    const targetY = hide ? -0.34 : cheer ? Math.abs(Math.sin(t * 9.5)) * 0.34 : Math.abs(Math.sin(t * 3.1)) * 0.06;
+    const targetRotZ = hide ? 0 : cheer ? Math.sin(t * 9.5) * 0.09 : Math.sin(t * 2.5) * 0.04;
+    const targetRotX = hide ? 0.42 : cheer ? -0.06 : 0;
+
+    const targetLArmX = hide ? -0.4 : cheer ? -2.7 + Math.sin(t * 16) * 0.38 : -1.25 + Math.sin(t * 3.8) * 0.45;
+    const targetRArmX = hide ? -0.4 : cheer ? -2.7 - Math.sin(t * 16) * 0.38 : -1.25 - Math.sin(t * 3.8) * 0.45;
+    const targetLArmZ = hide ? -0.15 : cheer ? -0.45 - Math.cos(t * 12) * 0.25 : -0.32;
+    const targetRArmZ = hide ? 0.15 : cheer ? 0.45 + Math.cos(t * 12) * 0.25 : 0.32;
+
+    if (bodyRef.current) {
+      bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, targetY, sm);
+      bodyRef.current.rotation.z = THREE.MathUtils.lerp(bodyRef.current.rotation.z, targetRotZ, sm);
+      bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, targetRotX, sm);
+    }
+    if (lArmRef.current) {
+      lArmRef.current.rotation.x = THREE.MathUtils.lerp(lArmRef.current.rotation.x, targetLArmX, sm);
+      lArmRef.current.rotation.z = THREE.MathUtils.lerp(lArmRef.current.rotation.z, targetLArmZ, sm);
+    }
+    if (rArmRef.current) {
+      rArmRef.current.rotation.x = THREE.MathUtils.lerp(rArmRef.current.rotation.x, targetRArmX, sm);
+      rArmRef.current.rotation.z = THREE.MathUtils.lerp(rArmRef.current.rotation.z, targetRArmZ, sm);
+    }
+    if (ponyRef.current) {
+      ponyRef.current.rotation.z = Math.sin(t * (cheer ? 14 : 4.2)) * (cheer ? 0.26 : 0.12);
+    }
+  });
+
+  return (
+    <group position={position} rotation={rotation} scale={0.94}>
+      {/* Contact shadow */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+        <circleGeometry args={[0.38, 16]} />
+        <meshBasicMaterial color="#020617" transparent opacity={0.25} depthWrite={false} />
+      </mesh>
+
+      <group ref={bodyRef}>
+        {/* Legs & white sneakers */}
+        {[-0.1, 0.1].map((lx, i) => (
+          <group key={i} position={[lx, 0.62, 0]}>
+            <mesh position={[0, -0.28, 0]} castShadow>
+              <cylinderGeometry args={[0.068, 0.06, 0.56, 10]} />
+              <meshStandardMaterial color={skin} roughness={0.55} />
+            </mesh>
+            {/* White ankle socks */}
+            <mesh position={[0, -0.49, 0]}>
+              <cylinderGeometry args={[0.064, 0.062, 0.14, 10]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.6} />
+            </mesh>
+            {/* Sneakers */}
+            <mesh position={[0, -0.58, 0.04]} castShadow>
+              <boxGeometry args={[0.14, 0.09, 0.24]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.45} />
+            </mesh>
+          </group>
+        ))}
+
+        {/* Pleated school-spirit skirt */}
+        <mesh position={[0, 0.72, 0]} castShadow>
+          <cylinderGeometry args={[0.17, 0.31, 0.32, 16]} />
+          <meshStandardMaterial color={topColor} roughness={0.5} />
+        </mesh>
+        <mesh position={[0, 0.58, 0]}>
+          <torusGeometry args={[0.295, 0.02, 8, 18]} />
+          <meshStandardMaterial color={accentColor} roughness={0.4} />
+        </mesh>
+
+        {/* Sporty cheer top with diagonal V-stripe */}
+        <mesh position={[0, 1.1, 0]} castShadow>
+          <cylinderGeometry args={[0.22, 0.17, 0.5, 14]} />
+          <meshStandardMaterial color="#f8fafc" roughness={0.5} />
+        </mesh>
+        <mesh position={[0, 1.12, 0.01]}>
+          <cylinderGeometry args={[0.222, 0.205, 0.16, 14]} />
+          <meshStandardMaterial color={topColor} roughness={0.45} />
+        </mesh>
+
+        {/* Neck & Head */}
+        <mesh position={[0, 1.38, 0]}>
+          <cylinderGeometry args={[0.075, 0.09, 0.1, 10]} />
+          <meshStandardMaterial color={skin} roughness={0.55} />
+        </mesh>
+        <mesh position={[0, 1.56, 0]} castShadow>
+          <sphereGeometry args={[0.2, 18, 18]} />
+          <meshStandardMaterial color={skin} roughness={0.52} />
+        </mesh>
+        {/* Eyes & smile */}
+        <group position={[0, 1.55, 0.185]}>
+          <mesh position={[-0.06, 0.02, 0]}><sphereGeometry args={[0.02, 8, 8]} /><meshBasicMaterial color="#0f172a" /></mesh>
+          <mesh position={[0.06, 0.02, 0]}><sphereGeometry args={[0.02, 8, 8]} /><meshBasicMaterial color="#0f172a" /></mesh>
+          <mesh position={[0, -0.05, 0]}><boxGeometry args={[0.07, 0.016, 0.01]} /><meshBasicMaterial color="#be123c" /></mesh>
+        </group>
+
+        {/* Hair + swaying ponytail with giant bow ribbon */}
+        <mesh position={[0, 1.63, -0.02]} castShadow>
+          <sphereGeometry args={[0.215, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
+          <meshStandardMaterial color={hair} roughness={0.7} />
+        </mesh>
+        <group ref={ponyRef} position={[0, 1.66, -0.21]}>
+          <mesh rotation={[0.45, 0, 0]} castShadow>
+            <coneGeometry args={[0.095, 0.36, 10]} />
+            <meshStandardMaterial color={hair} roughness={0.68} />
+          </mesh>
+          <mesh position={[-0.06, 0.12, 0.02]} rotation={[0, 0, 0.4]}>
+            <boxGeometry args={[0.1, 0.06, 0.04]} />
+            <meshStandardMaterial color={accentColor} />
+          </mesh>
+          <mesh position={[0.06, 0.12, 0.02]} rotation={[0, 0, -0.4]}>
+            <boxGeometry args={[0.1, 0.06, 0.04]} />
+            <meshStandardMaterial color={accentColor} />
+          </mesh>
+        </group>
+
+        {/* Left & Right Arms holding fluffy Pom-Poms! */}
+        {[
+          { ref: lArmRef, x: -0.27 },
+          { ref: rArmRef, x: 0.27 },
+        ].map(({ ref, x }, ai) => (
+          <group key={ai} ref={ref} position={[x, 1.28, 0]}>
+            <mesh position={[0, -0.22, 0]} castShadow>
+              <cylinderGeometry args={[0.055, 0.048, 0.44, 10]} />
+              <meshStandardMaterial color={skin} roughness={0.55} />
+            </mesh>
+            {/* Fluffy dual-tone cheer pom-pom */}
+            <group position={[0, -0.48, 0]}>
+              <mesh>
+                <dodecahedronGeometry args={[0.17, 0]} />
+                <meshStandardMaterial color={accentColor} emissive={accentColor} emissiveIntensity={cheer ? 0.35 : 0.08} roughness={0.35} />
+              </mesh>
+              <mesh rotation={[0.6, 0.8, 0]}>
+                <dodecahedronGeometry args={[0.14, 0]} />
+                <meshStandardMaterial color={topColor} emissive={topColor} emissiveIntensity={cheer ? 0.3 : 0.06} roughness={0.35} />
+              </mesh>
+            </group>
+          </group>
+        ))}
+      </group>
+    </group>
+  );
+}
+
+function CheerleaderSquad({ cheer = false, hide = false }) {
+  const members = [
+    { pos: [-7.1, 0, -9.8], rot: [0, 0.55, 0], top: '#ec4899', acc: '#fde047', skin: '#e6b88a', hair: '#1e1b18', phase: 0.0 },
+    { pos: [-5.3, 0, -10.4], rot: [0, 0.38, 0], top: '#8b5cf6', acc: '#f9a8d4', skin: '#d9a06c', hair: '#2c1810', phase: 0.6 },
+    { pos: [5.3, 0, -10.4], rot: [0, -0.38, 0], top: '#06b6d4', acc: '#fde047', skin: '#e0ac69', hair: '#18181b', phase: 1.2 },
+    { pos: [7.1, 0, -9.8], rot: [0, -0.55, 0], top: '#f43f5e', acc: '#fef08a', skin: '#d89b6a', hair: '#231712', phase: 1.8 },
+  ];
+  return (
+    <group>
+      {members.map((m, i) => (
+        <CheerleaderGirl
+          key={i}
+          position={m.pos}
+          rotation={m.rot}
+          topColor={m.top}
+          accentColor={m.acc}
+          skin={m.skin}
+          hair={m.hair}
+          phase={m.phase}
+          cheer={cheer}
+          hide={hide}
+        />
+      ))}
+    </group>
+  );
+}
+
 function DeskSet({ position, rotation = [0, 0, 0], hasStudent = false, cheer = false, studentColor = '#3b82f6', skin = '#d9a06c', hair = '#1e1b18' }) {
   return (
     <group position={position} rotation={rotation}>
@@ -1286,6 +1464,12 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           skin={skinPalette[(idx + 1) % skinPalette.length]}
         />
       ))}
+
+      {/* ==================== SIDELINE GIRL CHEERLEADERS (duck when Teacher/Principal arrives!) ==================== */}
+      <CheerleaderSquad
+        cheer={crowdCheer || match?.status === 'completed'}
+        hide={activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL'}
+      />
 
       {/* ==================== ACTIVE CRICKETERS ==================== */}
       {/* Striker (Batsman) */}
