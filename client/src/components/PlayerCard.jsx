@@ -7,6 +7,7 @@ export function PlayerCard({
   card,
   owned = true,
   selected = false,
+  isCaptain = false,
   onClick,
   actionLabel,
   onAction,
@@ -46,6 +47,11 @@ export function PlayerCard({
           {owned && !isGod && (
             <span className="mt-0.5 rounded bg-emerald-400/25 px-1.5 py-0.2 text-[8px] font-black uppercase text-emerald-200">
               Lv {level}{level >= 5 ? ' MAX' : ''}
+            </span>
+          )}
+          {isCaptain && (
+            <span className="mt-0.5 rounded bg-amber-300 px-1.5 py-0.2 text-[8px] font-black uppercase text-slate-950">
+              ★ C
             </span>
           )}
         </div>

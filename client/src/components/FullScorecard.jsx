@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { MatchGraphs } from './MatchGraphs.jsx';
+import { WagonWheel } from './WagonWheel.jsx';
 
 export function FullScorecard({ match }) {
   const summaries = (match?.inningsSummaries || []).filter(Boolean);
@@ -99,6 +100,9 @@ export function FullScorecard({ match }) {
 
       {/* Chalkboard Run Worm & Manhattan Bar Chart */}
       <MatchGraphs match={match} />
+
+      {/* Interactive Classroom Wagon Wheel */}
+      <WagonWheel innings={inn} />
 
       {/* Over-by-over pills */}
       {inn.oversHistory?.length > 0 && (

@@ -2,7 +2,7 @@ import React from 'react';
 import { Award, X } from 'lucide-react';
 import { AvatarSvg } from './AvatarSvg.jsx';
 
-export function PlayerCareerModal({ card, stats, onClose }) {
+export function PlayerCareerModal({ card, stats, isCaptain = false, onSetCaptain, onClose }) {
   if (!card) return null;
   const st = stats || {
     matches: 0,
@@ -84,6 +84,19 @@ export function PlayerCareerModal({ card, stats, onClose }) {
           <p className="mt-3 text-center text-[11px] text-slate-400">
             Play matches with {card.name} in your XI to build their classroom legacy!
           </p>
+        )}
+
+        {onSetCaptain && (
+          <button
+            onClick={() => onSetCaptain(card.id)}
+            className={`mt-4 w-full rounded-2xl py-2.5 font-display text-xs font-black uppercase tracking-wider transition ${
+              isCaptain
+                ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/50'
+                : 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 hover:brightness-110'
+            }`}
+          >
+            {isCaptain ? '★ Current Team Captain' : 'Make Team Captain ★ (+Chase Composure)'}
+          </button>
         )}
       </div>
     </div>

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  activatePowerOver,
   applyTossDecision,
   buildClientView,
   createMatch,
@@ -573,4 +574,28 @@ test('Pitch conditions, chaos modifiers, daily quests, streaks, crates & quick c
   inn.runs = 4;
   inn.legalBalls = 5;
   assert.equal(buildClientView(m).scoreboard.isFinalBallThriller, true);
+});
+
+test('Captain Power Over (Double Runs), Chemistry, Form Arrows, and Wagon Wheel angle work', () => {
+  const m = createMatch({
+    mode: 'local',
+    maxOvers: 3,
+    player1: { name: 'Power XI', godarkoUnlocked: true, captainId: 'plr_01_shivansh_singh' },
+    player2: { name: 'Bowlers XI' },
+  });
+  performToss(m, 'Heads');
+  m.toss.winnerSlot = 0;
+  applyTossDecision(m, 0, 'BAT');
+  const godSlot = m.players[0].squad.findIndex((p) => p.isGodarko);
+  selectOpeners(m, 0, godSlot, godSlot === 0 ? 1 : 0);
+  selectBowler(m, 1, 0);
+
+  // Double Runs Power Over doubles DOOMARKO's 6 -> 12!
+  activatePowerOver(m, 0, 'double_runs');
+  const ball = resolveDelivery(m, { delivery: 'Yorker' }, { shot: 'Six', prediction: 'Yorker', timing: 0.5 });
+  assert.equal(ball.runs, 12);
+  assert.equal(ball.doubleRunsActive, true);
+  assert.ok(Number.isFinite(ball.shotAngle));
+  assert.ok(Array.isArray(m.players[0].chemistry));
+  assert.ok(m.players[0].squad.some((p) => ['hot', 'cold', 'steady'].includes(p.form)));
 });

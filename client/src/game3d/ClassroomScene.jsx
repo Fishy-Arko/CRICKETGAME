@@ -217,6 +217,50 @@ function SteelBottle({ active, timeRef }) {
   );
 }
 
+function VictoryFireworks({ active }) {
+  const groupRef = useRef();
+  const rockets = useMemo(
+    () =>
+      Array.from({ length: 42 }, (_, i) => {
+        const cluster = i % 3;
+        const ox = cluster === 0 ? -5.5 : cluster === 1 ? 0 : 5.5;
+        const ang = (i / 14) * Math.PI * 2;
+        const spd = 1.6 + (i % 5) * 0.45;
+        return {
+          ox,
+          oy: 5.8 + cluster * 0.5,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          color: ['#facc15', '#e879f9', '#38bdf8', '#34d399', '#fb7185'][i % 5],
+        };
+      }),
+    []
+  );
+
+  useFrame((state) => {
+    if (!active || !groupRef.current) return;
+    const t = state.clock.elapsedTime;
+    groupRef.current.children.forEach((m, i) => {
+      const r = rockets[i];
+      const phase = (t * 0.9 + (i % 3) * 0.33) % 1.4;
+      m.position.set(r.ox + r.vx * phase, r.oy + r.vy * phase - phase * phase * 1.4, -12.6);
+      m.scale.setScalar(Math.max(0.01, (1.4 - phase) * 0.85));
+    });
+  });
+
+  if (!active) return null;
+  return (
+    <group ref={groupRef}>
+      {rockets.map((r, i) => (
+        <mesh key={i} position={[r.ox, r.oy, -12.6]}>
+          <octahedronGeometry args={[0.16, 0]} />
+          <meshBasicMaterial color={r.color} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 function ChalkDustCloud({ active, timeRef }) {
   const ref = useRef();
   useFrame(() => {
@@ -1359,6 +1403,15 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         color={burst.color}
         secondaryColor={burst.secondary}
         origin={burst.origin}
+      />
+
+      {/* 3D Victory Fireworks & Chalk Confetti on Match Win / Century / Hat-Trick! */}
+      <VictoryFireworks
+        active={
+          match?.status === 'completed' ||
+          animEvent?.ball?.milestone?.type === 'HUNDRED' ||
+          animEvent?.ball?.milestone?.type === 'HATTRICK'
+        }
       />
 
       {/* Unexpected Classroom Chaos 3D Animations! */}

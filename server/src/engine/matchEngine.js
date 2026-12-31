@@ -44,7 +44,20 @@ export const FIELD_PRESETS = {
 
 const OFFICIAL_NON_LEGEND = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend);
 
-function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = false, includeShreyanLegend = false) {
+function computeTeamChemistry(squad = []) {
+  const girlsCount = squad.filter((p) => p.gender === 'F').length;
+  const paceCount = squad.filter((p) => p.bowlingStyle === 'pace').length;
+  const spinCount = squad.filter((p) => p.bowlingStyle === 'spin').length;
+  const legendCount = squad.filter((p) => p.rarity === 'Legendary').length;
+  const badges = [];
+  if (girlsCount >= 3) badges.push({ id: 'girls_power', label: 'Girls Power', desc: '+4 Fielding Synergy' });
+  if (paceCount >= 5) badges.push({ id: 'pace_terror', label: 'Pace Terror', desc: '+4 Pace Swing' });
+  if (spinCount >= 3) badges.push({ id: 'spin_web', label: 'Spin Web', desc: '+4 Spin Turn' });
+  if (legendCount >= 2) badges.push({ id: 'legend_aura', label: 'Legend Aura', desc: '+3 Clutch Power' });
+  return badges;
+}
+
+function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = false, includeShreyanLegend = false, captainId = null) {
   const godarkoMaster = BASE_PLAYER_CARDS.find((c) => c.isGodarko);
   const shreyanMaster = BASE_PLAYER_CARDS.find((c) => c.isShreyanLegend);
   let pool = Array.isArray(customCards) && customCards.length > 0
@@ -96,6 +109,13 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
     const fielding = clamp(src.fielding ?? 65, 25, 99);
     const isGod = Boolean(src.isGodarko);
     const isShreyan = Boolean(src.isShreyanLegend);
+    const isCaptain = Boolean(captainId && src.id === captainId);
+    // Pre-match random Form Arrows (DOOMARKO is always steady 99!)
+    const formRoll = Math.random();
+    const form = isGod ? 'steady' : formRoll < 0.22 ? 'hot' : formRoll > 0.88 ? 'cold' : 'steady';
+    const formDelta = form === 'hot' ? 4 : form === 'cold' ? -3 : 0;
+    const adjBat = clamp(batting + formDelta, 25, 99);
+    const adjBowl = clamp(bowling + formDelta, 25, 99);
     return {
       id: `${src.id}_s${i}`,
       cardId: src.id,
@@ -106,10 +126,12 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
       role: src.role || 'All-Rounder',
       bowlingStyle: isGod || isShreyan ? 'all' : (src.bowlingStyle === 'spin' ? 'spin' : 'pace'),
       rarity: src.rarity || 'Common',
-      batting,
-      bowling,
+      batting: adjBat,
+      bowling: adjBowl,
       fielding,
-      overall: clamp(src.overall ?? Math.round((batting + bowling + fielding) / 3), 25, 99),
+      form,
+      isCaptain,
+      overall: clamp(Math.round((adjBat + adjBowl + fielding) / 3), 25, 99),
       specialAbility: src.specialAbility || 'Steady Hands',
       abilityKey: src.abilityKey || 'steady_hands',
       avatarConfig: src.avatarConfig || OFFICIAL_NON_LEGEND[0].avatarConfig,
@@ -142,6 +164,11 @@ function createInningsState(battingIdx, bowlingIdx, battingTeam, bowlingTeam, ta
     fieldPreset: 'balanced',
     drsReviews: 1,
     lastWicketDrs: null,
+    powerOverUsedBat: false,
+    powerOverUsedBowl: false,
+    powerOverType: null, // 'double_runs' | 'thunder_over'
+    powerOverBalls: 0,
+    bonusChallenge: null,
     consecutiveSixes: 0,
     consecutiveFours: 0,
     consecutiveDots: 0,
@@ -217,8 +244,10 @@ export function createMatch({
     selectedCosmetic: player1?.selectedCosmetic || 'default_bat',
     godarkoUnlocked: p1God,
     shreyanUnlocked: p1Shreyan,
-    squad: buildPlayerSquad(player1?.squad, p1Name, p1God, p1Shreyan),
+    captainId: player1?.captainId || null,
+    squad: buildPlayerSquad(player1?.squad, p1Name, p1God, p1Shreyan, player1?.captainId || null),
   };
+  p1.chemistry = computeTeamChemistry(p1.squad);
 
   const p2 = {
     slot: 1,
@@ -231,8 +260,10 @@ export function createMatch({
     selectedCosmetic: player2?.selectedCosmetic || 'default_bat',
     godarkoUnlocked: p2God,
     shreyanUnlocked: p2Shreyan,
-    squad: buildPlayerSquad(player2?.squad, p2Name, p2God, p2Shreyan),
+    captainId: player2?.captainId || null,
+    squad: buildPlayerSquad(player2?.squad, p2Name, p2God, p2Shreyan, player2?.captainId || null),
   };
+  p2.chemistry = computeTeamChemistry(p2.squad);
 
   return {
     matchId: generateId('match'),
@@ -549,6 +580,27 @@ export function reviewLastWicketDRS(match, actorSlot) {
   }
 
   return tracking;
+}
+
+export function activatePowerOver(match, actorSlot, type) {
+  const inn = getActiveInnings(match);
+  if (!inn || match.status !== 'active') throw new Error('No active innings.');
+  if (inn.powerOverBalls > 0) throw new Error('A Power Over is already active!');
+  const isBattingSide = actorSlot === inn.battingIdx;
+  if (type === 'double_runs') {
+    if (!isBattingSide) throw new Error('Only the batting captain can call Double Runs Over.');
+    if (inn.powerOverUsedBat) throw new Error('Double Runs Over already used this innings.');
+    inn.powerOverUsedBat = true;
+  } else if (type === 'thunder_over') {
+    if (isBattingSide) throw new Error('Only the bowling captain can call Thunder Over.');
+    if (inn.powerOverUsedBowl) throw new Error('Thunder Over already used this innings.');
+    inn.powerOverUsedBowl = true;
+  } else {
+    throw new Error('Invalid Power Over type.');
+  }
+  inn.powerOverType = type;
+  inn.powerOverBalls = 6;
+  return { type, balls: 6 };
 }
 
 export function getActiveInnings(match) {
@@ -919,9 +971,20 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     const curBowlerBalls = innings.bowlingStats[innings.bowlerSlot]?.balls || 0;
     const fatiguePenalty = curBowlerBalls >= Math.max(12, Math.floor((match.maxLegalBalls || 30) * 0.45)) ? 0.05 : 0;
 
-    const statDiff = (batter.batting - bowler.bowling) / 100;
+    // Team chemistry & Captain composure bonuses!
+    const batChem = battingPlayer.chemistry || [];
+    const bowlChem = bowlingPlayer.chemistry || [];
+    const chemBatBonus = batChem.some((c) => c.id === 'legend_aura') ? 0.035 : 0;
+    const captainChaseBonus = batter.isCaptain && innings.target !== null ? 0.04 : 0;
+    const chemBowlBonus =
+      (bowlChem.some((c) => c.id === 'pace_terror') && !isSpinDelivery ? 0.04 : 0) +
+      (bowlChem.some((c) => c.id === 'spin_web') && isSpinDelivery ? 0.045 : 0) +
+      (innings.powerOverType === 'thunder_over' && innings.powerOverBalls > 0 ? 0.075 : 0);
+    const fieldChemBonus = bowlChem.some((c) => c.id === 'girls_power') ? 0.04 : 0;
+
+    const statDiff = (batter.batting - bowler.bowling) / 100 + captainChaseBonus + chemBatBonus;
     const slayerWicketBoost = isGodarkoSlayerDuel ? 0.14 : 0;
-    const fieldFactor = (fielder.fielding - 60) / 100;
+    const fieldFactor = (fielder.fielding - 60) / 100 + fieldChemBonus;
     const matchup = MATCHUP_MATRIX[delivery]?.[shot] ?? 0;
 
     const isFinalOver = (match.maxLegalBalls ?? MAX_LEGAL_BALLS) - innings.legalBalls <= 6;
@@ -984,7 +1047,8 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
         0.28 +
           slayerWicketBoost +
           fieldCfg.wicketMod +
-          pitchWktMod -
+          pitchWktMod +
+          chemBowlBonus -
           fatiguePenalty * 0.6 +
           bowlDeceptionBonus +
           Math.max(0, -matchup) * 0.45 -
@@ -1023,7 +1087,8 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
         baseWicketRisk +
           slayerWicketBoost +
           fieldCfg.wicketMod +
-          pitchWktMod -
+          pitchWktMod +
+          chemBowlBonus -
           fatiguePenalty * 0.5 +
           bowlDeceptionBonus +
           Math.max(0, -matchup) * 0.50 -
@@ -1079,6 +1144,29 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
         }
       }
     }
+  }
+
+  // Apply Double Runs Captain Power Over (2x runs scored on legal hits!)
+  const isDoubleRunsOver = innings.powerOverType === 'double_runs' && innings.powerOverBalls > 0;
+  const rawScoredRuns = runs;
+  if (!isExtra && !isWicket && isDoubleRunsOver && runs > 0) {
+    runs = runs * 2;
+  }
+
+  // Evaluate active Between-Over Bonus Challenge!
+  let bonusWon = null;
+  if (!isExtra && innings.bonusChallenge) {
+    const ch = innings.bonusChallenge;
+    const succeeded =
+      ch.kind === 'boundary'
+        ? !isWicket && rawScoredRuns >= 4
+        : ch.kind === 'six'
+          ? !isWicket && rawScoredRuns >= 6
+          : isWicket || rawScoredRuns === 0;
+    if (succeeded) {
+      bonusWon = { title: ch.title, reward: ch.reward };
+    }
+    innings.bonusChallenge = null;
   }
 
   const batterStat = innings.battingStats[innings.strikerSlot];
@@ -1272,6 +1360,10 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     shreyanSlayedGodarko,
     isGodarkoSlayerDuel,
     clash,
+    bonusWon,
+    doubleRunsActive: isDoubleRunsOver,
+    powerOverType: innings.powerOverType,
+    shotAngle: Math.round(Math.random() * 360),
     overEnded: false,
     strikeRotated: false,
     commentary: pickCommentary({
@@ -1315,6 +1407,12 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
   const oversDone = innings.legalBalls >= maxBalls;
   const chasedTarget = (match.isSuperOver ? match.superOverPhase === 2 : match.currentInningsNumber === 2) && innings.target !== null && innings.runs >= innings.target;
 
+  // Decrement active Captain Power Over counter
+  if (legalDelivery && innings.powerOverBalls > 0) {
+    innings.powerOverBalls = Math.max(0, innings.powerOverBalls - 1);
+    if (innings.powerOverBalls === 0) innings.powerOverType = null;
+  }
+
   let overCompleted = false;
   if (legalDelivery && innings.legalBalls % 6 === 0) {
     overCompleted = true;
@@ -1322,6 +1420,15 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     innings.oversHistory.push(innings.currentOverBalls);
     innings.currentOverBalls = [];
     innings.lastBowlerSlot = innings.bowlerSlot;
+
+    // Generate optional Between-Over Bonus Challenge for the next ball!
+    if (!allOut && !chasedTarget && !oversDone && !isGodarkoBat && !isGodarkoBowl) {
+      const choices = [
+        { kind: 'boundary', title: 'Next Ball Challenge: Hit a 4 or 6!', reward: 100 },
+        { kind: 'dot_wkt', title: 'Bowler Challenge: Dot Ball or Wicket!', reward: 80 },
+      ];
+      innings.bonusChallenge = choices[Math.floor(Math.random() * choices.length)];
+    }
 
     // ALWAYS rotate strike at end of the over!
     if (!allOut && !chasedTarget && !oversDone) {
@@ -1536,6 +1643,11 @@ export function buildClientView(match) {
       batterOnFire: (activeInn.consecutiveSixes || 0) + (activeInn.consecutiveFours || 0) >= 2,
       bowlerFatigued: (activeInn.bowlingStats[activeInn.bowlerSlot]?.balls || 0) >= Math.max(12, Math.floor((matchMaxBalls || 30) * 0.45)),
       isFinalBallThriller: activeInn.target !== null && ballsRemaining <= 6 && runsNeeded !== null && runsNeeded > 0 && runsNeeded <= 14,
+      powerOverType: activeInn.powerOverType || null,
+      powerOverBalls: activeInn.powerOverBalls || 0,
+      powerOverUsedBat: Boolean(activeInn.powerOverUsedBat),
+      powerOverUsedBowl: Boolean(activeInn.powerOverUsedBowl),
+      bonusChallenge: activeInn.bonusChallenge || null,
       lastBowlerSlot: activeInn.lastBowlerSlot,
       openerCandidates,
       availableBatters: activeInn.battingStats
@@ -1576,6 +1688,8 @@ export function buildClientView(match) {
       selectedCosmetic: p.selectedCosmetic,
       equippedBatAbility: p.equippedBatAbility,
       equippedBowlAbility: p.equippedBowlAbility,
+      chemistry: p.chemistry || [],
+      captainId: p.captainId || null,
       squad: p.squad,
     })),
     scoreboard,

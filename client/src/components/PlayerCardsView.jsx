@@ -3,7 +3,7 @@ import { ArrowUpCircle, Coins, Crown, Lock, Users } from 'lucide-react';
 import { PlayerCard } from './PlayerCard.jsx';
 import { PlayerCareerModal } from './PlayerCareerModal.jsx';
 
-export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onBuyCard, onUpgradeCard }) {
+export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApplyPresetXI, onSetCaptain, onBuyCard, onUpgradeCard }) {
   const [filterGender, setFilterGender] = useState('All'); // All | M | F
   const [filterRarity, setFilterRarity] = useState('All');
   const [careerCard, setCareerCard] = useState(null);
@@ -84,6 +84,27 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onBuyCa
           </div>
         </div>
 
+        {/* Smart Auto-Pick XI Presets */}
+        {onApplyPresetXI && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[10px] font-black uppercase tracking-wider text-amber-300">Auto-Pick:</span>
+            {[
+              { id: 'best', label: '★ Best XI' },
+              { id: 'pace', label: 'Pace Attack' },
+              { id: 'spin', label: 'Spin Web' },
+              { id: 'girls', label: 'All Girls XI' },
+            ].map((pr) => (
+              <button
+                key={pr.id}
+                onClick={() => onApplyPresetXI(pr.id)}
+                className="rounded-lg border border-amber-300/35 bg-amber-400/10 px-2.5 py-1 text-[10px] font-extrabold text-amber-200 transition hover:bg-amber-400/25"
+              >
+                {pr.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {filteredCards.map((card) => {
             const owned =
@@ -124,6 +145,7 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onBuyCa
                   card={card}
                   owned={owned}
                   selected={selected}
+                  isCaptain={profile?.captainId === card.id}
                   level={cardLevel}
                   onClick={() => setCareerCard(card)}
                   actionLabel={actionLabel}
@@ -153,6 +175,15 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onBuyCa
         <PlayerCareerModal
           card={careerCard}
           stats={profile?.careerStats?.[careerCard.id]}
+          isCaptain={profile?.captainId === careerCard.id}
+          onSetCaptain={
+            ownedSet.has(careerCard.id) && onSetCaptain
+              ? (id) => {
+                  onSetCaptain(id);
+                  setCareerCard(null);
+                }
+              : undefined
+          }
           onClose={() => setCareerCard(null)}
         />
       )}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarCheck, Crown, Globe, Music, Play, ShoppingBag, Swords, Trophy, Users, ArrowRight } from 'lucide-react';
+import { CalendarCheck, Crown, Gavel, Globe, Music, Play, ShoppingBag, Swords, Trophy, Users, ArrowRight } from 'lucide-react';
 
 export function HomeScreen({
   profile,
@@ -9,7 +9,8 @@ export function HomeScreen({
   onTeamNameChange,
   onSaveTeamName,
   onOpenRegister,
-  onStartTournament,
+  onOpenCupBracket,
+  onOpenAuctionDraft,
   onSetTeamKit,
   onOpenQuests,
   musicOn = false,
@@ -147,32 +148,54 @@ export function HomeScreen({
           </button>
         </div>
 
-        {/* Classroom Cup Tournament Banner */}
-        <button
-          disabled={!ready}
-          onClick={() => {
-            onSaveTeamName();
-            onStartTournament?.(nextRoundNum);
-          }}
-          className="mt-2.5 flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-yellow-300/75 bg-gradient-to-r from-purple-900/90 via-amber-700/85 to-yellow-600/90 px-4 py-2.5 text-left text-white shadow-[0_10px_28px_rgba(234,179,8,0.3)] backdrop-blur-md transition hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-yellow-300 text-slate-950 shadow">
-              <Trophy className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="font-display text-sm font-black tracking-wide sm:text-base">
-                {activeCup ? `Continue Classroom Cup: ${nextRoundCfg.stage}` : 'Classroom Cup Tournament'}
+        {/* Classroom Cup Bracket + Auction Draft Row */}
+        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-[1.5fr_1fr]">
+          <button
+            disabled={!ready}
+            onClick={() => {
+              onSaveTeamName();
+              onOpenCupBracket?.();
+            }}
+            className="flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-yellow-300/75 bg-gradient-to-r from-purple-900/90 via-amber-700/85 to-yellow-600/90 px-4 py-2.5 text-left text-white shadow-[0_10px_28px_rgba(234,179,8,0.3)] backdrop-blur-md transition hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-yellow-300 text-slate-950 shadow">
+                <Trophy className="h-5 w-5" />
               </div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-yellow-100/90">
-                {activeCup
-                  ? `vs ${nextRoundCfg.opponentName} • Round ${nextRoundNum}/3`
-                  : `3-Round Knockout • Win ${profile?.tournament?.completedCups ? `(${profile.tournament.completedCups} Won)` : 'Bonus Coins & Trophy'}`}
+              <div>
+                <div className="font-display text-sm font-black tracking-wide sm:text-base">
+                  {activeCup ? `Cup Bracket: ${nextRoundCfg.stage}` : 'Classroom Cup'}
+                </div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-yellow-100/90">
+                  {activeCup
+                    ? `vs ${nextRoundCfg.opponentName} • Round ${nextRoundNum}/3`
+                    : `3-Round Knockout${profile?.tournament?.completedCups ? ` (${profile.tournament.completedCups} Won)` : ''}`}
+                </div>
               </div>
             </div>
-          </div>
-          <ArrowRight className="h-4 w-4 shrink-0 text-yellow-200" />
-        </button>
+            <ArrowRight className="h-4 w-4 shrink-0 text-yellow-200" />
+          </button>
+
+          <button
+            disabled={!ready}
+            onClick={() => {
+              onSaveTeamName();
+              onOpenAuctionDraft?.();
+            }}
+            className="flex w-full items-center justify-between gap-2 rounded-2xl border-2 border-cyan-300/60 bg-gradient-to-r from-cyan-900/90 to-indigo-900/90 px-4 py-2.5 text-left text-white shadow-lg backdrop-blur-md transition hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-300 text-slate-950 shadow">
+                <Gavel className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="font-display text-sm font-black">Auction Draft</div>
+                <div className="text-[10px] font-bold uppercase text-cyan-200">1000-Pt Bid vs AI</div>
+              </div>
+            </div>
+            <ArrowRight className="h-4 w-4 shrink-0 text-cyan-200" />
+          </button>
+        </div>
 
         {/* Quick nav pills */}
         <div className="mt-3 flex flex-wrap items-center justify-center gap-2">

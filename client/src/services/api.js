@@ -159,4 +159,10 @@ export const api = {
     request(`/api/match/${matchId}/super-over`, {
       method: 'POST',
     }),
+
+  activatePowerOver: (matchId, type) =>
+    request(`/api/match/${matchId}/power-over`, {
+      method: 'POST',
+      body: JSON.stringify({ type }),
+    }),
 };

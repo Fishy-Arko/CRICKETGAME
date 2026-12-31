@@ -34,6 +34,7 @@ export function MatchHUD({
   onCycleCamera,
   onReplayLastBall,
   canReplay = false,
+  onActivatePowerOver,
   onSubmitMove,
   onSetFieldPreset,
   onOpenScorecard,
@@ -290,7 +291,10 @@ export function MatchHUD({
           <div className="glass-dark flex flex-wrap items-center gap-1.5 rounded-lg px-2 py-1 text-[10px] sm:text-[11px]">
             <span className="inline-flex items-center gap-0.5 font-bold text-amber-300">
               {isGod && <Crown className="h-2.5 w-2.5 text-yellow-300" />}
+              {sb.striker?.isCaptain && <span className="text-yellow-300">★</span>}
               🏏 {sb.striker?.name}* <span className="text-white">{sb.strikerStats?.runs}({sb.strikerStats?.balls})</span>
+              {sb.striker?.form === 'hot' && <span className="text-[9px] text-emerald-300">▲</span>}
+              {sb.striker?.form === 'cold' && <span className="text-[9px] text-rose-400">▼</span>}
             </span>
             {sb.batterOnFire && (
               <span className="animate-pulse rounded bg-orange-500 px-1 text-[8px] font-black text-white">🔥 ON FIRE</span>
@@ -299,6 +303,8 @@ export function MatchHUD({
             <span className="inline-flex items-center gap-0.5 font-bold text-cyan-300">
               {bowlerIsGod && <Crown className="h-2.5 w-2.5 text-yellow-300" />}
               ⚾ {sb.bowler?.name} <span className="text-white">{sb.bowlerStats?.wickets}/{sb.bowlerStats?.runsConceded}</span>
+              {sb.bowler?.form === 'hot' && <span className="text-[9px] text-emerald-300">▲</span>}
+              {sb.bowler?.form === 'cold' && <span className="text-[9px] text-rose-400">▼</span>}
             </span>
             {sb.bowlerFatigued && (
               <span className="rounded bg-rose-500/35 px-1 text-[8px] font-black text-rose-200">TIRED</span>
@@ -318,6 +324,16 @@ export function MatchHUD({
                 👀 {spectatorCount}
               </span>
             )}
+            {sb.powerOverBalls > 0 && (
+              <span className="animate-pulse rounded bg-yellow-300 px-1.5 text-[9px] font-black uppercase text-slate-950">
+                {sb.powerOverType === 'double_runs' ? `2× RUNS (${sb.powerOverBalls}b)` : `THUNDER (${sb.powerOverBalls}b)`}
+              </span>
+            )}
+            {(match.players?.[sb.battingTeamSlot]?.chemistry || []).slice(0, 1).map((c) => (
+              <span key={c.id} className="hidden rounded bg-purple-500/30 px-1.5 text-[8px] font-black text-purple-200 md:inline">
+                {c.label}
+              </span>
+            ))}
           </div>
 
           <div className="flex items-center gap-1 lg:hidden">
@@ -341,6 +357,35 @@ export function MatchHUD({
             ))}
           </div>
         </div>
+
+        {/* Live Bonus Challenge & Captain's Power Over Bar */}
+        {!isSpectator && !isMultiplayer && (sb.bonusChallenge || (onActivatePowerOver && sb.powerOverBalls === 0 && ((activeRole === 'bat' && !sb.powerOverUsedBat) || (activeRole === 'bowl' && !sb.powerOverUsedBowl)))) && (
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            {sb.bonusChallenge && (
+              <span className="animate-pulse rounded-full border border-yellow-300/70 bg-amber-500/25 px-3 py-0.5 text-[10px] font-black text-yellow-200 shadow">
+                🎯 {sb.bonusChallenge.title} (+{sb.bonusChallenge.reward}c)
+              </span>
+            )}
+            {onActivatePowerOver && sb.powerOverBalls === 0 && activeRole === 'bat' && !sb.powerOverUsedBat && (
+              <button
+                type="button"
+                onClick={() => onActivatePowerOver('double_runs')}
+                className="rounded-full border border-yellow-300 bg-gradient-to-r from-amber-400 to-yellow-300 px-3 py-0.5 text-[10px] font-black uppercase text-slate-950 shadow transition hover:scale-105"
+              >
+                ⚡ Call 2× Runs Over (6b)
+              </button>
+            )}
+            {onActivatePowerOver && sb.powerOverBalls === 0 && activeRole === 'bowl' && !sb.powerOverUsedBowl && (
+              <button
+                type="button"
+                onClick={() => onActivatePowerOver('thunder_over')}
+                className="rounded-full border border-rose-300 bg-gradient-to-r from-rose-600 to-purple-700 px-3 py-0.5 text-[10px] font-black uppercase text-white shadow transition hover:scale-105"
+              >
+                ⚡ Call Thunder Over (6b)
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Live commentary line */}
         {match.lastBall && (

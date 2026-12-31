@@ -139,6 +139,8 @@ class DataStore {
       dailyQuests: { date: '', quests: [] },
       loginStreak: { days: 0, lastClaimDate: '' },
       careerStats: {},
+      captainId: null,
+      matchHistory: [],
       wins: 0,
       losses: 0,
       ties: 0,
@@ -218,6 +220,8 @@ class DataStore {
       if (!p.dailyQuests || !Array.isArray(p.dailyQuests.quests)) p.dailyQuests = { date: '', quests: [] };
       if (!p.loginStreak || typeof p.loginStreak !== 'object') p.loginStreak = { days: 0, lastClaimDate: '' };
       if (!p.careerStats || typeof p.careerStats !== 'object') p.careerStats = {};
+      if (!Array.isArray(p.matchHistory)) p.matchHistory = [];
+      if (p.captainId === undefined) p.captainId = null;
       if (displayName && displayName.trim()) {
         p.displayName = sanitizeName(displayName, p.displayName);
         p.updatedAt = new Date().toISOString();
@@ -250,6 +254,8 @@ class DataStore {
       dailyQuests: row.daily_quests || { date: '', quests: [] },
       loginStreak: row.login_streak || { days: 0, lastClaimDate: '' },
       careerStats: row.career_stats || {},
+      captainId: row.captain_id || null,
+      matchHistory: Array.isArray(row.match_history) ? row.match_history : [],
       wins: row.wins,
       losses: row.losses,
       ties: row.ties,
@@ -290,6 +296,8 @@ class DataStore {
         daily_quests: profile.dailyQuests || { date: '', quests: [] },
         login_streak: profile.loginStreak || { days: 0, lastClaimDate: '' },
         career_stats: profile.careerStats || {},
+        captain_id: profile.captainId || null,
+        match_history: Array.isArray(profile.matchHistory) ? profile.matchHistory : [],
         wins: profile.wins,
         losses: profile.losses,
         ties: profile.ties,

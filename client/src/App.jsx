@@ -22,6 +22,8 @@ import { LeaderboardView } from './components/LeaderboardView.jsx';
 import { StarterLegendModal } from './components/StarterLegendModal.jsx';
 import { ManOfTheMatchOverlay } from './components/ManOfTheMatchOverlay.jsx';
 import { DailyQuestsModal } from './components/DailyQuestsModal.jsx';
+import { AuctionDraftModal } from './components/AuctionDraftModal.jsx';
+import { CupBracketModal } from './components/CupBracketModal.jsx';
 import { api, getProfileId } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
@@ -45,6 +47,8 @@ export default function App() {
   const [streakRewards, setStreakRewards] = useState([100, 140, 180, 220, 280, 360, 500]);
   const [mysteryBoxPrice, setMysteryBoxPrice] = useState(250);
   const [showQuestsModal, setShowQuestsModal] = useState(false);
+  const [showAuctionDraft, setShowAuctionDraft] = useState(false);
+  const [showCupBracket, setShowCupBracket] = useState(false);
   const [muted, setMuted] = useState(false);
   const [musicOn, setMusicOn] = useState(false);
   const [commentaryOn, setCommentaryOn] = useState(true);
@@ -678,6 +682,11 @@ export default function App() {
           soundEngine.unlockChime();
           showQuickToast(`Badge Unlocked: ${badgeNames}!`);
         }, 1200);
+      } else if (res.ball?.bonusWon) {
+        setTimeout(() => {
+          soundEngine.unlockChime();
+          showQuickToast(`Challenge Won! +${res.ball.bonusWon.reward} Chalk Coins!`);
+        }, 1000);
       }
       if (res.match.status === 'innings_break') {
         const inn1 = res.match.inningsSummaries?.[0];
@@ -726,6 +735,21 @@ export default function App() {
       const res = await api.setFieldPreset(match.matchId, preset);
       setMatch(res.match);
       showQuickToast(`Field set to ${preset.toUpperCase()}!`);
+    } catch (err) {
+      showQuickToast(err.message);
+    }
+  };
+
+  const handleActivatePowerOver = async (type) => {
+    try {
+      const res = await api.activatePowerOver(match.matchId, type);
+      setMatch(res.match);
+      soundEngine.milestoneFanfare();
+      showQuickToast(
+        type === 'double_runs'
+          ? '⚡ DOUBLE RUNS OVER! All runs count 2× for 6 balls!'
+          : '⚡ THUNDER OVER! Extra wicket firepower for 6 balls!'
+      );
     } catch (err) {
       showQuickToast(err.message);
     }
@@ -897,6 +921,75 @@ export default function App() {
       setProfile(res.profile);
       soundEngine.unlockChime();
       showQuickToast(`Day ${res.day} Streak Claimed! +${res.reward} Chalk Coins!`);
+    } catch (err) {
+      showQuickToast(err.message);
+    }
+  };
+
+  const handleStartDraftMatch = async (draftTeamIds) => {
+    setShowAuctionDraft(false);
+    setBusy(true);
+    try {
+      const res = await api.createMatch({
+        mode: 'ai',
+        aiDifficulty: 'Medium',
+        maxOvers: 3,
+        player1Name: teamName.trim() || profile?.displayName || 'Draft XI',
+        player1TeamIds: draftTeamIds,
+      });
+      setIsMultiplayer(false);
+      setIsSpectator(false);
+      setRoomCode(null);
+      setMySlot(0);
+      setMatch(res.match);
+      setScreen('match');
+      setMotmSeen(false);
+      setLastReplayBall(null);
+      soundEngine.milestoneFanfare();
+      showQuickToast('Auction Draft XI ready — head to the Toss!');
+    } catch (err) {
+      showQuickToast(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleApplyPresetXI = async (preset) => {
+    if (!profile) return;
+    const owned = cards.filter(
+      (c) =>
+        (profile.ownedCardIds || []).includes(c.id) ||
+        (c.isGodarko && profile.godarkoUnlocked) ||
+        (c.isShreyanLegend && profile.shreyanUnlocked)
+    );
+    let sorted = [...owned];
+    if (preset === 'best') sorted.sort((a, b) => b.overall - a.overall);
+    else if (preset === 'pace') sorted.sort((a, b) => (b.bowlingStyle === 'pace' ? 100 : 0) + b.bowling - ((a.bowlingStyle === 'pace' ? 100 : 0) + a.bowling));
+    else if (preset === 'spin') sorted.sort((a, b) => (b.bowlingStyle === 'spin' ? 100 : 0) + b.bowling - ((a.bowlingStyle === 'spin' ? 100 : 0) + a.bowling));
+    else if (preset === 'girls') sorted.sort((a, b) => (b.gender === 'F' ? 100 : 0) + b.overall - ((a.gender === 'F' ? 100 : 0) + a.overall));
+
+    // Respect mutual exclusion by playerGroup
+    const chosen = [];
+    const seenGroups = new Set();
+    for (const c of sorted) {
+      if (chosen.length >= 11) break;
+      if (c.playerGroup && seenGroups.has(c.playerGroup)) continue;
+      if (c.playerGroup) seenGroups.add(c.playerGroup);
+      chosen.push(c.id);
+    }
+    const res = await api.updateProfile({ activeTeamIds: chosen });
+    setProfile(res.profile);
+    soundEngine.click();
+    showQuickToast(`Applied ${preset.toUpperCase()} XI (${chosen.length} players)!`);
+  };
+
+  const handleSetCaptain = async (cardId) => {
+    try {
+      const res = await api.updateProfile({ captainId: cardId });
+      setProfile(res.profile);
+      soundEngine.unlockChime();
+      const cap = cards.find((c) => c.id === cardId);
+      showQuickToast(`★ ${cap?.name || 'Player'} named Team Captain!`);
     } catch (err) {
       showQuickToast(err.message);
     }
@@ -1185,7 +1278,8 @@ export default function App() {
           onTeamNameChange={setTeamName}
           onSaveTeamName={handleSaveTeamName}
           onOpenRegister={handleOpenRegister}
-          onStartTournament={handleStartTournament}
+          onOpenCupBracket={() => setShowCupBracket(true)}
+          onOpenAuctionDraft={() => setShowAuctionDraft(true)}
           onSetTeamKit={handleSetTeamKit}
           onOpenQuests={() => setShowQuestsModal(true)}
           musicOn={musicOn}
@@ -1202,6 +1296,8 @@ export default function App() {
           profile={profile}
           cards={cards}
           onToggleTeamCard={handleToggleTeamCard}
+          onApplyPresetXI={handleApplyPresetXI}
+          onSetCaptain={handleSetCaptain}
           onBuyCard={handleBuyCard}
           onUpgradeCard={handleUpgradeCard}
         />
@@ -1260,6 +1356,7 @@ export default function App() {
               }
               canReplay={Boolean(lastReplayBall)}
               onReplayLastBall={handleReplayLastBall}
+              onActivatePowerOver={handleActivatePowerOver}
               onSubmitMove={handleSubmitMove}
               onSetFieldPreset={handleSetFieldPreset}
               onOpenScorecard={() => setShowScorecardModal(true)}
@@ -1386,6 +1483,26 @@ export default function App() {
           onClaimStreak={handleClaimStreak}
           onClaimQuest={handleClaimQuest}
           onClose={() => setShowQuestsModal(false)}
+        />
+      )}
+
+      {showAuctionDraft && (
+        <AuctionDraftModal
+          cards={cards}
+          onStartDraftMatch={handleStartDraftMatch}
+          onClose={() => setShowAuctionDraft(false)}
+        />
+      )}
+
+      {showCupBracket && (
+        <CupBracketModal
+          profile={profile}
+          tournamentRounds={tournamentRounds}
+          onStartRound={(r) => {
+            setShowCupBracket(false);
+            handleStartTournament(r);
+          }}
+          onClose={() => setShowCupBracket(false)}
         />
       )}
 

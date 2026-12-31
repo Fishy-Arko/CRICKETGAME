@@ -51,7 +51,7 @@ export function LeaderboardView({ profile, achievementsCatalog = [] }) {
           <div className="flex gap-1 rounded-full bg-white/10 p-1">
             <button
               onClick={() => setTab('ranks')}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
+              className={`rounded-full px-3 py-1.5 text-xs font-extrabold transition ${
                 tab === 'ranks' ? 'bg-amber-400 text-slate-950' : 'text-slate-200 hover:text-white'
               }`}
             >
@@ -59,16 +59,71 @@ export function LeaderboardView({ profile, achievementsCatalog = [] }) {
             </button>
             <button
               onClick={() => setTab('badges')}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
+              className={`rounded-full px-3 py-1.5 text-xs font-extrabold transition ${
                 tab === 'badges' ? 'bg-amber-400 text-slate-950' : 'text-slate-200 hover:text-white'
               }`}
             >
-              Badges ({unlockedSet.size}/{achievementsCatalog.length})
+              Badges ({unlockedSet.size})
+            </button>
+            <button
+              onClick={() => setTab('history')}
+              className={`rounded-full px-3 py-1.5 text-xs font-extrabold transition ${
+                tab === 'history' ? 'bg-amber-400 text-slate-950' : 'text-slate-200 hover:text-white'
+              }`}
+            >
+              History
             </button>
           </div>
         </div>
 
-        {tab === 'badges' ? (
+        {tab === 'history' ? (
+          <div className="mt-5 space-y-2.5">
+            {(!profile?.matchHistory || profile.matchHistory.length === 0) ? (
+              <div className="glass-dark rounded-3xl border border-white/10 p-8 text-center text-sm text-slate-300">
+                Complete a match to record your classroom match history here!
+              </div>
+            ) : (
+              profile.matchHistory.map((h) => (
+                <div
+                  key={h.id}
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${
+                    h.won
+                      ? 'border-emerald-400/40 bg-emerald-950/40'
+                      : h.tied
+                        ? 'border-amber-300/40 bg-amber-950/35'
+                        : 'border-rose-400/35 bg-rose-950/35'
+                  }`}
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${
+                          h.won ? 'bg-emerald-400 text-slate-950' : h.tied ? 'bg-amber-300 text-slate-950' : 'bg-rose-500 text-white'
+                        }`}
+                      >
+                        {h.won ? 'WIN' : h.tied ? 'TIE' : 'LOSS'}
+                      </span>
+                      <span className="font-display text-sm font-extrabold text-white">vs {h.opponent}</span>
+                      {h.cupStage && (
+                        <span className="rounded bg-yellow-300/20 px-1.5 py-0.5 text-[9px] font-black text-yellow-200">
+                          Cup {h.cupStage}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 text-xs font-semibold text-slate-200">
+                      {h.score1}{h.score2 ? ` • ${h.score2}` : ''}
+                    </div>
+                    <div className="text-[11px] text-amber-200">{h.summary}</div>
+                  </div>
+                  <div className="text-right text-[10px] font-bold text-slate-300">
+                    {h.mvp && <div className="text-purple-200">MOTM: {h.mvp}</div>}
+                    <div>{new Date(h.at).toLocaleDateString()}</div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        ) : tab === 'badges' ? (
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {achievementsCatalog.map((ach) => {
               const unlocked = unlockedSet.has(ach.id);

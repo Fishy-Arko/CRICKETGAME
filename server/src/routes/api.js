@@ -21,6 +21,7 @@ import {
   TOURNAMENT_ROUNDS,
 } from '../db/seedData.js';
 import {
+  activatePowerOver,
   applyTossDecision,
   buildClientView,
   createMatch,
@@ -234,9 +235,12 @@ apiRouter.post('/profile/init', async (req, res) => {
 apiRouter.patch('/profile/:profileId', async (req, res) => {
   try {
     const profile = await db.getOrCreateProfile(req.params.profileId);
-    const { displayName, activeTeamIds, selectedTheme, selectedCosmetic, selectedBatSkin, selectedBallSkin, teamJerseyColor, teamAccentColor, equippedBatAbility, equippedBowlAbility } = req.body || {};
+    const { displayName, activeTeamIds, captainId, selectedTheme, selectedCosmetic, selectedBatSkin, selectedBallSkin, teamJerseyColor, teamAccentColor, equippedBatAbility, equippedBowlAbility } = req.body || {};
 
     if (displayName) profile.displayName = sanitizeName(displayName, profile.displayName);
+    if (captainId !== undefined) {
+      profile.captainId = captainId === null ? null : String(captainId).slice(0, 64);
+    }
     if (typeof teamJerseyColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(teamJerseyColor)) {
       profile.teamJerseyColor = teamJerseyColor;
     }
@@ -419,6 +423,7 @@ apiRouter.post('/tournament/start', async (req, res) => {
         teamColor: profile.teamJerseyColor || '#2563eb',
         godarkoUnlocked: profile.godarkoUnlocked,
         shreyanUnlocked: profile.shreyanUnlocked,
+        captainId: profile.captainId || null,
         equippedBatAbility: profile.equippedBatAbility,
         equippedBowlAbility: profile.equippedBowlAbility,
         selectedCosmetic: profile.selectedCosmetic,
@@ -745,6 +750,7 @@ apiRouter.post('/match/create', async (req, res) => {
         teamColor: profile.teamJerseyColor || '#2563eb',
         godarkoUnlocked: profile.godarkoUnlocked,
         shreyanUnlocked: profile.shreyanUnlocked,
+        captainId: profile.captainId || null,
         equippedBatAbility: profile.equippedBatAbility,
         equippedBowlAbility: profile.equippedBowlAbility,
         selectedCosmetic: profile.selectedCosmetic,
@@ -849,19 +855,24 @@ apiRouter.post('/match/:matchId/ball', async (req, res) => {
 
     let updatedProfile = null;
     const newlyUnlockedBadges = [];
-    // Track live ball-based achievements immediately!
+    // Track live ball-based achievements & Between-Over Bonus Challenges immediately!
     const p1Id = match.players[0]?.profileId;
-    if (p1Id && (ball.chaosEvent?.type === 'WINDOW_BROKEN' || ball.shreyanSlayedGodarko || ball.milestone?.type === 'HUNDRED' || ball.milestone?.type === 'HATTRICK' || ball.unexpectedEvent?.type === 'TEACHER_SCOLDING' || ball.unexpectedEvent?.type === 'PRINCIPAL_PATROL')) {
+    if (p1Id && (ball.bonusWon || ball.chaosEvent?.type === 'WINDOW_BROKEN' || ball.shreyanSlayedGodarko || ball.milestone?.type === 'HUNDRED' || ball.milestone?.type === 'HATTRICK' || ball.unexpectedEvent?.type === 'TEACHER_SCOLDING' || ball.unexpectedEvent?.type === 'PRINCIPAL_PATROL')) {
       const prof = await db.getOrCreateProfile(p1Id);
-      if (ball.chaosEvent?.type === 'WINDOW_BROKEN') { const a = awardAchievement(prof, 'window_breaker'); if (a) newlyUnlockedBadges.push(a); }
-      if (ball.shreyanSlayedGodarko) { const a = awardAchievement(prof, 'doom_slayer'); if (a) newlyUnlockedBadges.push(a); }
-      if (ball.milestone?.type === 'HUNDRED') { const a = awardAchievement(prof, 'century_club'); if (a) newlyUnlockedBadges.push(a); }
-      if (ball.milestone?.type === 'HATTRICK') { const a = awardAchievement(prof, 'hattrick_hero'); if (a) newlyUnlockedBadges.push(a); }
+      let dirty = false;
+      if (ball.bonusWon) {
+        if (!prof.infiniteCoins) prof.chalkCoins += ball.bonusWon.reward;
+        dirty = true;
+      }
+      if (ball.chaosEvent?.type === 'WINDOW_BROKEN') { const a = awardAchievement(prof, 'window_breaker'); if (a) { newlyUnlockedBadges.push(a); dirty = true; } }
+      if (ball.shreyanSlayedGodarko) { const a = awardAchievement(prof, 'doom_slayer'); if (a) { newlyUnlockedBadges.push(a); dirty = true; } }
+      if (ball.milestone?.type === 'HUNDRED') { const a = awardAchievement(prof, 'century_club'); if (a) { newlyUnlockedBadges.push(a); dirty = true; } }
+      if (ball.milestone?.type === 'HATTRICK') { const a = awardAchievement(prof, 'hattrick_hero'); if (a) { newlyUnlockedBadges.push(a); dirty = true; } }
       if (ball.unexpectedEvent?.type === 'TEACHER_SCOLDING' || ball.unexpectedEvent?.type === 'PRINCIPAL_PATROL') {
         const a = awardAchievement(prof, 'teacher_survivor');
-        if (a) newlyUnlockedBadges.push(a);
+        if (a) { newlyUnlockedBadges.push(a); dirty = true; }
       }
-      if (newlyUnlockedBadges.length > 0) {
+      if (dirty) {
         await db.saveProfile(prof);
         updatedProfile = prof;
       }
@@ -924,6 +935,24 @@ apiRouter.post('/match/:matchId/ball', async (req, res) => {
         }
         if (won) progressDailyQuests(profile, { wins: 1 });
         updateCareerStatsFromMatch(profile, match, 0);
+        // Append to Match History Log (keep latest 20!)
+        if (!Array.isArray(profile.matchHistory)) profile.matchHistory = [];
+        const inn1 = match.innings[0];
+        const inn2 = match.innings[1];
+        profile.matchHistory.unshift({
+          id: match.matchId,
+          at: new Date().toISOString(),
+          mode: match.mode,
+          opponent: match.players[1]?.name || 'Opponent',
+          won: match.result?.winnerSlot === 0,
+          tied: match.result?.winnerSlot === null,
+          summary: match.result?.summary || 'Match complete',
+          mvp: match.result?.mvp?.name || '',
+          score1: inn1 ? `${match.players[inn1.battingIdx].name} ${inn1.runs}/${inn1.wickets}` : '',
+          score2: inn2 ? `${match.players[inn2.battingIdx].name} ${inn2.runs}/${inn2.wickets}` : '',
+          cupStage: match.isTournament ? match.tournamentStage : null,
+        });
+        profile.matchHistory = profile.matchHistory.slice(0, 20);
         await db.saveProfile(profile);
         updatedProfile = profile;
       }
@@ -980,6 +1009,19 @@ apiRouter.post('/match/:matchId/super-over', (req, res) => {
     if (!match) return res.status(404).json({ error: 'Match not found.' });
     startSuperOver(match);
     res.json({ ok: true, match: buildClientView(match) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/match/:matchId/power-over', (req, res) => {
+  try {
+    const match = activeMatches.get(req.params.matchId);
+    if (!match) return res.status(404).json({ error: 'Match not found.' });
+    const inn = getActiveInnings(match);
+    const actorSlot = req.body?.type === 'double_runs' ? inn.battingIdx : inn.bowlingIdx;
+    const result = activatePowerOver(match, actorSlot, req.body?.type);
+    res.json({ ok: true, powerOver: result, match: buildClientView(match) });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

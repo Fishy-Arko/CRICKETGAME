@@ -30,6 +30,8 @@ create table if not exists public.profiles (
   daily_quests jsonb not null default '{"date":"","quests":[]}'::jsonb,
   login_streak jsonb not null default '{"days":0,"lastClaimDate":""}'::jsonb,
   career_stats jsonb not null default '{}'::jsonb,
+  captain_id text,
+  match_history jsonb not null default '[]'::jsonb,
   wins integer not null default 0,
   losses integer not null default 0,
   ties integer not null default 0,
