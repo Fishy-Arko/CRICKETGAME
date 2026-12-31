@@ -13,10 +13,10 @@ function evCatchBehind(animEvent) {
   return Boolean(animEvent?.ball?.isWicket && animEvent?.ball?.wicketType === 'Caught Behind');
 }
 
-function CeilingFan({ position }) {
+function CeilingFan({ position, slow = false }) {
   const ref = useRef();
   useFrame((_, delta) => {
-    if (ref.current) ref.current.rotation.y += delta * 3.8;
+    if (ref.current) ref.current.rotation.y += delta * (slow ? 0.55 : 3.8);
   });
   return (
     <group position={position}>
@@ -156,6 +156,94 @@ function Stumps({ position, shattered = false, shatterTimeRef = null }) {
   );
 }
 
+function ClassroomDog({ active, timeRef }) {
+  const ref = useRef();
+  const tailRef = useRef();
+  useFrame((state) => {
+    if (!active || !ref.current) return;
+    const k = Math.min(1, (timeRef.current || 0) / 2.2);
+    const x = THREE.MathUtils.lerp(-11.5, 11.5, k);
+    const z = -1.2 + Math.sin(k * Math.PI * 3) * 0.9;
+    ref.current.position.set(x, Math.abs(Math.sin(k * Math.PI * 10)) * 0.22, z);
+    ref.current.rotation.y = Math.PI / 2;
+    if (tailRef.current) tailRef.current.rotation.z = Math.sin(state.clock.elapsedTime * 22) * 0.6;
+  });
+  if (!active) return null;
+  return (
+    <group ref={ref} position={[-11.5, 0, -1.2]}>
+      {/* Body */}
+      <mesh position={[0, 0.36, 0]} castShadow>
+        <boxGeometry args={[0.32, 0.28, 0.62]} />
+        <meshStandardMaterial color="#b45309" roughness={0.8} />
+      </mesh>
+      {/* Head */}
+      <mesh position={[0, 0.52, 0.34]} castShadow>
+        <boxGeometry args={[0.26, 0.24, 0.28]} />
+        <meshStandardMaterial color="#d97706" roughness={0.8} />
+      </mesh>
+      {/* Floppy ears */}
+      <mesh position={[-0.14, 0.5, 0.32]}><boxGeometry args={[0.06, 0.16, 0.12]} /><meshStandardMaterial color="#78350f" /></mesh>
+      <mesh position={[0.14, 0.5, 0.32]}><boxGeometry args={[0.06, 0.16, 0.12]} /><meshStandardMaterial color="#78350f" /></mesh>
+      {/* Legs */}
+      {[-0.1, 0.1].map((lx) => [-0.2, 0.2].map((lz) => (
+        <mesh key={`${lx}_${lz}`} position={[lx, 0.14, lz]}>
+          <boxGeometry args={[0.08, 0.28, 0.08]} />
+          <meshStandardMaterial color="#92400e" />
+        </mesh>
+      )))}
+      {/* Wagging tail */}
+      <mesh ref={tailRef} position={[0, 0.48, -0.34]}>
+        <boxGeometry args={[0.06, 0.22, 0.06]} />
+        <meshStandardMaterial color="#78350f" />
+      </mesh>
+    </group>
+  );
+}
+
+function SteelBottle({ active, timeRef }) {
+  const ref = useRef();
+  useFrame(() => {
+    if (!active || !ref.current) return;
+    const k = Math.min(1, (timeRef.current || 0) / 1.8);
+    ref.current.position.set(THREE.MathUtils.lerp(-8.2, 1.4, k), 0.12, -4.1 + k * 1.4);
+    ref.current.rotation.z = -k * Math.PI * 6;
+  });
+  if (!active) return null;
+  return (
+    <mesh ref={ref} position={[-8.2, 0.12, -4.1]} rotation={[0, 0, Math.PI / 2]} castShadow>
+      <cylinderGeometry args={[0.11, 0.11, 0.52, 14]} />
+      <meshStandardMaterial color="#e2e8f0" metalness={0.92} roughness={0.14} />
+    </mesh>
+  );
+}
+
+function ChalkDustCloud({ active, timeRef }) {
+  const ref = useRef();
+  useFrame(() => {
+    if (!active || !ref.current) return;
+    const k = Math.min(1, (timeRef.current || 0) / 2.6);
+    const sc = 0.7 + Math.sin(k * Math.PI) * 1.5;
+    ref.current.scale.set(sc * 1.5, sc * 0.9, sc);
+    ref.current.position.x = THREE.MathUtils.lerp(-3.5, 3.2, k);
+  });
+  if (!active) return null;
+  return (
+    <group ref={ref} position={[0, 1.7, -1]}>
+      {[
+        [0, 0, 0, 1.6],
+        [-1.3, 0.3, 0.5, 1.2],
+        [1.4, -0.2, -0.4, 1.3],
+        [0.4, 0.8, 0.2, 1.1],
+      ].map(([x, y, z, r], i) => (
+        <mesh key={i} position={[x, y, z]}>
+          <sphereGeometry args={[r, 12, 12]} />
+          <meshBasicMaterial color="#f8fafc" transparent opacity={0.34} depthWrite={false} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 function BurstParticles({ active, color = '#facc15', secondaryColor = '#a855f7', origin = [0, 1.5, -5.6] }) {
   const groupRef = useRef();
   const seeds = useMemo(
@@ -242,12 +330,18 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
   const strikerGroupRef = useRef();
   const nonStrikerGroupRef = useRef();
   const catchFielderRef = useRef();
+  const fieldersGroupRef = useRef();
+  const keeperGroupRef = useRef();
+  const doorPivotRef = useRef();
+  const authorityRef = useRef();
+  const eventTimeRef = useRef(0);
   const shakeRef = useRef(0);
 
   const [bowlerState, setBowlerState] = useState('idle');
   const [batterState, setBatterState] = useState('idle');
   const [nonStrikerState, setNonStrikerState] = useState('idle');
   const [catchFielderState, setCatchFielderState] = useState('idle');
+  const [activeUnexpected, setActiveUnexpected] = useState(null);
   const [crowdCheer, setCrowdCheer] = useState(false);
   const [stumpsShattered, setStumpsShattered] = useState(false);
   const shatterTimeRef = useRef(0);
@@ -278,6 +372,8 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
     setBurst({ active: false, color: '#facc15', secondary: '#a855f7', origin: [0, 1.5, BATTING_Z] });
     setGodBeam(Boolean(animEvent.ball?.godarkoEvent));
     setPowerFlicker(animEvent.ball?.unexpectedEvent?.type === 'POWER_CUT');
+    setActiveUnexpected(animEvent.ball?.unexpectedEvent?.type || null);
+    eventTimeRef.current = 0;
   }, [animEvent]);
 
   const lookTarget = useMemo(() => new THREE.Vector3(0, 1.6, -2.5), []);
@@ -400,8 +496,53 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       }
     } else if (phaseRef.current === 'outcome') {
       phaseTimeRef.current += delta;
+      eventTimeRef.current = phaseTimeRef.current;
       batProgressRef.current = Math.min(1, phaseTimeRef.current / 0.55);
       const tOut = phaseTimeRef.current;
+
+      // ===== TEACHER / PRINCIPAL ARRIVAL: DOOR OPENS & EVERYONE SCRAMBLES TO THEIR BENCHES! =====
+      const isAuthorityHere = activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL';
+      if (isAuthorityHere) {
+        const sk = Math.min(1, tOut / 1.05);
+        // Open classroom door dramatically
+        if (doorPivotRef.current) {
+          doorPivotRef.current.rotation.y = THREE.MathUtils.lerp(0, -1.25, Math.min(1, tOut / 0.5));
+        }
+        // Teacher / Principal walks through doorway into classroom!
+        if (authorityRef.current) {
+          authorityRef.current.position.x = THREE.MathUtils.lerp(14.8, 10.6, Math.min(1, tOut / 0.9));
+        }
+        // Every player on the pitch sprints to the left & right side benches pretending to study!
+        setBatterState(sk < 0.98 ? 'run' : 'idle');
+        setNonStrikerState(sk < 0.98 ? 'run' : 'idle');
+        setBowlerState(sk < 0.98 ? 'runup' : 'idle');
+        setCatchFielderState(sk < 0.98 ? 'run' : 'idle');
+        if (strikerGroupRef.current) {
+          strikerGroupRef.current.position.x = THREE.MathUtils.lerp(0.38, -8.8, sk);
+          strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.25, -4.4, sk);
+        }
+        if (nonStrikerGroupRef.current) {
+          nonStrikerGroupRef.current.position.x = THREE.MathUtils.lerp(-1.05, -8.8, sk);
+          nonStrikerGroupRef.current.position.z = THREE.MathUtils.lerp(BOWLING_Z - 0.45, 3.2, sk);
+        }
+        if (bowlerGroupRef.current) {
+          bowlerGroupRef.current.position.x = THREE.MathUtils.lerp(0.1, 8.8, sk);
+          bowlerGroupRef.current.position.z = THREE.MathUtils.lerp(BOWLING_Z, 7.0, sk);
+        }
+        if (keeperGroupRef.current) {
+          keeperGroupRef.current.position.x = THREE.MathUtils.lerp(0.05, -8.8, sk);
+          keeperGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z - 2.3, -8.2, sk);
+        }
+        if (catchFielderRef.current) {
+          catchFielderRef.current.position.x = THREE.MathUtils.lerp(-5.8, -8.8, sk);
+          catchFielderRef.current.position.z = THREE.MathUtils.lerp(-2.5, -0.6, sk);
+        }
+        if (fieldersGroupRef.current) {
+          fieldersGroupRef.current.position.x = THREE.MathUtils.lerp(0, 2.2, sk);
+        }
+      } else if (activeUnexpected === 'RECESS_BELL') {
+        setCrowdCheer(true);
+      }
 
       if (ev?.isWicket) {
         const isCatch = ev.wicketType === 'Caught' || ev.wicketType === 'Caught Behind';
@@ -523,7 +664,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         }
       }
 
-      if (tOut > 2.4) {
+      if (tOut > (activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL' ? 3.2 : 2.4)) {
         phaseRef.current = 'idle';
         setBowlerState('idle');
         setBatterState('idle');
@@ -532,11 +673,16 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         setCrowdCheer(false);
         setGodBeam(false);
         setPowerFlicker(false);
+        setActiveUnexpected(null);
         setUmpireState('idle');
-        if (bowlerGroupRef.current) bowlerGroupRef.current.position.z = BOWLING_Z;
+        if (doorPivotRef.current) doorPivotRef.current.rotation.y = 0;
+        if (authorityRef.current) authorityRef.current.position.x = 15.2;
+        if (bowlerGroupRef.current) bowlerGroupRef.current.position.set(0.1, 0, BOWLING_Z);
         if (strikerGroupRef.current) strikerGroupRef.current.position.set(0.38, 0, BATTING_Z + 0.25);
         if (nonStrikerGroupRef.current) nonStrikerGroupRef.current.position.set(-1.05, 0, BOWLING_Z - 0.45);
+        if (keeperGroupRef.current) keeperGroupRef.current.position.set(0.05, 0, BATTING_Z - 2.3);
         if (catchFielderRef.current) catchFielderRef.current.position.set(-5.8, 0, -2.5);
+        if (fieldersGroupRef.current) fieldersGroupRef.current.position.set(0, 0, 0);
         if (ballRef.current) ballRef.current.position.set(0.32, 1.35, BOWLING_Z);
       }
     } else {
@@ -649,9 +795,9 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         ))
       )}
 
-      {/* Spinning Ceiling Fans */}
-      <CeilingFan position={[0, 8.2, -3]} />
-      <CeilingFan position={[0, 8.2, 5.5]} />
+      {/* Spinning Ceiling Fans (slow down during POWER_CUT!) */}
+      <CeilingFan position={[0, 8.2, -3]} slow={powerFlicker} />
+      <CeilingFan position={[0, 8.2, 5.5]} slow={powerFlicker} />
 
       {/* ==================== CLASSROOM SHELL ==================== */}
       {/* Wooden Classroom Floor */}
@@ -759,8 +905,8 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         <boxGeometry args={[0.4, 8.8, 32]} />
         <meshStandardMaterial color={theme.wall} roughness={0.88} />
       </mesh>
-      {/* Classroom Door */}
-      <group position={[13.52, 2.0, -7]}>
+      {/* Classroom Door (swings open when Teacher or Principal arrives!) */}
+      <group ref={doorPivotRef} position={[13.52, 2.0, -7]}>
         <mesh>
           <boxGeometry args={[0.12, 4.0, 2.1]} />
           <meshStandardMaterial color="#6b3f22" roughness={0.7} />
@@ -769,6 +915,20 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           <sphereGeometry args={[0.09, 10, 10]} />
           <meshStandardMaterial color="#facc15" metalness={0.85} roughness={0.2} />
         </mesh>
+      </group>
+
+      {/* 3D Teacher / Principal Figure entering the classroom doorway */}
+      <group ref={authorityRef} position={[15.2, 0, -7]} visible={activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL'}>
+        <CharacterRig
+          role="umpire"
+          position={[0, 0, 0]}
+          rotation={[0, -Math.PI / 2, 0]}
+          jerseyColor={activeUnexpected === 'PRINCIPAL_PATROL' ? '#0f172a' : '#7f1d1d'}
+          accentColor="#facc15"
+          skinColor="#d9a06c"
+          scale={1.12}
+          animState="out"
+        />
       </group>
       {/* Cork Notice Board */}
       <group position={[13.52, 4.3, 1.5]}>
@@ -987,15 +1147,17 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       </group>
 
       {/* Wicketkeeper behind stumps */}
-      <CharacterRig
-        role="fielder"
-        position={[0.05, 0, BATTING_Z - 2.3]}
-        rotation={[0, 0, 0]}
-        jerseyColor={bowlTeamColor}
-        accentColor="#f8fafc"
-        skinColor="#e0ac69"
-        animState={evCatchBehind(animEvent) ? 'catch' : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')}
-      />
+      <group ref={keeperGroupRef} position={[0.05, 0, BATTING_Z - 2.3]}>
+        <CharacterRig
+          role="fielder"
+          position={[0, 0, 0]}
+          rotation={[0, 0, 0]}
+          jerseyColor={bowlTeamColor}
+          accentColor="#f8fafc"
+          skinColor="#e0ac69"
+          animState={evCatchBehind(animEvent) ? 'catch' : (activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL' ? 'run' : crowdCheer && stumpsShattered ? 'cheer' : 'idle')}
+        />
+      </group>
 
       {/* Dynamic Catching Fielder (sprints & leaps on Caught wickets!) */}
       <group ref={catchFielderRef} position={[-5.8, 0, -2.5]}>
@@ -1007,28 +1169,30 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           accentColor="#cbd5e1"
           skinColor={skinPalette[0]}
           scale={0.92}
-          animState={catchFielderState === 'catch' ? 'catch' : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')}
+          animState={catchFielderState === 'catch' ? 'catch' : catchFielderState === 'run' ? 'run' : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')}
         />
       </group>
 
       {/* Remaining Fielders */}
-      {[
-        [5.9, 0, -2.0],
-        [-5.6, 0, 4.4],
-        [6.1, 0, 4.6],
-      ].map((pos, idx) => (
-        <CharacterRig
-          key={idx}
-          role="fielder"
-          position={pos}
-          rotation={[0, Math.atan2(-pos[0], BATTING_Z - pos[2]), 0]}
-          jerseyColor={bowlTeamColor}
-          accentColor="#cbd5e1"
-          skinColor={skinPalette[(idx + 1) % skinPalette.length]}
-          scale={0.92}
-          animState={crowdCheer && stumpsShattered ? 'cheer' : 'idle'}
-        />
-      ))}
+      <group ref={fieldersGroupRef}>
+        {[
+          [5.9, 0, -2.0],
+          [-5.6, 0, 4.4],
+          [6.1, 0, 4.6],
+        ].map((pos, idx) => (
+          <CharacterRig
+            key={idx}
+            role="fielder"
+            position={pos}
+            rotation={[0, Math.atan2(-pos[0], BATTING_Z - pos[2]), 0]}
+            jerseyColor={bowlTeamColor}
+            accentColor="#cbd5e1"
+            skinColor={skinPalette[(idx + 1) % skinPalette.length]}
+            scale={0.92}
+            animState={activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL' ? 'run' : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')}
+          />
+        ))}
+      </group>
 
       {/* Classroom Umpire */}
       <CharacterRig
@@ -1112,13 +1276,18 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         </group>
       )}
 
-      {/* Celebratory / Wicket / GODARKO Particle Burst */}
+      {/* Celebratory / Wicket / DOOMARKO Particle Burst */}
       <BurstParticles
         active={burst.active}
         color={burst.color}
         secondaryColor={burst.secondary}
         origin={burst.origin}
       />
+
+      {/* Unexpected Classroom Chaos 3D Animations! */}
+      <ClassroomDog active={activeUnexpected === 'DOG_ON_GROUND'} timeRef={eventTimeRef} />
+      <SteelBottle active={activeUnexpected === 'WATER_BOTTLE_SAVE'} timeRef={eventTimeRef} />
+      <ChalkDustCloud active={activeUnexpected === 'CHALK_DUST_STORM'} timeRef={eventTimeRef} />
     </>
   );
 }
