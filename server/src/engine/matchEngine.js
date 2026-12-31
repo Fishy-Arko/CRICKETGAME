@@ -129,6 +129,11 @@ function createInningsState(battingIdx, bowlingIdx, battingTeam, bowlingTeam, ta
     needsNextBatter: false,
     newBatterAtNonStriker: false,
     needsBowler: true,
+    consecutiveSixes: 0,
+    consecutiveFours: 0,
+    consecutiveDots: 0,
+    consecutiveWickets: 0,
+    brokenWindows: 0,
     currentOverBalls: [],
     oversHistory: [],
     fallOfWickets: [],
@@ -444,105 +449,140 @@ function pickCommentary({
   clash,
   missedSix,
   milestone,
+  chaosEvent,
+  chaseContext,
 }) {
   if (shreyanSlayedGodarko) {
     return pickRandom([
-      `UNBELIEVABLE!! SHREYAN PANDA SHATTERS THE MYTH! GODARKO IS OUT (${wicketType})! CALL THE PRINCIPAL!!`,
-      `HISTORY WRITTEN ON THE BLACKBOARD! Legendary SHREYAN PANDA dismisses GODARKO (${wicketType})!`,
-      `THE CLASSROOM HAS LOST ITS MIND! SHREYAN PANDA JUST SENT GODARKO BACK TO THE BENCH!`,
+      `Stop everything! History just happened! Legendary Shreyan Panda breaks Godarko and sends him packing (${wicketType})!`,
+      `Unbelievable scene in the classroom! Shreyan Panda just dismissed Godarko! Call the principal right now!`,
+      `The unstoppable has fallen! Shreyan Panda takes down Godarko with a killer ${delivery}!`,
     ]);
+  }
+  if (chaosEvent?.type === 'WINDOW_BROKEN') {
+    return pickRandom([
+      `Smash! Glass everywhere! Back-to-back sixes by ${batterName} just shattered the classroom window! Who is paying for that?!`,
+      `Window broken! Two massive sixes in a row! That ball flew straight out into the playground!`,
+      `Crash! ${batterName} just broke window number ${chaosEvent.count}! The whole school heard that one!`,
+    ]);
+  }
+  if (chaosEvent?.type === 'CEILING_FAN_HIT') {
+    return `Oh no! Three sixes in a row! ${batterName} just smashed the spinning ceiling fan! Sparks flying across the desks!`;
+  }
+  if (chaosEvent?.type === 'PRINCIPAL_ALERT') {
+    return `Code red! Four straight sixes! The principal is walking down the corridor — hide the bat, hide the stumps!`;
   }
   if (milestone?.type === 'HATTRICK') {
-    return `HAT-TRICK!! ${bowlerName} takes THREE IN THREE! The benches are literally shaking!`;
+    return `Hat-trick! Three wickets in three balls for ${bowlerName}! Absolute mayhem — students are dancing on the benches!`;
   }
   if (milestone?.type === 'HUNDRED') {
-    return `CENTURY FOR ${batterName.toUpperCase()}!! 100 RUNS! Chalk confetti everywhere — absolute classroom royalty!`;
+    return `Century! One hundred unforgettable runs for ${batterName}! Raise the bat to the blackboard!`;
   }
   if (milestone?.type === 'FIFTY') {
-    return `HALF-CENTURY!! ${batterName} brings up a blazing 50! Raise the golden ruler bat!`;
+    return `Fifty up! Blazing half-century for ${batterName}! The classroom roof is lifting off!`;
   }
   if (milestone?.type === '5_WICKETS') {
-    return `FIVE-WICKET HAUL!! ${bowlerName} is demolishing the entire batting order! Unstoppable!`;
+    return `Five-wicket haul! ${bowlerName} is tearing through the entire batting order! Pure destruction!`;
   }
   if (milestone?.type === '3_WICKETS') {
-    return `THREE WICKETS FOR ${bowlerName}! A sensational spell echoing down the school corridor!`;
+    return `Three wickets already for ${bowlerName}! Unplayable bowling in Period 5!`;
   }
   if (clash) {
-    return `GODARKO vs GODARKO!! A cosmic shockwave rockets the ${delivery} clean out of the window for SIX!`;
+    return `Godarko versus Godarko! A cosmic shockwave rockets the ${delivery} clean out the window for six!`;
   }
+
+  let base = '';
   if (isGodarkoBat) {
-    return pickRandom([
-      `GODARKO IS UNREAL! Obliterates ${bowlerName}'s ${delivery} straight into orbit for SIX!`,
-      `BOOM! SIX MORE! GODARKO treats ${bowlerName}'s ${delivery} like a paper plane!`,
-      `NO MERCY! GODARKO smashes that ${delivery} past the playground wall for a colossal SIX!`,
+    base = pickRandom([
+      `Godarko strikes again! Launches ${bowlerName}'s ${delivery} straight into orbit for six!`,
+      `No mercy from Godarko! Treats that ${delivery} like a paper plane — massive six!`,
+      `Boom! Six more! Nobody can stop Godarko right now!`,
     ]);
-  }
-  if (isGodarkoBowl) {
-    return pickRandom([
-      `STUMPS VAPORIZED! GODARKO's unplayable ${delivery} sends ${batterName} straight back to the desks!`,
-      `WICKET!! Purple-gold thunder from GODARKO leaves ${batterName} frozen!`,
-      `CLEANED UP! Nobody survives a GODARKO ${delivery}! Timber flies everywhere!`,
+  } else if (isGodarkoBowl) {
+    base = pickRandom([
+      `Stumps shattered! Godarko's lethal ${delivery} sends ${batterName} straight back to the bench!`,
+      `Wicket! Purple-gold thunder from Godarko freezes ${batterName}!`,
+      `Timber flies across the classroom! You cannot survive a Godarko ${delivery}!`,
     ]);
-  }
-  if (isExtra) {
-    return pickRandom([
-      `${extraType}! ${bowlerName} sprayed it near the dustbin — free extra run and re-bowl!`,
-      `Oops! ${extraType}! That ${delivery} slipped right off the chalk dust — +1 run!`,
+  } else if (isExtra) {
+    base = pickRandom([
+      `${extraType}! Slipped right off the chalk dust — free run and re-bowl!`,
+      `${extraType}! ${bowlerName} sprayed it near the dustbin — bonus run!`,
     ]);
-  }
-  if (isWicket) {
+  } else if (isWicket) {
     if (wicketType === 'Run Out') {
-      return pickRandom([
-        `RUN OUT!! Bullet throw off the back bench catches ${batterName} short!`,
-        `DIRECT HIT! Sharp classroom fielding sends ${batterName} packing!`,
+      base = pickRandom([
+        `Run out! Bullet throw off the back bench catches ${batterName} miles short!`,
+        `Direct hit! Lightning classroom fielding ends ${batterName}'s stay!`,
+      ]);
+    } else {
+      base = pickRandom([
+        `Out! ${wicketType}! ${bowlerName}'s wicked ${delivery} fools ${batterName}! What a roar!`,
+        `Timber! ${bowlerName} outsmarts ${batterName} with a peach of a ${delivery}!`,
+        `Gone! The whole class erupts as ${batterName} walks back (${wicketType})!`,
       ]);
     }
-    return pickRandom([
-      `OUT!! (${wicketType}) ${bowlerName}'s wicked ${delivery} traps ${batterName}! The whole class ERUPTS!`,
-      `TIMBER!! ${bowlerName} outsmarts ${batterName}'s ${shot} with a peach of a ${delivery}!`,
-      `GOT 'EM!! Big roar across the desks — ${batterName} is walking back (${wicketType})!`,
+  } else if (missedSix) {
+    base = pickRandom([
+      `Whoosh! Fresh air! ${batterName} swung for the sky on that ${delivery} and missed completely!`,
+      `Swing and a miss! ${bowlerName} grins as the ${delivery} zips right past the willow!`,
+      `Big gamble, zero contact! ${batterName} wanted six, got pure classroom breeze!`,
+    ]);
+  } else if (runs === 6) {
+    base = pickRandom([
+      `Huge six! ${batterName} launches the ${delivery} over the back benches! ${predictionCorrect ? 'Read like a topper!' : 'Pure muscle!'}`,
+      `Outta the room! ${batterName} crushes ${bowlerName} for a colossal six!`,
+      `Kaboom! Six runs! That ${delivery} is flying over the school courtyard!`,
+    ]);
+  } else if (runs === 4) {
+    base = pickRandom([
+      `Cracking four! ${batterName} smashes the ${delivery} past the front row to the wall!`,
+      `Bullet to the boundary! Sweet drive by ${batterName} for four runs!`,
+      `Pierced the desks! Glorious classroom four!`,
+    ]);
+  } else if (runs === 2) {
+    base = pickRandom([
+      `Quick double! ${batterName} threads the middle aisle for two!`,
+      `Smart hustle! Two stolen runs right between the benches.`,
+    ]);
+  } else if (runs === 1) {
+    base = pickRandom([
+      `Tidy single! ${batterName} nudges the ${delivery} and rotates strike.`,
+      `Easy one! Keeps the chalk scoreboard ticking.`,
+    ]);
+  } else if (timingQuality === 'mistimed') {
+    base = `Dot ball! ${batterName} mistimed that ${shot} against the ${delivery} — pressure rises!`;
+  } else {
+    base = pickRandom([
+      `Solid dot! ${bowlerName} keeps it tight with a disciplined ${delivery}.`,
+      `No run! Electric energy in the classroom field!`,
     ]);
   }
-  if (missedSix) {
-    return pickRandom([
-      `WHOOSH! Fresh air! ${batterName} swung for the sky on that ${delivery} and missed completely!`,
-      `SWING AND A MISS! ${bowlerName} laughs as the ${delivery} whizzes past the bat!`,
-      `All-in gamble fails! ${batterName} wanted a SIX, got pure classroom breeze instead!`,
-    ]);
+
+  // Append energetic streak & target/chase context!
+  if (chaosEvent?.type === 'DESK_SMASH') {
+    base += ` Back-to-back fours — notebooks flying off the front desks!`;
+  } else if (chaosEvent?.type === 'PRESSURE_COOKER') {
+    base += ` Three straight dots! Pin-drop silence in the classroom — pressure cooker!`;
+  } else if (chaosEvent?.type === 'HATTRICK_BALL') {
+    base += ` Hat-trick ball coming up! Stand on your benches!`;
   }
-  if (runs === 6) {
-    return pickRandom([
-      `HUGE SIX!! ${batterName} launches the ${delivery} straight over the last bench! ${predictionCorrect ? 'Read like a topper!' : 'Pure muscle!'}`,
-      `OUTTA THE ROOM!! Watch the windowpanes — ${batterName} cranks ${bowlerName} for a MASSIVE SIX!`,
-      `KABOOM! SIX RUNS! That ${delivery} is still flying above the school courtyard!`,
-    ]);
+
+  if (chaseContext?.won) {
+    base += ` Target chased down! Match over — champions!`;
+  } else if (chaseContext?.target !== null && chaseContext?.runsNeeded > 0) {
+    if (chaseContext.ballsRemaining === 6) {
+      base += ` Final over! Need ${chaseContext.runsNeeded} runs from 6 balls!`;
+    } else if (chaseContext.ballsRemaining <= 5 && chaseContext.runsNeeded <= 18) {
+      base += ` Crunch time! ${chaseContext.runsNeeded} needed from ${chaseContext.ballsRemaining} ball${chaseContext.ballsRemaining === 1 ? '' : 's'}!`;
+    } else if (runs >= 4 || isWicket) {
+      base += ` Target ${chaseContext.target}: need ${chaseContext.runsNeeded} from ${chaseContext.ballsRemaining} balls!`;
+    }
+  } else if (chaseContext?.ballsRemaining === 6 && chaseContext?.target === null) {
+    base += ` Final over of the first innings! Finish big!`;
   }
-  if (runs === 4) {
-    return pickRandom([
-      `CRACKING FOUR! ${batterName} rockets the ${delivery} past the front row to the wall!`,
-      `BULLET TO THE BOUNDARY! Sweet timing off ${bowlerName}'s ${delivery} — FOUR runs!`,
-      `PIERCED THE DESKS! Classic classroom drive by ${batterName} for FOUR!`,
-    ]);
-  }
-  if (runs === 2) {
-    return pickRandom([
-      `Quick double! ${batterName} threads it down the middle aisle for TWO.`,
-      `Smart hustle! ${batterName} steals a sharp two between the benches.`,
-    ]);
-  }
-  if (runs === 1) {
-    return pickRandom([
-      `Tidy single! ${batterName} taps the ${delivery} and rotates strike.`,
-      `Easy one! Good cricket keeping the scoreboard ticking.`,
-    ]);
-  }
-  if (timingQuality === 'mistimed') {
-    return `Dot ball! ${batterName} mistimed that ${shot} against the ${delivery} — pressure rises!`;
-  }
-  return pickRandom([
-    `Solid dot! ${bowlerName} pins ${batterName} back with a disciplined ${delivery}.`,
-    `No run! Great energy in the classroom field off that ${delivery}.`,
-  ]);
+
+  return base;
 }
 
 export function resolveDelivery(match, bowlerMove, batterMove) {
@@ -832,6 +872,63 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     }
   }
 
+  // Track streaks & trigger Classroom Chaos Events (2 sixes = WINDOW BROKEN, etc.)!
+  let chaosEvent = null;
+  if (!isExtra) {
+    if (runs === 6 && !isWicket) {
+      innings.consecutiveSixes = (innings.consecutiveSixes || 0) + 1;
+      innings.consecutiveFours = 0;
+      innings.consecutiveDots = 0;
+      innings.consecutiveWickets = 0;
+      if (innings.consecutiveSixes === 2) {
+        innings.brokenWindows = Math.min(3, (innings.brokenWindows || 0) + 1);
+        chaosEvent = { type: 'WINDOW_BROKEN', title: 'WINDOW BROKEN!!', sub: '2 Sixes in a row! Who is paying?!', count: innings.brokenWindows };
+      } else if (innings.consecutiveSixes === 3) {
+        innings.brokenWindows = Math.min(3, (innings.brokenWindows || 0) + 1);
+        chaosEvent = { type: 'CEILING_FAN_HIT', title: 'FAN SMASHED!!', sub: '3 Sixes in a row! Sparks flying!' };
+      } else if (innings.consecutiveSixes >= 4) {
+        chaosEvent = { type: 'PRINCIPAL_ALERT', title: 'PRINCIPAL ALERT!', sub: `${innings.consecutiveSixes} Sixes in a row! Hide the bat!` };
+      }
+    } else if (runs === 4 && !isWicket) {
+      innings.consecutiveFours = (innings.consecutiveFours || 0) + 1;
+      innings.consecutiveSixes = 0;
+      innings.consecutiveDots = 0;
+      innings.consecutiveWickets = 0;
+      if (innings.consecutiveFours >= 2) {
+        chaosEvent = { type: 'DESK_SMASH', title: 'DESK SMASH!', sub: 'Back-to-back boundaries!' };
+      }
+    } else if (isWicket) {
+      innings.consecutiveWickets = (innings.consecutiveWickets || 0) + 1;
+      innings.consecutiveSixes = 0;
+      innings.consecutiveFours = 0;
+      innings.consecutiveDots = 0;
+      if (innings.consecutiveWickets === 2 && !milestone) {
+        chaosEvent = { type: 'HATTRICK_BALL', title: 'HAT-TRICK BALL!', sub: 'Next ball could make history!' };
+      }
+    } else if (runs === 0) {
+      innings.consecutiveDots = (innings.consecutiveDots || 0) + 1;
+      innings.consecutiveSixes = 0;
+      innings.consecutiveFours = 0;
+      innings.consecutiveWickets = 0;
+      if (innings.consecutiveDots >= 3) {
+        chaosEvent = { type: 'PRESSURE_COOKER', title: 'PRESSURE COOKER!', sub: `${innings.consecutiveDots} dots in a row!` };
+      }
+    } else {
+      innings.consecutiveSixes = 0;
+      innings.consecutiveFours = 0;
+      innings.consecutiveDots = 0;
+      innings.consecutiveWickets = 0;
+    }
+  }
+
+  const maxBallsNow = match.maxLegalBalls ?? MAX_LEGAL_BALLS;
+  const chaseContext = {
+    target: innings.target,
+    runsNeeded: innings.target !== null ? Math.max(0, innings.target - innings.runs) : null,
+    ballsRemaining: Math.max(0, maxBallsNow - innings.legalBalls),
+    won: match.currentInningsNumber === 2 && innings.target !== null && innings.runs >= innings.target,
+  };
+
   const label = isExtra
     ? (extraType === 'Wide' ? 'WD' : 'NB')
     : isWicket
@@ -857,6 +954,8 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     wicketType,
     missedSix,
     milestone,
+    chaosEvent,
+    brokenWindows: innings.brokenWindows || 0,
     label,
     batterName: batter.name,
     bowlerName: bowler.name,
@@ -885,6 +984,8 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
       clash,
       missedSix,
       milestone,
+      chaosEvent,
+      chaseContext,
     }),
   };
 
@@ -1097,6 +1198,8 @@ export function buildClientView(match) {
       needsNextBatter: Boolean(activeInn.needsNextBatter),
       newBatterAtNonStriker: Boolean(activeInn.newBatterAtNonStriker),
       needsBowler: Boolean(activeInn.needsBowler),
+      brokenWindows: activeInn.brokenWindows || 0,
+      consecutiveSixes: activeInn.consecutiveSixes || 0,
       lastBowlerSlot: activeInn.lastBowlerSlot,
       openerCandidates,
       availableBatters: activeInn.battingStats

@@ -357,11 +357,12 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           setBatterState('celebrate');
           setCrowdCheer(true);
           setUmpireState(ev.runs === 6 ? 'celebrate' : 'idle');
+          const windowBroke = ev.chaosEvent?.type === 'WINDOW_BROKEN';
           setBurst({
             active: true,
-            color: ev.runs === 6 ? '#facc15' : '#f59e0b',
-            secondary: ev.runs === 6 ? '#d946ef' : '#38bdf8',
-            origin: [0, 1.5, BATTING_Z],
+            color: windowBroke ? '#e0f2fe' : ev.runs === 6 ? '#facc15' : '#f59e0b',
+            secondary: windowBroke ? '#7dd3fc' : ev.runs === 6 ? '#d946ef' : '#38bdf8',
+            origin: windowBroke ? [-11.5, 4.3, -1] : [0, 1.5, BATTING_Z],
           });
         }
       }
@@ -584,34 +585,59 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         <meshStandardMaterial color={theme.wall} roughness={0.88} />
       </mesh>
 
-      {/* Left Wall with Windows */}
+      {/* Left Wall with Windows (shatters realistically when 2 consecutive sixes are hit!) */}
       <mesh position={[-13.8, 4.4, 0.8]}>
         <boxGeometry args={[0.4, 8.8, 32]} />
         <meshStandardMaterial color={theme.wall} roughness={0.88} />
       </mesh>
-      {[-8, -1, 6].map((z) => (
-        <group key={z} position={[-13.52, 4.5, z]}>
-          {/* Window sky glass */}
-          <mesh>
-            <boxGeometry args={[0.12, 3.6, 4.2]} />
-            <meshStandardMaterial color={theme.skyColor} emissive={theme.skyColor} emissiveIntensity={0.65} />
-          </mesh>
-          {/* Window wooden frames */}
-          <mesh position={[0.08, 0, 0]}>
-            <boxGeometry args={[0.08, 3.8, 0.14]} />
-            <meshStandardMaterial color="#5c3a21" />
-          </mesh>
-          <mesh position={[0.08, 0, 0]}>
-            <boxGeometry args={[0.08, 0.14, 4.3]} />
-            <meshStandardMaterial color="#5c3a21" />
-          </mesh>
-          {/* Sunlight shaft onto floor */}
-          <mesh position={[3.6, -1.6, 0]} rotation={[0, 0, 0.55]}>
-            <planeGeometry args={[5.5, 3.8]} />
-            <meshBasicMaterial color={theme.sunColor} transparent opacity={0.07} side={2} depthWrite={false} />
-          </mesh>
-        </group>
-      ))}
+      {[-8, -1, 6].map((z, winIdx) => {
+        const isBroken = (sb?.brokenWindows || 0) > winIdx;
+        return (
+          <group key={z} position={[-13.52, 4.5, z]}>
+            {/* Window sky glass or dark shattered opening */}
+            <mesh>
+              <boxGeometry args={[0.12, 3.6, 4.2]} />
+              {isBroken ? (
+                <meshStandardMaterial color="#0f172a" roughness={0.95} />
+              ) : (
+                <meshStandardMaterial color={theme.skyColor} emissive={theme.skyColor} emissiveIntensity={0.65} />
+              )}
+            </mesh>
+            {/* Jagged shattered glass shards sticking around the broken frame */}
+            {isBroken && (
+              <group position={[0.12, 0, 0]}>
+                {[
+                  [0, 1.35, -1.2, 0.45, 0.9, 0.3],
+                  [0, 1.4, 0.9, 0.35, 0.8, -0.4],
+                  [0, -1.35, -0.7, 0.4, 0.75, 2.7],
+                  [0, -1.3, 1.35, 0.35, 0.85, -2.5],
+                  [0, 0.2, -1.75, 0.4, 0.7, 1.2],
+                  [0, -0.1, 1.75, 0.45, 0.75, -1.4],
+                ].map(([sx, sy, sz, sr, sh, rotX], si) => (
+                  <mesh key={si} position={[sx, sy, sz]} rotation={[rotX, 0, 0]}>
+                    <coneGeometry args={[sr, sh, 3]} />
+                    <meshStandardMaterial color="#e0f2fe" emissive="#bae6fd" emissiveIntensity={0.45} transparent opacity={0.85} />
+                  </mesh>
+                ))}
+              </group>
+            )}
+            {/* Window wooden frames */}
+            <mesh position={[0.08, 0, 0]}>
+              <boxGeometry args={[0.08, 3.8, 0.14]} />
+              <meshStandardMaterial color="#5c3a21" />
+            </mesh>
+            <mesh position={[0.08, 0, 0]}>
+              <boxGeometry args={[0.08, 0.14, 4.3]} />
+              <meshStandardMaterial color="#5c3a21" />
+            </mesh>
+            {/* Sunlight shaft onto floor (dims slightly when window broken) */}
+            <mesh position={[3.6, -1.6, 0]} rotation={[0, 0, 0.55]}>
+              <planeGeometry args={[5.5, 3.8]} />
+              <meshBasicMaterial color={theme.sunColor} transparent opacity={isBroken ? 0.03 : 0.07} side={2} depthWrite={false} />
+            </mesh>
+          </group>
+        );
+      })}
 
       {/* Right Wall with Door & Notice Board */}
       <mesh position={[13.8, 4.4, 0.8]}>

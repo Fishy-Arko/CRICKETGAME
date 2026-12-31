@@ -84,30 +84,37 @@ export default function App() {
   const triggerBallFeedback = useCallback((ball) => {
     if (!ball) return;
     const triggerId = `${Date.now()}_${ball.seq}`;
-    const banner = ball.shreyanSlayedGodarko
-      ? 'GODARKO FALLS!'
-      : ball.godarkoEvent
-        ? ball.godarkoEvent === 'bowling'
-          ? 'GODARKO WICKET!'
-          : 'GODARKO SIX!'
-      : ball.isWicket
-        ? `${ball.wicketType.toUpperCase()}!`
-        : ball.missedSix
-          ? 'SWING & MISS!'
-          : ball.runs === 6
-            ? 'MASSIVE SIX!'
-            : ball.runs === 4
-              ? 'CRACKING FOUR!'
-              : ball.isExtra
-                ? ball.extraType.toUpperCase()
-                : null;
+    const banner = ball.chaosEvent?.type === 'WINDOW_BROKEN'
+      ? 'WINDOW BROKEN!'
+      : ball.chaosEvent?.type === 'CEILING_FAN_HIT'
+        ? 'FAN SMASHED!'
+        : ball.chaosEvent?.type === 'PRINCIPAL_ALERT'
+          ? 'PRINCIPAL ALERT!'
+          : ball.milestone
+            ? ball.milestone.title
+            : ball.shreyanSlayedGodarko
+              ? 'GODARKO FALLS!'
+              : ball.godarkoEvent
+                ? ball.godarkoEvent === 'bowling'
+                  ? 'GODARKO WICKET!'
+                  : 'GODARKO SIX!'
+                : ball.isWicket
+                  ? `${ball.wicketType.toUpperCase()}!`
+                  : ball.missedSix
+                    ? 'SWING & MISS!'
+                    : ball.runs === 6
+                      ? 'MASSIVE SIX!'
+                      : ball.runs === 4
+                        ? 'CRACKING FOUR!'
+                        : ball.isExtra
+                          ? ball.extraType.toUpperCase()
+                          : null;
 
     setAnimEvent({ triggerId, ball, banner });
     setBannerEvent({ triggerId, ball });
 
-    // Hold covering modals (Next Batter, Bowler Picker, Innings Break, Match Result)
-    // AND slide bottom controls out of view so the full 3D classroom animation shines!
-    const holdMs = ball.milestone
+    // Hold covering modals & slide bottom controls down so the full 3D animation shines!
+    const holdMs = ball.milestone || ball.chaosEvent?.type === 'WINDOW_BROKEN' || ball.chaosEvent?.type === 'CEILING_FAN_HIT'
       ? 3800
       : ball.shreyanSlayedGodarko || ball.godarkoEvent === 'bowling'
         ? 3400
@@ -128,35 +135,57 @@ export default function App() {
       setBannerEvent(null);
     }, Math.max(2400, holdMs - 200));
 
-    // Crazy Stadium SFX + Live Spoken Commentary!
-    if (ball.milestone) soundEngine.milestoneFanfare();
-    else if (ball.shreyanSlayedGodarko || ball.godarkoEvent) soundEngine.godarkoFanfare();
-    else if (ball.isWicket) soundEngine.wicketShatter();
-    else if (ball.missedSix) soundEngine.swingAndMiss();
-    else if (ball.runs === 6) soundEngine.sixCelebration();
-    else if (ball.runs === 4) soundEngine.fourCelebration();
-    else if (ball.runs >= 1) soundEngine.batCrack(0.65);
-    else soundEngine.pitchBounce();
+    // Crazy Stadium SFX + Glass Shatter + School Bell!
+    if (ball.chaosEvent?.type === 'WINDOW_BROKEN') {
+      soundEngine.batCrack(1.0);
+      soundEngine.glassShatter();
+    } else if (ball.chaosEvent?.type === 'PRINCIPAL_ALERT') {
+      soundEngine.schoolBell();
+      soundEngine.sixCelebration();
+    } else if (ball.chaosEvent?.type === 'CEILING_FAN_HIT') {
+      soundEngine.glassShatter();
+      soundEngine.airHorn(0.12);
+    } else if (ball.milestone) {
+      soundEngine.milestoneFanfare();
+    } else if (ball.shreyanSlayedGodarko || ball.godarkoEvent) {
+      soundEngine.godarkoFanfare();
+    } else if (ball.isWicket) {
+      soundEngine.wicketShatter();
+    } else if (ball.missedSix) {
+      soundEngine.swingAndMiss();
+    } else if (ball.runs === 6) {
+      soundEngine.sixCelebration();
+    } else if (ball.runs === 4) {
+      soundEngine.fourCelebration();
+    } else if (ball.runs >= 1) {
+      soundEngine.batCrack(0.65);
+    } else {
+      soundEngine.pitchBounce();
+    }
 
-    // Speak hype commentary on big events (milestones, 6, 4, W, Swing & Miss, GODARKO, Shreyan Slayer)
+    // Energetic spoken commentary for ALL major moments, streaks, target pressure & chaos!
     if (
+      ball.chaosEvent ||
       ball.milestone ||
       ball.shreyanSlayedGodarko ||
       ball.godarkoEvent ||
       ball.isWicket ||
       ball.missedSix ||
-      ball.runs >= 4
+      ball.runs >= 4 ||
+      ball.overEnded
     ) {
       soundEngine.speak(ball.commentary, {
         urgent: true,
-        rate: ball.milestone || ball.shreyanSlayedGodarko ? 1.08 : 1.15,
-        pitch: ball.isWicket || ball.runs === 6 ? 1.18 : 1.05,
+        rate: ball.chaosEvent?.type === 'WINDOW_BROKEN' || ball.milestone ? 1.1 : 1.17,
+        pitch: ball.isWicket || ball.runs === 6 || ball.chaosEvent ? 1.2 : 1.08,
       });
     }
 
     if (ball.overEnded) {
       showQuickToast('Over Complete! Strike rotated to the other end.');
     }
+
+    // Trigger energetic spoken target announcement when innings 1 finishes!
   }, [showQuickToast]);
 
   const refreshProfile = useCallback(async (displayName) => {
@@ -222,6 +251,9 @@ export default function App() {
       soundEngine.coinFlip();
       if (room?.match) setMatch(room.match);
       else setMatch((prev) => (prev ? { ...prev, toss } : prev));
+      setTimeout(() => {
+        soundEngine.speak(`It is ${toss.result}! ${toss.winnerName} wins the toss!`, { rate: 1.12, pitch: 1.15 });
+      }, 900);
     };
 
     const onMoveLocked = ({ pendingLocks: locks }) => {
@@ -236,8 +268,27 @@ export default function App() {
         if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
     setAnimationHold(false);
     setPendingLocks([false, false]);
+        if (room.match.status === 'innings_break') {
+          const inn1 = room.match.inningsSummaries?.[0];
+          if (inn1) {
+            setTimeout(() => {
+              soundEngine.schoolBell();
+              soundEngine.speak(
+                `Innings complete! ${inn1.battingTeamName} posted ${inn1.runs} for ${inn1.wickets}! Target set: ${inn1.runs + 1} runs in ${(room.match.maxOvers || 5) * 6} balls!`,
+                { urgent: true, rate: 1.1, pitch: 1.12 }
+              );
+            }, 2600);
+          }
+        }
         if (room.match.status === 'completed') {
-          setTimeout(() => soundEngine.victoryFanfare(), 900);
+          setTimeout(() => {
+            soundEngine.victoryFanfare();
+            const mvp = room.match.result?.mvp;
+            soundEngine.speak(
+              `${room.match.result?.summary || 'Match over!'} Man of the match is ${mvp?.name || 'the champion'}!`,
+              { urgent: true, rate: 1.08, pitch: 1.16 }
+            );
+          }, 2800);
           refreshProfile();
         }
       }
@@ -413,6 +464,9 @@ export default function App() {
     try {
       const res = await api.flipToss(match.matchId, call);
       setMatch(res.match);
+      setTimeout(() => {
+        soundEngine.speak(`It is ${res.toss.result}! ${res.toss.winnerName} wins the toss!`, { rate: 1.12, pitch: 1.15 });
+      }, 950);
       if (res.aiDecision) {
         setTimeout(async () => {
           const decided = await api.decideToss(match.matchId, res.aiDecision);
@@ -505,8 +559,27 @@ export default function App() {
       setMatch(res.match);
       if (res.profile) setProfile(res.profile);
       triggerBallFeedback(res.ball);
+      if (res.match.status === 'innings_break') {
+        const inn1 = res.match.inningsSummaries?.[0];
+        if (inn1) {
+          setTimeout(() => {
+            soundEngine.schoolBell();
+            soundEngine.speak(
+              `Innings complete! ${inn1.battingTeamName} scored ${inn1.runs} for ${inn1.wickets}! Target set: ${inn1.runs + 1} runs in ${(res.match.maxOvers || 5) * 6} balls! Can ${inn1.bowlingTeamName} chase it down?!`,
+              { urgent: true, rate: 1.1, pitch: 1.12 }
+            );
+          }, 2600);
+        }
+      }
       if (res.match.status === 'completed') {
-        setTimeout(() => soundEngine.victoryFanfare(), 950);
+        setTimeout(() => {
+          soundEngine.victoryFanfare();
+          const mvp = res.match.result?.mvp;
+          soundEngine.speak(
+            `${res.match.result?.summary || 'Match over!'} Man of the match is ${mvp?.name || 'the champion'}!`,
+            { urgent: true, rate: 1.08, pitch: 1.16 }
+          );
+        }, 2800);
       }
     } catch (err) {
       showQuickToast(err.message);

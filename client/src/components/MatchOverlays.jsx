@@ -10,7 +10,16 @@ export function EventBanner({ event }) {
   let sub = '';
   let style = 'from-amber-400 via-yellow-400 to-orange-500 text-slate-950';
 
-  if (b.milestone) {
+  if (b.chaosEvent?.type === 'WINDOW_BROKEN' || b.chaosEvent?.type === 'CEILING_FAN_HIT' || b.chaosEvent?.type === 'PRINCIPAL_ALERT') {
+    title = b.chaosEvent.title;
+    sub = b.chaosEvent.sub;
+    style =
+      b.chaosEvent.type === 'WINDOW_BROKEN'
+        ? 'from-sky-400 via-cyan-200 to-rose-500 text-slate-950 border-2 border-white animate-shake'
+        : b.chaosEvent.type === 'PRINCIPAL_ALERT'
+          ? 'from-rose-700 via-red-600 to-amber-500 text-white border-2 border-yellow-300 animate-shake'
+          : 'from-amber-400 via-orange-500 to-fuchsia-600 text-white border-2 border-yellow-300';
+  } else if (b.milestone) {
     title = b.milestone.title;
     sub = b.milestone.sub;
     style =

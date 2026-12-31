@@ -105,6 +105,33 @@ test('Milestone celebrations trigger on 50, 100, and Hat-Trick (3 wickets in 3 b
   assert.equal(htBall.milestone?.type, 'HATTRICK');
 });
 
+test('2 consecutive Sixes shatter the classroom window; 3 hit the ceiling fan', () => {
+  const match = createMatch({
+    mode: 'local',
+    maxOvers: 5,
+    player1: { name: 'Window Breakers', godarkoUnlocked: true },
+    player2: { name: 'Bowlers XI' },
+  });
+  performToss(match, 'Heads');
+  match.toss.winnerSlot = 0;
+  applyTossDecision(match, 0, 'BAT');
+  const godSlot = match.players[0].squad.findIndex((p) => p.isGodarko);
+  selectOpeners(match, 0, godSlot, godSlot === 0 ? 1 : 0);
+  selectBowler(match, 1, 0);
+
+  const b1 = resolveDelivery(match, { delivery: 'Yorker' }, { shot: 'Six', prediction: 'Yorker', timing: 0.5 });
+  assert.equal(b1.runs, 6);
+  assert.equal(b1.brokenWindows, 0);
+
+  const b2 = resolveDelivery(match, { delivery: 'Yorker' }, { shot: 'Six', prediction: 'Yorker', timing: 0.5 });
+  assert.equal(b2.runs, 6);
+  assert.equal(b2.chaosEvent?.type, 'WINDOW_BROKEN');
+  assert.equal(b2.brokenWindows, 1);
+
+  const b3 = resolveDelivery(match, { delivery: 'Yorker' }, { shot: 'Six', prediction: 'Yorker', timing: 0.5 });
+  assert.equal(b3.chaosEvent?.type, 'CEILING_FAN_HIT');
+});
+
 test('Official roster has 15 boys (incl. Ravi & Amit Raj) + 6 girls + 4 coin Legends + Shreyan + GODARKO', () => {
   const boys = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && c.gender === 'M');
   const girls = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && c.gender === 'F');

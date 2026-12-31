@@ -7,6 +7,28 @@ class SoundEngine {
     this.ctx = null;
     this.muted = false;
     this.commentaryEnabled = true;
+    this.preferredVoice = null;
+    this.initVoiceSelection();
+  }
+
+  initVoiceSelection() {
+    try {
+      if (typeof window === 'undefined' || !window.speechSynthesis) return;
+      const pick = () => {
+        const voices = window.speechSynthesis.getVoices() || [];
+        if (!voices.length) return;
+        const ranked = [
+          voices.find((v) => /en-IN/i.test(v.lang) && /natural|google|ravi|heera|priya/i.test(v.name)),
+          voices.find((v) => /en-IN/i.test(v.lang)),
+          voices.find((v) => /en-GB/i.test(v.lang) && /google|daniel|natural/i.test(v.name)),
+          voices.find((v) => /en-US/i.test(v.lang) && /google|samantha|natural/i.test(v.name)),
+          voices.find((v) => /^en/i.test(v.lang)),
+        ];
+        this.preferredVoice = ranked.find(Boolean) || voices[0];
+      };
+      pick();
+      window.speechSynthesis.onvoiceschanged = pick;
+    } catch {}
   }
 
   ensureContext() {
@@ -47,18 +69,32 @@ class SoundEngine {
     } catch {}
   }
 
-  speak(text, { urgent = false, rate = 1.12, pitch = 1.1 } = {}) {
+  speak(text, { urgent = false, rate = 1.14, pitch = 1.12 } = {}) {
     if (this.muted || !this.commentaryEnabled || !text) return;
     try {
       if (typeof window === 'undefined' || !window.speechSynthesis) return;
-      if (urgent) window.speechSynthesis.cancel();
-      const cleaned = String(text).replace(/[★•]/g, ' ').replace(/\s+/g, ' ').trim();
+      const synth = window.speechSynthesis;
+      if (urgent) synth.cancel();
+      if (synth.paused) synth.resume();
+
+      const cleaned = String(text)
+        .replace(/[★•🏏⚾👑🔥😮💀🎯😂]/g, ' ')
+        .replace(/!{2,}/g, '!')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!cleaned) return;
+
       const utter = new SpeechSynthesisUtterance(cleaned);
-      utter.lang = 'en-IN';
+      if (this.preferredVoice) {
+        utter.voice = this.preferredVoice;
+        utter.lang = this.preferredVoice.lang;
+      } else {
+        utter.lang = 'en-IN';
+      }
       utter.rate = rate;
       utter.pitch = pitch;
-      utter.volume = 0.92;
-      window.speechSynthesis.speak(utter);
+      utter.volume = 0.96;
+      synth.speak(utter);
     } catch {}
   }
 
@@ -105,6 +141,26 @@ class SoundEngine {
     filter.connect(gain);
     gain.connect(ctx.destination);
     source.start(ctx.currentTime + delay);
+  }
+
+  // Realistic Window Glass Shatter + tinkling shards!
+  glassShatter() {
+    // High-energy shatter crack
+    this.noiseBurst(0.28, 3600, 0.34, 0, 'highpass');
+    this.noiseBurst(0.45, 5200, 0.24, 0.05, 'bandpass');
+    // Falling glass shard tinkles
+    [2900, 3400, 4100, 2600, 3750, 4500, 3150].forEach((f, idx) => {
+      this.tone(f, 0.08, 'triangle', 0.075, 0.08 + idx * 0.065, f * 0.78);
+    });
+    this.crowdCheer(0.95);
+  }
+
+  // Rapid School Bell clang (Principal Alert / Final Over!)
+  schoolBell() {
+    for (let i = 0; i < 6; i++) {
+      this.tone(1180, 0.09, 'square', 0.11, i * 0.075, 1140);
+      this.tone(2360, 0.07, 'triangle', 0.08, i * 0.075, 2300);
+    }
   }
 
   // Stadium Air Horn blast!
