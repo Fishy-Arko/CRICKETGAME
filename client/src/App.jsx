@@ -21,6 +21,7 @@ import { ShopView } from './components/ShopView.jsx';
 import { LeaderboardView } from './components/LeaderboardView.jsx';
 import { StarterLegendModal } from './components/StarterLegendModal.jsx';
 import { ManOfTheMatchOverlay } from './components/ManOfTheMatchOverlay.jsx';
+import { DailyQuestsModal } from './components/DailyQuestsModal.jsx';
 import { api, getProfileId } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
@@ -38,12 +39,21 @@ export default function App() {
   const [achievementsCatalog, setAchievementsCatalog] = useState([]);
   const [tournamentRounds, setTournamentRounds] = useState([]);
   const [kitPresets, setKitPresets] = useState([]);
+  const [pitchConditions, setPitchConditions] = useState([]);
+  const [chaosModifiers, setChaosModifiers] = useState([]);
+  const [quickChatTaunts, setQuickChatTaunts] = useState([]);
+  const [streakRewards, setStreakRewards] = useState([100, 140, 180, 220, 280, 360, 500]);
+  const [mysteryBoxPrice, setMysteryBoxPrice] = useState(250);
+  const [showQuestsModal, setShowQuestsModal] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [musicOn, setMusicOn] = useState(false);
   const [commentaryOn, setCommentaryOn] = useState(true);
 
   // Match & Multiplayer state
   const [match, setMatch] = useState(null);
   const [isMultiplayer, setIsMultiplayer] = useState(false);
+  const [isSpectator, setIsSpectator] = useState(false);
+  const [spectatorCount, setSpectatorCount] = useState(0);
   const [roomCode, setRoomCode] = useState(null);
   const [mySlot, setMySlot] = useState(0);
   const [waitingRoom, setWaitingRoom] = useState(null);
@@ -61,6 +71,7 @@ export default function App() {
   // Visuals & overlays
   const [cameraMode, setCameraMode] = useState('broadcast');
   const [animEvent, setAnimEvent] = useState(null);
+  const [lastReplayBall, setLastReplayBall] = useState(null);
   const [bannerEvent, setBannerEvent] = useState(null);
   const [animationHold, setAnimationHold] = useState(false);
   const [motmSeen, setMotmSeen] = useState(false);
@@ -120,7 +131,8 @@ export default function App() {
                           ? ball.extraType.toUpperCase()
                           : null;
 
-    setAnimEvent({ triggerId, ball, banner });
+    setAnimEvent({ triggerId, ball, banner, slowMo: false });
+    setLastReplayBall(ball);
     setBannerEvent({ triggerId, ball });
 
     // Hold covering modals & slide bottom controls down so the full 3D animation shines!
@@ -224,6 +236,11 @@ export default function App() {
       if (data.achievementsCatalog) setAchievementsCatalog(data.achievementsCatalog);
       if (data.tournamentRounds) setTournamentRounds(data.tournamentRounds);
       if (data.kitPresets) setKitPresets(data.kitPresets);
+      if (data.pitchConditions) setPitchConditions(data.pitchConditions);
+      if (data.chaosModifiers) setChaosModifiers(data.chaosModifiers);
+      if (data.quickChatTaunts) setQuickChatTaunts(data.quickChatTaunts);
+      if (data.streakRewards) setStreakRewards(data.streakRewards);
+      if (data.mysteryBoxPrice) setMysteryBoxPrice(data.mysteryBoxPrice);
       if (!teamName && data.profile?.displayName && data.profile.displayName !== 'Challenger') {
         setTeamName(data.profile.displayName);
       }
@@ -262,6 +279,7 @@ export default function App() {
       setRoomCode(state.roomCode);
       setMoveSeq(state.moveSeq || 1);
       setPendingLocks(state.pendingLocks || [false, false]);
+      setSpectatorCount(state.spectatorCount || 0);
 
       const opp = state.players?.find((p, idx) => p && idx !== mySlot);
       if (opp) setOpponentConnected(opp.connected !== false);
@@ -326,6 +344,7 @@ export default function App() {
     };
 
     const onReaction = (data) => {
+      if (data.isTaunt) soundEngine.tauntPop();
       setReactions((prev) => [...prev.slice(-4), data]);
       setTimeout(() => {
         setReactions((prev) => prev.filter((r) => r.at !== data.at));
@@ -411,6 +430,26 @@ export default function App() {
     soundEngine.setCommentaryEnabled(next);
   };
 
+  const handleToggleMusic = () => {
+    const next = !musicOn;
+    setMusicOn(next);
+    soundEngine.setMusicEnabled(next);
+    if (next) soundEngine.click();
+  };
+
+  const handleReplayLastBall = () => {
+    if (!lastReplayBall || animationHold) return;
+    soundEngine.click();
+    const triggerId = `replay_${Date.now()}`;
+    setAnimEvent({ triggerId, ball: lastReplayBall, slowMo: true });
+    setAnimationHold(true);
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = setTimeout(() => {
+      setAnimationHold(false);
+    }, 3400);
+    showQuickToast('🎬 Slow-Mo Replay!');
+  };
+
   const handleOpenRegister = (mode) => {
     soundEngine.click();
     setRegisterMode(mode);
@@ -419,7 +458,7 @@ export default function App() {
     setShowRegister(true);
   };
 
-  const handleStartLocalOrAI = async ({ mode, aiDifficulty, maxOvers = 5, player1Name, player2Name }) => {
+  const handleStartLocalOrAI = async ({ mode, aiDifficulty, maxOvers = 5, pitchCondition = null, chaosRules = [], player1Name, player2Name }) => {
     setBusy(true);
     setRegError('');
     try {
@@ -427,21 +466,28 @@ export default function App() {
         mode,
         aiDifficulty,
         maxOvers,
+        pitchCondition,
+        chaosRules,
         player1Name: player1Name || teamName || 'Team 1',
         player2Name,
         player1TeamIds: profile?.activeTeamIds,
       });
       setIsMultiplayer(false);
+      setIsSpectator(false);
       setRoomCode(null);
       setMySlot(0);
       setMatch(res.match);
       setShowRegister(false);
       setScreen('match');
       setMotmSeen(false);
+      setLastReplayBall(null);
       if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
-    setAnimationHold(false);
-    setAnimEvent(null);
+      setAnimationHold(false);
+      setAnimEvent(null);
       soundEngine.click();
+      if (res.match.pitchCondition) {
+        showQuickToast(`Pitch: ${res.match.pitchCondition.label} (${res.match.pitchCondition.badge})`);
+      }
     } catch (err) {
       setRegError(err.message);
     } finally {
@@ -490,11 +536,34 @@ export default function App() {
         setMySlot(res.slot);
         setRoomCode(res.roomCode);
         setIsMultiplayer(true);
+        setIsSpectator(false);
         setMatch(res.room.match);
         setMoveSeq(res.room.moveSeq || 1);
         setShowRegister(false);
         setScreen('match');
         saveRoomSession(res.roomCode, res.sessionToken, res.slot);
+      }
+    );
+  };
+
+  const handleSpectateRoom = (code, playerName) => {
+    setBusy(true);
+    setRegError('');
+    const socket = getSocket();
+    socket.emit(
+      'room:spectate',
+      { roomCode: code, playerName: playerName || teamName || 'Spectator' },
+      (res) => {
+        setBusy(false);
+        if (!res?.ok) return setRegError(res?.error || 'Could not spectate room.');
+        setRoomCode(res.roomCode);
+        setIsMultiplayer(true);
+        setIsSpectator(true);
+        setSpectatorCount(res.room?.spectatorCount || 1);
+        if (res.room?.match) setMatch(res.room.match);
+        setShowRegister(false);
+        setScreen('match');
+        showQuickToast(`👀 Watching room ${res.roomCode} live!`);
       }
     );
   };
@@ -742,6 +811,9 @@ export default function App() {
     }
     setMatch(null);
     setIsMultiplayer(false);
+    setIsSpectator(false);
+    setSpectatorCount(0);
+    setLastReplayBall(null);
     setRoomCode(null);
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
     setAnimationHold(false);
@@ -803,6 +875,42 @@ export default function App() {
 
   const handleSendReaction = (emoji) => {
     getSocket().emit('room:reaction', { emoji });
+  };
+
+  const handleSendTaunt = (text) => {
+    soundEngine.tauntPop();
+    getSocket().emit('room:reaction', { text });
+  };
+
+  const handleOpenCrate = async () => {
+    const res = await api.openCrate();
+    setProfile(res.profile);
+    if (res.cards) setCards(res.cards);
+    soundEngine.crateOpen();
+    showQuickToast(`Mystery Box: ${res.reward.title}!`);
+    return res;
+  };
+
+  const handleClaimStreak = async () => {
+    try {
+      const res = await api.claimStreak();
+      setProfile(res.profile);
+      soundEngine.unlockChime();
+      showQuickToast(`Day ${res.day} Streak Claimed! +${res.reward} Chalk Coins!`);
+    } catch (err) {
+      showQuickToast(err.message);
+    }
+  };
+
+  const handleClaimQuest = async (questId) => {
+    try {
+      const res = await api.claimQuest(questId);
+      setProfile(res.profile);
+      soundEngine.unlockChime();
+      showQuickToast(`Quest Complete! +${res.reward} Chalk Coins!`);
+    } catch (err) {
+      showQuickToast(err.message);
+    }
   };
 
   // Cards / Shop handlers
@@ -962,6 +1070,17 @@ export default function App() {
   // Wait for the current ball's 3D animation to finish before covering the screen!
   const sb = match?.scoreboard;
 
+  // Final-Ball Thriller heartbeat SFX!
+  const lastThrillerBallRef = useRef('');
+  useEffect(() => {
+    if (screen !== 'match' || match?.status !== 'active' || !sb?.isFinalBallThriller) return;
+    const key = `${match.matchId}_${sb.legalBalls}`;
+    if (lastThrillerBallRef.current !== key) {
+      lastThrillerBallRef.current = key;
+      soundEngine.thrillerBeat();
+    }
+  }, [screen, match?.matchId, match?.status, sb?.isFinalBallThriller, sb?.legalBalls]);
+
   // Dramatic DOOMARKO entrance voice line: "I am Doom." whenever he enters to bat or bowl!
   useEffect(() => {
     if (screen !== 'match' || match?.status !== 'active' || !sb || sb.needsOpeners) return;
@@ -984,7 +1103,7 @@ export default function App() {
     }
   }, [screen, match?.matchId, match?.status, sb?.inningsNumber, sb?.striker?.isGodarko, sb?.strikerSlot, sb?.bowler?.isGodarko, sb?.bowlerSlot, sb?.needsOpeners, sb?.needsNextBatter, sb?.needsBowler, sb?.legalBalls, showQuickToast]);
   let lineupPrompt = null;
-  if (screen === 'match' && match?.status === 'active' && sb && !animationHold && !drsTracking) {
+  if (screen === 'match' && match?.status === 'active' && sb && !animationHold && !drsTracking && !isSpectator) {
     if (sb.needsOpeners) {
       lineupPrompt = {
         mode: 'openers',
@@ -1068,6 +1187,9 @@ export default function App() {
           onOpenRegister={handleOpenRegister}
           onStartTournament={handleStartTournament}
           onSetTeamKit={handleSetTeamKit}
+          onOpenQuests={() => setShowQuestsModal(true)}
+          musicOn={musicOn}
+          onToggleMusic={handleToggleMusic}
           onNavigate={(s) => {
             soundEngine.click();
             navigateTo(s);
@@ -1092,9 +1214,11 @@ export default function App() {
           cards={cards}
           godarkoCard={godarkoCard}
           shreyanCard={shreyanCard}
+          mysteryBoxPrice={mysteryBoxPrice}
           onRedeemCode={handleRedeemCode}
           onBuyItem={handleBuyItem}
           onBuyCard={handleBuyCard}
+          onOpenCrate={handleOpenCrate}
           onEquipTheme={handleEquipTheme}
           onEquipCosmetic={handleEquipCosmetic}
           onEquipAbility={handleEquipAbility}
@@ -1126,21 +1250,29 @@ export default function App() {
               match={match}
               mySlot={mySlot}
               isMultiplayer={isMultiplayer}
+              isSpectator={isSpectator}
+              spectatorCount={spectatorCount}
+              quickChatTaunts={quickChatTaunts}
               pendingLocks={pendingLocks}
               cameraMode={cameraMode}
               onCycleCamera={() =>
                 setCameraMode((prev) => CAMERA_MODES[(CAMERA_MODES.indexOf(prev) + 1) % CAMERA_MODES.length])
               }
+              canReplay={Boolean(lastReplayBall)}
+              onReplayLastBall={handleReplayLastBall}
               onSubmitMove={handleSubmitMove}
               onSetFieldPreset={handleSetFieldPreset}
               onOpenScorecard={() => setShowScorecardModal(true)}
               onExitMatch={handleExitMatch}
               onSendReaction={handleSendReaction}
+              onSendTaunt={handleSendTaunt}
               reactions={reactions}
               busy={busy || animationHold}
               animationHold={animationHold}
               muted={muted}
               onToggleMute={handleToggleMute}
+              musicOn={musicOn}
+              onToggleMusic={handleToggleMusic}
               commentaryOn={commentaryOn}
               onToggleCommentary={handleToggleCommentary}
               opponentConnected={opponentConnected}
@@ -1230,6 +1362,8 @@ export default function App() {
         <RegistrationModal
           initialMode={registerMode}
           defaultName={teamName.trim() || profile?.displayName || 'My Team'}
+          pitchConditions={pitchConditions}
+          chaosModifiers={chaosModifiers}
           onClose={() => {
             if (waitingRoom) getSocket().emit('room:leave');
             setWaitingRoom(null);
@@ -1238,9 +1372,20 @@ export default function App() {
           onStartLocalOrAI={handleStartLocalOrAI}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
+          onSpectateRoom={handleSpectateRoom}
           waitingRoom={waitingRoom}
           busy={busy}
           error={regError}
+        />
+      )}
+
+      {showQuestsModal && profile && (
+        <DailyQuestsModal
+          profile={profile}
+          streakRewards={streakRewards}
+          onClaimStreak={handleClaimStreak}
+          onClaimQuest={handleClaimQuest}
+          onClose={() => setShowQuestsModal(false)}
         />
       )}
 

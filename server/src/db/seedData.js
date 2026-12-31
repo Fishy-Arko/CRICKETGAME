@@ -1001,3 +1001,38 @@ export const MAX_CARD_LEVEL = 5;
 export function getCardUpgradeCost(currentLevel) {
   return currentLevel >= MAX_CARD_LEVEL ? 0 : currentLevel * 200;
 }
+
+export const PITCH_CONDITIONS = [
+  { id: 'sunny_window',  label: 'Sunny Window',       badge: 'BATTING', desc: 'Dry sunlight — ball flies cleanly!',      sixMod: 0.05, fourMod: 0.06, spinWktMod: 0.00, paceWktMod: -0.02, tint: '#fef3c7' },
+  { id: 'chalk_dusty',   label: 'Chalk Dusty Pitch',  badge: 'SPIN',    desc: 'Heavy chalk dust — spinners rip big!',    sixMod: -0.03, fourMod: -0.02, spinWktMod: 0.075, paceWktMod: 0.00, tint: '#e2e8f0' },
+  { id: 'wet_floor',     label: 'Wet Corridor Floor', badge: 'PACE',    desc: 'Skids fast — pace & swing dominate!',     sixMod: -0.02, fourMod: 0.04, spinWktMod: -0.02, paceWktMod: 0.075, tint: '#bae6fd' },
+  { id: 'exam_tension',  label: 'Exam Hall Tension',  badge: 'SPICY',   desc: 'Deadly silence — every edge carries!',    sixMod: -0.04, fourMod: -0.03, spinWktMod: 0.045, paceWktMod: 0.045, tint: '#fecdd3' },
+];
+
+export const CHAOS_MODIFIERS = [
+  { id: 'turbo_blitz',    label: '1-Over Blitz',    desc: 'Ultra-fast 6-ball shootout!' },
+  { id: 'double_events',  label: '2x Chaos Events', desc: 'Double Teacher, Dog & Bottle raids!' },
+  { id: 'sixes_only',     label: 'Sixes Frenzy',    desc: 'Huge batting power on every swing!' },
+  { id: 'boss_mode',      label: 'DOOM Boss Mode',  desc: 'Face an AI squad led by DOOMARKO!' },
+];
+
+export const DAILY_QUEST_TEMPLATES = [
+  { id: 'hit_sixes',    title: 'Hit 5 Sixes',            goal: 5, reward: 220, metric: 'sixes' },
+  { id: 'take_wickets', title: 'Take 3 Wickets',         goal: 3, reward: 200, metric: 'wickets' },
+  { id: 'spin_wickets', title: 'Take 2 Spin Wickets',    goal: 2, reward: 260, metric: 'spinWickets' },
+  { id: 'win_match',    title: 'Win 1 Match',            goal: 1, reward: 250, metric: 'wins' },
+  { id: 'score_runs',   title: 'Score 50 Total Runs',    goal: 50, reward: 240, metric: 'runs' },
+  { id: 'hit_fours',    title: 'Smash 6 Fours',          goal: 6, reward: 200, metric: 'fours' },
+];
+
+export const LOGIN_STREAK_REWARDS = [100, 140, 180, 220, 280, 360, 500];
+export const MYSTERY_BOX_PRICE = 250;
+
+export const QUICK_CHAT_TAUNTS = [
+  { id: 'chalked',   text: 'Chalked!' },
+  { id: 'principal', text: "Principal's coming!" },
+  { id: 'tooeasy',   text: 'Too easy!' },
+  { id: 'review',    text: 'Review it!' },
+  { id: 'boom',      text: 'I AM DOOM!' },
+  { id: 'gg',        text: 'What a shot!' },
+];

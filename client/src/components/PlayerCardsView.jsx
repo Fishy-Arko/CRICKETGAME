@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { ArrowUpCircle, Coins, Crown, Lock, Users } from 'lucide-react';
 import { PlayerCard } from './PlayerCard.jsx';
+import { PlayerCareerModal } from './PlayerCareerModal.jsx';
 
 export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onBuyCard, onUpgradeCard }) {
   const [filterGender, setFilterGender] = useState('All'); // All | M | F
   const [filterRarity, setFilterRarity] = useState('All');
+  const [careerCard, setCareerCard] = useState(null);
 
   const ownedSet = new Set(profile?.ownedCardIds || []);
   const teamSet = new Set(profile?.activeTeamIds || []);
@@ -123,6 +125,7 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onBuyCa
                   owned={owned}
                   selected={selected}
                   level={cardLevel}
+                  onClick={() => setCareerCard(card)}
                   actionLabel={actionLabel}
                   onAction={onAction}
                   upgradeLabel={upgradeLabel}
@@ -145,6 +148,14 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onBuyCa
           })}
         </div>
       </div>
+
+      {careerCard && (
+        <PlayerCareerModal
+          card={careerCard}
+          stats={profile?.careerStats?.[careerCard.id]}
+          onClose={() => setCareerCard(null)}
+        />
+      )}
     </div>
   );
 }

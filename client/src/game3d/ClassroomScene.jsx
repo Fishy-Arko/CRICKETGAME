@@ -386,7 +386,8 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
   const desiredCam = useMemo(() => new THREE.Vector3(0, 4.8, 12.2), []);
 
   useFrame((state, rawDelta) => {
-    const delta = Math.min(rawDelta, 0.05);
+    const speedScale = animEvent?.slowMo ? 0.38 : 1;
+    const delta = Math.min(rawDelta, 0.05) * speedScale;
     const t = state.clock.getElapsedTime();
     const ev = animEvent?.ball;
 
@@ -754,8 +755,11 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       });
     }
 
-    // Smooth dynamic camera movement
-    if (godBeam && phaseRef.current !== 'idle') {
+    // Smooth dynamic camera movement (incl. Slow-Mo side replay & Final-Ball Thriller zoom!)
+    if (animEvent?.slowMo && phaseRef.current !== 'idle') {
+      desiredCam.set(isPortrait ? 5.8 : 6.2, isPortrait ? 3.2 : 2.8, isPortrait ? -0.8 : -2.2);
+      lookTarget.set(ballRef.current?.position.x * 0.4 || 0, Math.max(0.8, (ballRef.current?.position.y || 1.2) * 0.6), BATTING_Z + 1.2);
+    } else if (godBeam && phaseRef.current !== 'idle') {
       desiredCam.set(Math.sin(t * 1.8) * (isPortrait ? 5.2 : 6.5), isPortrait ? 4.8 : 4.4, isPortrait ? 12.2 : 9.5);
       lookTarget.set(0, isPortrait ? 0.5 : 1.6, BATTING_Z + 1.5);
     } else if (phaseRef.current === 'outcome' && ev?.runs === 6) {
@@ -764,6 +768,9 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
     } else if (phaseRef.current === 'outcome' && ev?.isWicket) {
       desiredCam.set(2.6, 2.5, isPortrait ? 1.5 : -1.8);
       lookTarget.set(0, 0.85, BATTING_Z - 0.5);
+    } else if (sb?.isFinalBallThriller && cameraMode === 'broadcast') {
+      desiredCam.set(Math.sin(t * 0.55) * 0.75, isPortrait ? 4.5 : 3.7, isPortrait ? 11.8 : 9.3);
+      lookTarget.set(0, isPortrait ? -0.1 : 1.5, BATTING_Z + 0.8);
     } else if (cameraMode === 'batting') {
       desiredCam.set(isPortrait ? 0.9 : 1.2, isPortrait ? 2.9 : 2.55, isPortrait ? -10.2 : -8.8);
       lookTarget.set(0, 1.0, 4.5);
@@ -807,8 +814,8 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       <color attach="background" args={[theme.fogColor]} />
       <fog attach="fog" args={[theme.fogColor, 18, 44]} />
 
-      {/* Lighting (flickers dramatically during POWER_CUT events!) */}
-      <ambientLight color={theme.ambient} intensity={powerFlicker ? 0.22 : theme.ambientIntensity} />
+      {/* Lighting (flickers dramatically during POWER_CUT & subtly shifts with Pitch Condition!) */}
+      <ambientLight color={match?.pitchCondition?.tint || theme.ambient} intensity={powerFlicker ? 0.22 : theme.ambientIntensity} />
       <directionalLight
         position={[-10, 13, 8]}
         color={theme.sunColor}
@@ -1055,10 +1062,21 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
 
       {/* ==================== CRICKET PITCH ==================== */}
       <group position={[0, 0.02, 0]}>
-        {/* Coir cricket mat pitch */}
+        {/* Coir cricket mat pitch (shifts look for Chalk Dusty / Wet Floor!) */}
         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[2.9, 13.8]} />
-          <meshStandardMaterial color="#c9b489" roughness={0.92} />
+          <meshStandardMaterial
+            color={
+              match?.pitchCondition?.id === 'chalk_dusty'
+                ? '#d6d3d1'
+                : match?.pitchCondition?.id === 'wet_floor'
+                  ? '#7c8b78'
+                  : match?.pitchCondition?.id === 'exam_tension'
+                    ? '#bfa58e'
+                    : '#c9b489'
+            }
+            roughness={match?.pitchCondition?.id === 'wet_floor' ? 0.38 : 0.92}
+          />
         </mesh>
         {/* Pitch inner strip highlight */}
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]} receiveShadow>
@@ -1311,6 +1329,17 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           <ringGeometry args={[1.05, 1.38, 32]} />
           <meshBasicMaterial color="#fde047" transparent opacity={0.82} side={2} />
         </mesh>
+      )}
+
+      {/* ON-FIRE Hot-Streak Aura Ring around Striker! */}
+      {sb?.batterOnFire && !godBeam && (
+        <group position={[0.38, 0.06, BATTING_Z + 0.25]}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.72, 1.02, 24]} />
+            <meshBasicMaterial color="#f97316" transparent opacity={0.88} side={2} />
+          </mesh>
+          <pointLight color="#f97316" intensity={3.2} distance={5} />
+        </group>
       )}
 
       {/* GODARKO Royal Spotlight Column */}

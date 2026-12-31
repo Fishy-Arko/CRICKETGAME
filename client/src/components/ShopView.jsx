@@ -8,17 +8,34 @@ export function ShopView({
   cards = [],
   godarkoCard = null,
   shreyanCard = null,
+  mysteryBoxPrice = 250,
   onRedeemCode,
   onBuyItem,
   onBuyCard,
+  onOpenCrate,
   onEquipTheme,
   onEquipCosmetic,
   onEquipAbility,
 }) {
   const [vaultCode, setVaultCode] = useState('');
   const [vaultBusy, setVaultBusy] = useState(false);
+  const [crateBusy, setCrateBusy] = useState(false);
+  const [crateReward, setCrateReward] = useState(null);
   const [toast, setToast] = useState(null);
   const [category, setCategory] = useState('all');
+
+  const handleOpenCrate = async () => {
+    if (!onOpenCrate) return;
+    setCrateBusy(true);
+    try {
+      const res = await onOpenCrate();
+      setCrateReward(res.reward);
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setCrateBusy(false);
+    }
+  };
 
   const showToast = (text, tone = 'success') => {
     setToast({ text, tone });
@@ -100,6 +117,34 @@ export function ShopView({
             {toast.text}
           </div>
         )}
+
+        {/* ==================== MYSTERY CHALK BOX CRATE ==================== */}
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-cyan-300/60 bg-gradient-to-r from-cyan-900/70 via-indigo-950/85 to-purple-900/70 p-4 shadow-xl sm:p-5">
+          <div className="flex items-center gap-3.5">
+            <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-cyan-400/20 text-cyan-200 ${crateBusy ? 'animate-bounce' : ''}`}>
+              <Package className="h-8 w-8" />
+            </div>
+            <div>
+              <div className="text-[10px] font-black uppercase tracking-[0.2em] text-cyan-300">Shop Crate</div>
+              <h3 className="font-display text-xl font-black text-white">Mystery Chalk Box</h3>
+              <p className="text-xs text-slate-200/85">Win random cosmetics, themes, card level-ups, or up to 700 Chalk Coins!</p>
+            </div>
+          </div>
+          <div className="flex flex-col items-end gap-2">
+            <button
+              disabled={crateBusy}
+              onClick={handleOpenCrate}
+              className="rounded-2xl bg-gradient-to-r from-cyan-300 via-sky-400 to-amber-300 px-5 py-2.5 font-display text-sm font-black text-slate-950 shadow-lg transition hover:brightness-110 active:scale-95 disabled:opacity-60"
+            >
+              {crateBusy ? 'Opening...' : profile?.infiniteCoins ? 'Open Box (FREE ∞)' : `Open Box (${mysteryBoxPrice}c)`}
+            </button>
+            {crateReward && (
+              <div className="animate-pop-in rounded-xl border border-yellow-300/70 bg-slate-950/85 px-3 py-1.5 text-right text-xs font-extrabold text-yellow-200">
+                🎉 {crateReward.title} <span className="block text-[10px] font-semibold text-slate-300">{crateReward.desc}</span>
+              </div>
+            )}
+          </div>
+        </section>
 
         {/* ==================== SECRET LEGENDARY VAULT (GODARKO + SHREYAN PANDA) ==================== */}
         <section className="godarko-foil relative overflow-hidden rounded-3xl border-2 border-yellow-300 p-5 shadow-[0_0_50px_rgba(168,85,247,0.4)] sm:p-6">

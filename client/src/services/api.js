@@ -71,6 +71,24 @@ export const api = {
       body: JSON.stringify({ profileId: getProfileId(), cardId }),
     }),
 
+  openCrate: () =>
+    request('/api/shop/open-crate', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId() }),
+    }),
+
+  claimStreak: () =>
+    request('/api/quests/claim-streak', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId() }),
+    }),
+
+  claimQuest: (questId) =>
+    request('/api/quests/claim', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), questId }),
+    }),
+
   redeemCode: (code) =>
     request('/api/shop/redeem-code', {
       method: 'POST',

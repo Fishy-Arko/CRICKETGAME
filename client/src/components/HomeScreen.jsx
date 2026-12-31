@@ -1,5 +1,5 @@
 import React from 'react';
-import { Crown, Globe, Play, ShoppingBag, Swords, Trophy, Users, ArrowRight } from 'lucide-react';
+import { CalendarCheck, Crown, Globe, Music, Play, ShoppingBag, Swords, Trophy, Users, ArrowRight } from 'lucide-react';
 
 export function HomeScreen({
   profile,
@@ -11,12 +11,19 @@ export function HomeScreen({
   onOpenRegister,
   onStartTournament,
   onSetTeamKit,
+  onOpenQuests,
+  musicOn = false,
+  onToggleMusic,
   onNavigate,
 }) {
   const ready = teamName.trim().length > 0;
   const activeCup = profile?.tournament?.active ? profile.tournament : null;
   const nextRoundNum = activeCup ? Math.max(1, Math.min(3, Number(activeCup.round) || 1)) : 1;
   const nextRoundCfg = tournamentRounds[nextRoundNum - 1] || { stage: 'Quarterfinal', opponentName: 'Backbench XI' };
+  const today = new Date().toISOString().slice(0, 10);
+  const hasQuestAlert =
+    profile?.loginStreak?.lastClaimDate !== today ||
+    (profile?.dailyQuests?.quests || []).some((q) => q.progress >= q.goal && !q.claimed);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between overflow-y-auto p-3 pt-16 sm:p-8 sm:pt-24">
@@ -170,6 +177,14 @@ export function HomeScreen({
         {/* Quick nav pills */}
         <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
           <button
+            onClick={onOpenQuests}
+            className="glass-dark relative inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold text-amber-200 transition hover:bg-white/15"
+          >
+            <CalendarCheck className="h-3.5 w-3.5 text-amber-300" />
+            Daily Quests
+            {hasQuestAlert && <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />}
+          </button>
+          <button
             onClick={() => onNavigate('cards')}
             className="glass-dark inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold text-slate-100 transition hover:bg-white/15"
           >
@@ -185,8 +200,19 @@ export function HomeScreen({
             ) : (
               <ShoppingBag className="h-3.5 w-3.5 text-fuchsia-300" />
             )}
-            Classroom Shop {profile?.godarkoUnlocked ? '• DOOMARKO Ready' : '• Secret Vault'}
+            Shop {profile?.godarkoUnlocked ? '• DOOMARKO' : '• Vault'}
           </button>
+          {onToggleMusic && (
+            <button
+              onClick={onToggleMusic}
+              className={`glass-dark inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition hover:bg-white/15 ${
+                musicOn ? 'text-amber-300' : 'text-slate-300'
+              }`}
+            >
+              <Music className="h-3.5 w-3.5" />
+              {musicOn ? 'Music ON' : 'Music'}
+            </button>
+          )}
         </div>
       </div>
     </div>

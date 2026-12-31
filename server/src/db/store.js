@@ -136,6 +136,9 @@ class DataStore {
       cardLevels: {},
       achievements: [],
       tournament: { active: false, round: 1, completedCups: 0, maxOvers: 3 },
+      dailyQuests: { date: '', quests: [] },
+      loginStreak: { days: 0, lastClaimDate: '' },
+      careerStats: {},
       wins: 0,
       losses: 0,
       ties: 0,
@@ -212,6 +215,9 @@ class DataStore {
       if (!p.cardLevels || typeof p.cardLevels !== 'object') p.cardLevels = {};
       if (!Array.isArray(p.achievements)) p.achievements = [];
       if (!p.tournament) p.tournament = { active: false, round: 1, completedCups: 0, maxOvers: 3 };
+      if (!p.dailyQuests || !Array.isArray(p.dailyQuests.quests)) p.dailyQuests = { date: '', quests: [] };
+      if (!p.loginStreak || typeof p.loginStreak !== 'object') p.loginStreak = { days: 0, lastClaimDate: '' };
+      if (!p.careerStats || typeof p.careerStats !== 'object') p.careerStats = {};
       if (displayName && displayName.trim()) {
         p.displayName = sanitizeName(displayName, p.displayName);
         p.updatedAt = new Date().toISOString();
@@ -241,6 +247,9 @@ class DataStore {
       cardLevels: row.card_levels || {},
       achievements: Array.isArray(row.achievements) ? row.achievements : [],
       tournament: row.tournament || { active: false, round: 1, completedCups: 0, maxOvers: 3 },
+      dailyQuests: row.daily_quests || { date: '', quests: [] },
+      loginStreak: row.login_streak || { days: 0, lastClaimDate: '' },
+      careerStats: row.career_stats || {},
       wins: row.wins,
       losses: row.losses,
       ties: row.ties,
@@ -278,6 +287,9 @@ class DataStore {
         card_levels: profile.cardLevels || {},
         achievements: profile.achievements || [],
         tournament: profile.tournament || { active: false, round: 1, completedCups: 0, maxOvers: 3 },
+        daily_quests: profile.dailyQuests || { date: '', quests: [] },
+        login_streak: profile.loginStreak || { days: 0, lastClaimDate: '' },
+        career_stats: profile.careerStats || {},
         wins: profile.wins,
         losses: profile.losses,
         ties: profile.ties,

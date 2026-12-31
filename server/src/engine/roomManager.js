@@ -95,6 +95,7 @@ class RoomManager {
       match: room.match ? buildClientView(room.match) : null,
       moveSeq: room.moveSeq,
       pendingLocks: [Boolean(room.pendingMoves[0]), Boolean(room.pendingMoves[1])],
+      spectatorCount: room.spectators ? room.spectators.size : 0,
       rematchVotes: [...room.rematchVotes],
       updatedAt: room.updatedAt,
     };
@@ -173,6 +174,7 @@ class RoomManager {
             match: null,
             moveSeq: 1,
             pendingMoves: { 0: null, 1: null },
+            spectators: new Set(),
             rematchVotes: new Set(),
           };
 
@@ -520,18 +522,38 @@ class RoomManager {
         ack({ ok: true });
       });
 
-      // Fun classroom reactions (chalk clap, drumroll, wow)
+      // Explicit Spectator join (friends sit in the classroom desks & watch live!)
+      socket.on('room:spectate', (payload = {}, ack = () => {}) => {
+        const roomCode = String(payload.roomCode || '').trim().toUpperCase();
+        const room = this.getRoom(roomCode);
+        if (!room) return ack({ ok: false, error: 'Room not found. Check the 6-character code.' });
+        if (!room.spectators) room.spectators = new Set();
+        const specName = sanitizeName(payload.playerName, 'Spectator');
+        room.spectators.add(socket.id);
+        this.socketToRoom.set(socket.id, { roomCode, slot: -1, spectatorName: specName });
+        socket.join(roomCode);
+        const state = this.publicRoomState(room);
+        io.to(roomCode).emit('room:update', state);
+        ack({ ok: true, roomCode, isSpectator: true, room: state });
+      });
+
+      // Fun classroom reactions + quick-chat banter!
       socket.on('room:reaction', (payload = {}) => {
         const ctx = this.socketToRoom.get(socket.id);
         if (!ctx) return;
         const room = this.getRoom(ctx.roomCode);
         if (!room) return;
         const allowed = new Set(['👏', '🔥', '😮', '🏏', '💀', '👑', '🎯', '😂']);
-        const emoji = allowed.has(payload.emoji) ? payload.emoji : '👏';
+        const allowedTaunts = new Set(['Chalked!', "Principal's coming!", 'Too easy!', 'Review it!', 'I AM DOOM!', 'What a shot!']);
+        const emoji = payload.text && allowedTaunts.has(payload.text)
+          ? payload.text
+          : allowed.has(payload.emoji) ? payload.emoji : '👏';
+        const senderName = ctx.slot >= 0 ? (room.players[ctx.slot]?.name || 'Player') : (`👀 ${ctx.spectatorName || 'Spectator'}`);
         io.to(room.roomCode).emit('room:reaction', {
           slot: ctx.slot,
-          name: room.players[ctx.slot]?.name || 'Player',
+          name: senderName,
           emoji,
+          isTaunt: Boolean(payload.text && allowedTaunts.has(payload.text)),
           at: Date.now(),
         });
       });
@@ -577,12 +599,17 @@ class RoomManager {
 
     const room = this.getRoom(ctx.roomCode);
     if (!room) return;
+    socket.leave(room.roomCode);
+    if (ctx.slot === -1) {
+      room.spectators?.delete(socket.id);
+      io.to(room.roomCode).emit('room:update', this.publicRoomState(room));
+      return;
+    }
     const player = room.players[ctx.slot];
     if (!player) return;
 
     player.connected = false;
     room.updatedAt = Date.now();
-    socket.leave(room.roomCode);
 
     io.to(room.roomCode).emit('player:disconnected', {
       slot: ctx.slot,

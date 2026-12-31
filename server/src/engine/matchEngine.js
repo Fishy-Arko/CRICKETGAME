@@ -1,4 +1,4 @@
-import { BASE_PLAYER_CARDS, DELIVERIES, getDeliveriesForStyle, SHOTS } from '../db/seedData.js';
+import { BASE_PLAYER_CARDS, DELIVERIES, getDeliveriesForStyle, PITCH_CONDITIONS, SHOTS } from '../db/seedData.js';
 import { clamp, generateId, sanitizeName } from '../utils/security.js';
 
 export const MAX_OVERS = 5;
@@ -188,11 +188,17 @@ export function createMatch({
   mode = 'ai',
   aiDifficulty = 'Medium',
   maxOvers = MAX_OVERS,
+  chaosRules = [],
+  pitchCondition = null,
   player1,
   player2,
   roomCode = null,
 }) {
   const safeOvers = clamp(Math.round(Number(maxOvers) || MAX_OVERS), 1, 20);
+  const pickedPitch =
+    PITCH_CONDITIONS.find((p) => p.id === pitchCondition) ||
+    PITCH_CONDITIONS[Math.floor(Math.random() * PITCH_CONDITIONS.length)];
+  const safeChaosRules = Array.isArray(chaosRules) ? [...new Set(chaosRules)] : [];
   const p1Name = sanitizeName(player1?.name, 'Team Alpha');
   const p2Name = sanitizeName(player2?.name, mode === 'ai' ? 'AI' : 'Team Bravo');
   const p1God = Boolean(player1?.godarkoUnlocked);
@@ -235,6 +241,8 @@ export function createMatch({
     aiDifficulty: mode === 'ai' ? aiDifficulty : null,
     maxOvers: safeOvers,
     maxLegalBalls: safeOvers * BALLS_PER_OVER,
+    chaosRules: safeChaosRules,
+    pitchCondition: pickedPitch,
     theme: player1?.selectedTheme || 'classic_green',
     status: 'toss',
     players: [p1, p2],
@@ -641,8 +649,9 @@ function maybePickUnexpectedEvent(match, isGodarkoEvent, hasChaos, hasMilestone)
   const used = new Set(match.triggeredEvents);
   const available = UNEXPECTED_EVENTS.filter((ev) => !used.has(ev.type));
   if (available.length === 0) return null;
-  // Higher chance (~28%) so players experience hilarious unique events every match, strictly ONCE per match each!
-  if (Math.random() > 0.28) return null;
+  // Higher chance (~28%, or ~55% in 2x Chaos Events mode!) strictly ONCE per match each!
+  const eventChance = Array.isArray(match.chaosRules) && match.chaosRules.includes('double_events') ? 0.55 : 0.28;
+  if (Math.random() > eventChance) return null;
   const chosen = pickRandom(available);
   match.triggeredEvents.push(chosen.type);
   return {
@@ -899,6 +908,17 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     wicketType = 'DOOMARKO Shatter';
   } else {
     // Standard outcome engine (also used when Legendary SHREYAN PANDA hunts GODARKO!)
+    const pitchCfg = match.pitchCondition || PITCH_CONDITIONS[0];
+    const isSpinDelivery = ['Googly', 'Doosra', 'Leg Spin', 'Off Spin'].includes(delivery);
+    const pitchWktMod = isSpinDelivery ? (pitchCfg.spinWktMod || 0) : (pitchCfg.paceWktMod || 0);
+    const sixesFrenzy = Array.isArray(match.chaosRules) && match.chaosRules.includes('sixes_only');
+    // "On Fire" hot-streak when batter hits 2+ boundaries in a row!
+    const batterOnFire = (innings.consecutiveSixes || 0) + (innings.consecutiveFours || 0) >= 2;
+    const onFireBonus = batterOnFire ? 0.08 : 0;
+    // Bowler fatigue when bowling 12+ balls (or >40% of match overs)!
+    const curBowlerBalls = innings.bowlingStats[innings.bowlerSlot]?.balls || 0;
+    const fatiguePenalty = curBowlerBalls >= Math.max(12, Math.floor((match.maxLegalBalls || 30) * 0.45)) ? 0.05 : 0;
+
     const statDiff = (batter.batting - bowler.bowling) / 100;
     const slayerWicketBoost = isGodarkoSlayerDuel ? 0.14 : 0;
     const fieldFactor = (fielder.fielding - 60) / 100;
@@ -949,24 +969,31 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
           statDiff * 0.16 +
           matchup * 0.45 +
           batAbilityBonus +
+          onFireBonus +
+          fatiguePenalty +
+          (pitchCfg.sixMod || 0) +
+          (sixesFrenzy ? 0.24 : 0) +
           (predictionCorrect ? 0.16 : -0.05) +
           (timingAccuracy - 0.5) * 0.30 +
           (wasFreeHit ? 0.18 : 0) -
           bowlDeceptionBonus * 0.5,
         0.06,
-        0.66
+        0.82
       );
       const outChance = wasFreeHit ? 0 : clamp(
         0.28 +
           slayerWicketBoost +
           fieldCfg.wicketMod +
+          pitchWktMod -
+          fatiguePenalty * 0.6 +
           bowlDeceptionBonus +
           Math.max(0, -matchup) * 0.45 -
           statDiff * 0.12 -
           batSafetyBonus +
+          (sixesFrenzy ? -0.10 : 0) +
           (predictionCorrect ? -0.09 : 0.04) +
           (0.5 - timingAccuracy) * 0.22,
-        0.16,
+        0.08,
         0.54
       );
       const roll = Math.random();
@@ -996,6 +1023,8 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
         baseWicketRisk +
           slayerWicketBoost +
           fieldCfg.wicketMod +
+          pitchWktMod -
+          fatiguePenalty * 0.5 +
           bowlDeceptionBonus +
           Math.max(0, -matchup) * 0.50 -
           statDiff * 0.14 -
@@ -1021,12 +1050,15 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
             statDiff * 0.30 +
             matchup * 0.8 +
             batAbilityBonus +
-            (shot === 'Four' ? fieldCfg.fourMod : 0) -
+            onFireBonus +
+            fatiguePenalty +
+            (shot === 'Four' ? fieldCfg.fourMod + (pitchCfg.fourMod || 0) : 0) +
+            (sixesFrenzy ? 0.14 : 0) -
             bowlDeceptionBonus * 0.55 +
             (predictionCorrect ? 0.20 : -0.04) +
             (timingAccuracy - 0.5) * 0.40,
           0.10,
-          0.92
+          0.95
         );
         const r = Math.random();
         if (shot === 'Defend') {
@@ -1500,6 +1532,10 @@ export function buildClientView(match) {
       canReviewDrs: Boolean(activeInn.lastWicketDrs && activeInn.drsReviews > 0),
       brokenWindows: activeInn.brokenWindows || 0,
       consecutiveSixes: activeInn.consecutiveSixes || 0,
+      consecutiveFours: activeInn.consecutiveFours || 0,
+      batterOnFire: (activeInn.consecutiveSixes || 0) + (activeInn.consecutiveFours || 0) >= 2,
+      bowlerFatigued: (activeInn.bowlingStats[activeInn.bowlerSlot]?.balls || 0) >= Math.max(12, Math.floor((matchMaxBalls || 30) * 0.45)),
+      isFinalBallThriller: activeInn.target !== null && ballsRemaining <= 6 && runsNeeded !== null && runsNeeded > 0 && runsNeeded <= 14,
       lastBowlerSlot: activeInn.lastBowlerSlot,
       openerCandidates,
       availableBatters: activeInn.battingStats
@@ -1520,6 +1556,8 @@ export function buildClientView(match) {
     mode: match.mode,
     aiDifficulty: match.aiDifficulty,
     maxOvers: match.maxOvers ?? MAX_OVERS,
+    chaosRules: match.chaosRules || [],
+    pitchCondition: match.pitchCondition || PITCH_CONDITIONS[0],
     isSuperOver: Boolean(match.isSuperOver),
     superOverPhase: match.superOverPhase || 0,
     isTournament: Boolean(match.isTournament),

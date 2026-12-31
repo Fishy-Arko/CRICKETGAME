@@ -4,10 +4,16 @@ import { db } from '../db/store.js';
 import {
   ACHIEVEMENTS,
   BASE_PLAYER_CARDS,
+  CHAOS_MODIFIERS,
+  DAILY_QUEST_TEMPLATES,
   DELIVERIES,
   getCardUpgradeCost,
+  LOGIN_STREAK_REWARDS,
   MAX_CARD_LEVEL,
+  MYSTERY_BOX_PRICE,
   PACE_DELIVERIES,
+  PITCH_CONDITIONS,
+  QUICK_CHAT_TAUNTS,
   SHOP_ITEMS,
   SHOTS,
   SPIN_DELIVERIES,
@@ -71,6 +77,86 @@ function applyCardLevelBoost(card, cardLevels = {}) {
   };
 }
 
+function todayIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function ensureDailyQuests(profile) {
+  const today = todayIso();
+  if (!profile.dailyQuests || profile.dailyQuests.date !== today || !Array.isArray(profile.dailyQuests.quests) || profile.dailyQuests.quests.length === 0) {
+    const pool = [...DAILY_QUEST_TEMPLATES].sort(() => Math.random() - 0.5).slice(0, 3);
+    profile.dailyQuests = {
+      date: today,
+      quests: pool.map((q) => ({ ...q, progress: 0, claimed: false })),
+    };
+    return true;
+  }
+  return false;
+}
+
+function progressDailyQuests(profile, deltas = {}) {
+  ensureDailyQuests(profile);
+  let changed = false;
+  for (const q of profile.dailyQuests.quests) {
+    if (q.claimed) continue;
+    const inc = Number(deltas[q.metric] || 0);
+    if (inc > 0 && q.progress < q.goal) {
+      q.progress = Math.min(q.goal, q.progress + inc);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function updateCareerStatsFromMatch(profile, match, slot = 0) {
+  if (!profile.careerStats || typeof profile.careerStats !== 'object') profile.careerStats = {};
+  const team = match.players?.[slot];
+  if (!team?.squad) return;
+
+  const seenCard = new Set();
+  for (const inn of match.innings || []) {
+    if (!inn) continue;
+    if (inn.battingIdx === slot) {
+      for (const b of inn.battingStats || []) {
+        if (!b.didBat) continue;
+        const cardId = team.squad[b.slot]?.cardId;
+        if (!cardId) continue;
+        if (!profile.careerStats[cardId]) {
+          profile.careerStats[cardId] = { matches: 0, runs: 0, balls: 0, fours: 0, sixes: 0, fifties: 0, hundreds: 0, highScore: 0, wickets: 0, runsConceded: 0, ballsBowled: 0, bestWickets: 0, bestRuns: 0 };
+        }
+        const st = profile.careerStats[cardId];
+        if (!seenCard.has(cardId)) { st.matches += 1; seenCard.add(cardId); }
+        st.runs += b.runs;
+        st.balls += b.balls;
+        st.fours += b.fours;
+        st.sixes += b.sixes;
+        if (b.runs >= 100) st.hundreds += 1;
+        else if (b.runs >= 50) st.fifties += 1;
+        if (b.runs > st.highScore) st.highScore = b.runs;
+      }
+    }
+    if (inn.bowlingIdx === slot) {
+      for (const bw of inn.bowlingStats || []) {
+        if (bw.balls <= 0) continue;
+        const cardId = team.squad[bw.slot]?.cardId;
+        if (!cardId) continue;
+        if (!profile.careerStats[cardId]) {
+          profile.careerStats[cardId] = { matches: 0, runs: 0, balls: 0, fours: 0, sixes: 0, fifties: 0, hundreds: 0, highScore: 0, wickets: 0, runsConceded: 0, ballsBowled: 0, bestWickets: 0, bestRuns: 0 };
+        }
+        const st = profile.careerStats[cardId];
+        if (!seenCard.has(cardId)) { st.matches += 1; seenCard.add(cardId); }
+        st.wickets += bw.wickets;
+        st.runsConceded += bw.runsConceded;
+        st.ballsBowled += bw.balls;
+        if (bw.wickets > st.bestWickets || (bw.wickets === st.bestWickets && bw.runsConceded < st.bestRuns)) {
+          st.bestWickets = bw.wickets;
+          st.bestRuns = bw.runsConceded;
+        }
+      }
+    }
+  }
+}
+
 function awardAchievement(profile, achievementId) {
   if (!Array.isArray(profile.achievements)) profile.achievements = [];
   if (profile.achievements.includes(achievementId)) return null;
@@ -118,6 +204,9 @@ apiRouter.get('/meta', (_req, res) => {
 apiRouter.post('/profile/init', async (req, res) => {
   try {
     const profile = await db.getOrCreateProfile(req.body?.profileId, req.body?.displayName);
+    if (ensureDailyQuests(profile)) {
+      await db.saveProfile(profile);
+    }
     const cards = await db.getAllCardsForProfile(profile.id);
     const visibleCards = cards
       .filter((c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked))
@@ -130,6 +219,11 @@ apiRouter.post('/profile/init', async (req, res) => {
       achievementsCatalog: ACHIEVEMENTS,
       tournamentRounds: TOURNAMENT_ROUNDS,
       kitPresets: TEAM_KIT_PRESETS,
+      pitchConditions: PITCH_CONDITIONS,
+      chaosModifiers: CHAOS_MODIFIERS,
+      quickChatTaunts: QUICK_CHAT_TAUNTS,
+      streakRewards: LOGIN_STREAK_REWARDS,
+      mysteryBoxPrice: MYSTERY_BOX_PRICE,
       dbMode: db.getDbMode(),
     });
   } catch (err) {
@@ -522,6 +616,93 @@ apiRouter.post('/shop/redeem-code', async (req, res) => {
   }
 });
 
+// Daily Login Streak claim (Day 1 -> Day 7)
+apiRouter.post('/quests/claim-streak', async (req, res) => {
+  try {
+    const profile = await db.getOrCreateProfile(req.body?.profileId);
+    const today = todayIso();
+    if (!profile.loginStreak) profile.loginStreak = { days: 0, lastClaimDate: '' };
+    if (profile.loginStreak.lastClaimDate === today) {
+      return res.status(400).json({ error: 'Today\'s login streak reward is already claimed!' });
+    }
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const nextDay = profile.loginStreak.lastClaimDate === yesterday
+      ? (profile.loginStreak.days % 7) + 1
+      : 1;
+    const reward = LOGIN_STREAK_REWARDS[nextDay - 1] || 100;
+    profile.loginStreak = { days: nextDay, lastClaimDate: today };
+    if (!profile.infiniteCoins) profile.chalkCoins += reward;
+    await db.saveProfile(profile);
+    res.json({ ok: true, day: nextDay, reward, profile });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Claim a completed Daily Classroom Quest
+apiRouter.post('/quests/claim', async (req, res) => {
+  try {
+    const { profileId, questId } = req.body || {};
+    const profile = await db.getOrCreateProfile(profileId);
+    ensureDailyQuests(profile);
+    const quest = profile.dailyQuests.quests.find((q) => q.id === questId);
+    if (!quest) return res.status(404).json({ error: 'Quest not found.' });
+    if (quest.claimed) return res.status(400).json({ error: 'Already claimed!' });
+    if (quest.progress < quest.goal) return res.status(400).json({ error: `Progress: ${quest.progress}/${quest.goal}` });
+    quest.claimed = true;
+    if (!profile.infiniteCoins) profile.chalkCoins += quest.reward;
+    await db.saveProfile(profile);
+    res.json({ ok: true, reward: quest.reward, quest, profile });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Open a Mystery Chalk Box crate (random cosmetic, card level-up, or bonus Chalk Coins!)
+apiRouter.post('/shop/open-crate', async (req, res) => {
+  try {
+    const profile = await db.getOrCreateProfile(req.body?.profileId);
+    if (!profile.infiniteCoins && profile.chalkCoins < MYSTERY_BOX_PRICE) {
+      return res.status(400).json({ error: `Need ${MYSTERY_BOX_PRICE} Chalk Coins to open a Mystery Chalk Box.` });
+    }
+    if (!profile.infiniteCoins) profile.chalkCoins -= MYSTERY_BOX_PRICE;
+
+    const allCards = await db.getAllCardsForProfile(profile.id);
+    const unownedShop = SHOP_ITEMS.filter(
+      (i) => !i.isSecretLocked && (i.category === 'cosmetic' || i.category === 'theme') && !profile.ownedItemIds.includes(i.id)
+    );
+    const upgradeable = allCards.filter(
+      (c) => !c.isGodarko && (profile.ownedCardIds.includes(c.id) || (c.isShreyanLegend && profile.shreyanUnlocked)) && (profile.cardLevels?.[c.id] || 1) < MAX_CARD_LEVEL
+    );
+
+    const roll = Math.random();
+    let reward = null;
+    if (roll < 0.35 && unownedShop.length > 0) {
+      const picked = unownedShop[Math.floor(Math.random() * unownedShop.length)];
+      profile.ownedItemIds.push(picked.id);
+      reward = { type: 'item', rarity: picked.rarity || 'Rare', title: picked.name, desc: picked.description, item: picked };
+    } else if (roll < 0.72 && upgradeable.length > 0) {
+      const picked = upgradeable[Math.floor(Math.random() * upgradeable.length)];
+      if (!profile.cardLevels) profile.cardLevels = {};
+      const nextLv = (profile.cardLevels[picked.id] || 1) + 1;
+      profile.cardLevels[picked.id] = nextLv;
+      reward = { type: 'levelup', rarity: 'Epic', title: `${picked.name} → Lv ${nextLv}!`, desc: '+2 BAT / BOWL / FLD permanent boost!', cardId: picked.id };
+    } else {
+      const bonus = [180, 260, 350, 480, 700][Math.floor(Math.random() * 5)];
+      if (!profile.infiniteCoins) profile.chalkCoins += bonus;
+      reward = { type: 'coins', rarity: bonus >= 480 ? 'Legendary' : bonus >= 350 ? 'Epic' : 'Rare', title: `+${bonus} Chalk Coins!`, desc: 'Bonus Chalk Jackpot inside the box!' };
+    }
+
+    await db.saveProfile(profile);
+    const visibleCards = allCards
+      .filter((c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked))
+      .map((c) => applyCardLevelBoost(c, profile.cardLevels));
+    res.json({ ok: true, reward, profile, cards: visibleCards });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 apiRouter.get('/leaderboard', async (_req, res) => {
   try {
     const leaders = await db.getLeaderboard();
@@ -537,14 +718,17 @@ apiRouter.get('/leaderboard', async (_req, res) => {
 
 apiRouter.post('/match/create', async (req, res) => {
   try {
-    const { profileId, mode = 'ai', aiDifficulty = 'Medium', maxOvers = 5, player1Name, player2Name, player1TeamIds } = req.body || {};
+    const { profileId, mode = 'ai', aiDifficulty = 'Medium', maxOvers = 5, player1Name, player2Name, player1TeamIds, chaosRules = [], pitchCondition = null } = req.body || {};
     const validMode = mode === 'local' ? 'local' : 'ai';
     const validDiff = ['Easy', 'Medium', 'Hard', 'Legendary'].includes(aiDifficulty) ? aiDifficulty : 'Medium';
+    const safeChaos = Array.isArray(chaosRules) ? chaosRules.filter((r) => CHAOS_MODIFIERS.some((m) => m.id === r)) : [];
+    const effectiveOvers = safeChaos.includes('turbo_blitz') ? 1 : maxOvers;
+    const bossMode = validMode === 'ai' && safeChaos.includes('boss_mode');
 
     const profile = await db.getOrCreateProfile(profileId, player1Name);
     const p1Squad = await buildSquadForProfile(profile, player1TeamIds);
 
-    // AI picks a balanced 11 from the official 21-player starter roster
+    // AI picks a balanced 11 from the official 21-player starter roster (or Boss DOOMARKO squad!)
     const aiSquad = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend)
       .sort(() => Math.random() - 0.5)
       .slice(0, 11);
@@ -552,7 +736,9 @@ apiRouter.post('/match/create', async (req, res) => {
     const match = createMatch({
       mode: validMode,
       aiDifficulty: validDiff,
-      maxOvers,
+      maxOvers: effectiveOvers,
+      chaosRules: safeChaos,
+      pitchCondition,
       player1: {
         profileId: profile.id,
         name: sanitizeName(player1Name, profile.displayName),
@@ -567,9 +753,9 @@ apiRouter.post('/match/create', async (req, res) => {
       },
       player2: {
         profileId: null,
-        name: validMode === 'ai' ? 'AI' : sanitizeName(player2Name, 'Team 2'),
-        teamColor: '#dc2626',
-        godarkoUnlocked: false,
+        name: bossMode ? 'DOOM BOSS XI' : validMode === 'ai' ? 'AI' : sanitizeName(player2Name, 'Team 2'),
+        teamColor: bossMode ? '#581c87' : '#dc2626',
+        godarkoUnlocked: bossMode,
         shreyanUnlocked: false,
         squad: aiSquad,
       },
@@ -723,14 +909,21 @@ apiRouter.post('/match/:matchId/ball', async (req, res) => {
         for (const inn of match.innings) {
           if (!inn) continue;
           if (inn.battingIdx === 0) {
+            const sixesInInn = inn.allBalls.filter((b) => b.runs === 6 && !b.isExtra).length;
+            const foursInInn = inn.allBalls.filter((b) => b.runs === 4 && !b.isExtra).length;
             profile.totalRuns += inn.runs;
             profile.highestScore = Math.max(profile.highestScore, inn.runs);
-            profile.sixesHit += inn.allBalls.filter((b) => b.runs === 6 && !b.isExtra).length;
+            profile.sixesHit += sixesInInn;
+            progressDailyQuests(profile, { runs: inn.runs, sixes: sixesInInn, fours: foursInInn });
           }
           if (inn.bowlingIdx === 0) {
             profile.totalWickets += inn.wickets;
+            const spinWkts = inn.allBalls.filter((b) => b.isWicket && b.wicketType !== 'Run Out' && ['Googly', 'Doosra', 'Leg Spin', 'Off Spin'].includes(b.delivery)).length;
+            progressDailyQuests(profile, { wickets: inn.wickets, spinWickets: spinWkts });
           }
         }
+        if (won) progressDailyQuests(profile, { wins: 1 });
+        updateCareerStatsFromMatch(profile, match, 0);
         await db.saveProfile(profile);
         updatedProfile = profile;
       }

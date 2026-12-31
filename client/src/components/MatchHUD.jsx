@@ -10,6 +10,8 @@ import {
   LogOut,
   Mic,
   MicOff,
+  Music,
+  RotateCcw,
   Smile,
   Target,
   CheckCircle2,
@@ -24,19 +26,27 @@ export function MatchHUD({
   match,
   mySlot = 0,
   isMultiplayer = false,
+  isSpectator = false,
+  spectatorCount = 0,
+  quickChatTaunts = [],
   pendingLocks = [false, false],
   cameraMode,
   onCycleCamera,
+  onReplayLastBall,
+  canReplay = false,
   onSubmitMove,
   onSetFieldPreset,
   onOpenScorecard,
   onExitMatch,
   onSendReaction,
+  onSendTaunt,
   reactions = [],
   busy = false,
   animationHold = false,
   muted = false,
   onToggleMute,
+  musicOn = false,
+  onToggleMusic,
   commentaryOn = true,
   onToggleCommentary,
   opponentConnected = true,
@@ -222,6 +232,25 @@ export function MatchHUD({
                 {muted ? <VolumeX className="h-3.5 w-3.5 text-rose-300" /> : <Volume2 className="h-3.5 w-3.5 text-amber-300" />}
               </button>
             )}
+            {onToggleMusic && (
+              <button
+                onClick={onToggleMusic}
+                title={musicOn ? 'Mute lobby groove' : 'Play background groove'}
+                className={`rounded-lg p-1.5 transition ${musicOn ? 'bg-amber-400/25 text-amber-300' : 'bg-white/10 text-slate-300 hover:bg-white/20'}`}
+              >
+                <Music className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {canReplay && onReplayLastBall && (
+              <button
+                onClick={onReplayLastBall}
+                title="Slow-Mo Replay"
+                className="flex items-center gap-1 rounded-lg bg-fuchsia-500/25 px-2 py-1.5 text-[10px] font-black uppercase text-fuchsia-200 hover:bg-fuchsia-500/40"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span className="hidden md:inline">Replay</span>
+              </button>
+            )}
             <button
               onClick={onCycleCamera}
               title={`Camera: ${cameraMode}`}
@@ -256,18 +285,39 @@ export function MatchHUD({
           </div>
         </div>
 
-        {/* Ultra-slim Batter / Bowler + Last Ball pills */}
+        {/* Ultra-slim Batter / Bowler + Pitch Condition + Hot-Streak / Fatigue + Thriller pills */}
         <div className="flex flex-wrap items-center justify-between gap-1 px-0.5">
-          <div className="glass-dark flex items-center gap-2 rounded-lg px-2 py-1 text-[10px] sm:text-[11px]">
+          <div className="glass-dark flex flex-wrap items-center gap-1.5 rounded-lg px-2 py-1 text-[10px] sm:text-[11px]">
             <span className="inline-flex items-center gap-0.5 font-bold text-amber-300">
               {isGod && <Crown className="h-2.5 w-2.5 text-yellow-300" />}
               🏏 {sb.striker?.name}* <span className="text-white">{sb.strikerStats?.runs}({sb.strikerStats?.balls})</span>
             </span>
+            {sb.batterOnFire && (
+              <span className="animate-pulse rounded bg-orange-500 px-1 text-[8px] font-black text-white">🔥 ON FIRE</span>
+            )}
             <span className="text-slate-500">|</span>
             <span className="inline-flex items-center gap-0.5 font-bold text-cyan-300">
               {bowlerIsGod && <Crown className="h-2.5 w-2.5 text-yellow-300" />}
               ⚾ {sb.bowler?.name} <span className="text-white">{sb.bowlerStats?.wickets}/{sb.bowlerStats?.runsConceded}</span>
             </span>
+            {sb.bowlerFatigued && (
+              <span className="rounded bg-rose-500/35 px-1 text-[8px] font-black text-rose-200">TIRED</span>
+            )}
+            {match?.pitchCondition && (
+              <span className="hidden rounded bg-white/10 px-1.5 text-[9px] font-bold text-emerald-200 sm:inline">
+                {match.pitchCondition.badge}: {match.pitchCondition.label}
+              </span>
+            )}
+            {sb.isFinalBallThriller && (
+              <span className="animate-pulse rounded bg-rose-600 px-1.5 text-[9px] font-black uppercase text-yellow-200">
+                ⚡ THRILLER!
+              </span>
+            )}
+            {spectatorCount > 0 && (
+              <span className="rounded bg-cyan-500/25 px-1.5 text-[9px] font-black text-cyan-200">
+                👀 {spectatorCount}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1 lg:hidden">
@@ -308,19 +358,37 @@ export function MatchHUD({
         )}
 
         {showEmojiBar && isMultiplayer && (
-          <div className="glass-dark flex w-fit items-center gap-1.5 self-end rounded-2xl p-1.5">
-            {REACTION_EMOJIS.map((em) => (
-              <button
-                key={em}
-                onClick={() => {
-                  onSendReaction(em);
-                  setShowEmojiBar(false);
-                }}
-                className="rounded-lg px-2 py-1 text-lg transition hover:scale-125 hover:bg-white/10"
-              >
-                {em}
-              </button>
-            ))}
+          <div className="glass-dark flex w-fit flex-col items-end gap-1.5 self-end rounded-2xl p-2">
+            <div className="flex items-center gap-1">
+              {REACTION_EMOJIS.map((em) => (
+                <button
+                  key={em}
+                  onClick={() => {
+                    onSendReaction(em);
+                    setShowEmojiBar(false);
+                  }}
+                  className="rounded-lg px-2 py-1 text-lg transition hover:scale-125 hover:bg-white/10"
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+            {quickChatTaunts.length > 0 && onSendTaunt && (
+              <div className="flex flex-wrap justify-end gap-1">
+                {quickChatTaunts.map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => {
+                      onSendTaunt(t.text);
+                      setShowEmojiBar(false);
+                    }}
+                    className="rounded-full border border-amber-300/40 bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-200 transition hover:bg-amber-400/30"
+                  >
+                    {t.text}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -357,7 +425,11 @@ export function MatchHUD({
               : 'translate-y-0 opacity-100'
           }`}
         >
-          {activeRole === 'handoff' ? (
+          {isSpectator ? (
+            <div className="glass-dark rounded-2xl border border-cyan-300/50 px-4 py-2.5 text-center text-xs font-extrabold text-cyan-200 shadow-2xl">
+              👀 SPECTATOR MODE — Cheering from the classroom desks! Tap 😊 to fire banter &amp; emojis.
+            </div>
+          ) : activeRole === 'handoff' ? (
             <div className="glass-dark animate-pop-in rounded-2xl border border-amber-400/40 p-3.5 text-center shadow-2xl sm:rounded-3xl sm:p-5">
               <EyeOff className="mx-auto h-6 w-6 text-amber-300" />
               <h3 className="mt-1 font-display text-lg font-bold text-white">Bowler Locked Secretly!</h3>

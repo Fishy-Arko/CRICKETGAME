@@ -5,10 +5,13 @@ import { DIFFICULTIES } from '../data/constants.js';
 export function RegistrationModal({
   initialMode = 'ai',
   defaultName = 'Player 1',
+  pitchConditions = [],
+  chaosModifiers = [],
   onClose,
   onStartLocalOrAI,
   onCreateRoom,
   onJoinRoom,
+  onSpectateRoom,
   waitingRoom = null,
   busy = false,
   error = '',
@@ -18,9 +21,17 @@ export function RegistrationModal({
   const [p2Name, setP2Name] = useState('Player 2');
   const [difficulty, setDifficulty] = useState('Medium');
   const [maxOvers, setMaxOvers] = useState(5);
+  const [pitchCondition, setPitchCondition] = useState('');
+  const [chaosRules, setChaosRules] = useState([]);
   const [joinCode, setJoinCode] = useState('');
   const [mpAction, setMpAction] = useState('create'); // create | join
   const [copied, setCopied] = useState(false);
+
+  const toggleChaosRule = (ruleId) => {
+    setChaosRules((prev) =>
+      prev.includes(ruleId) ? prev.filter((r) => r !== ruleId) : [...prev, ruleId]
+    );
+  };
 
   const copyCode = (code) => {
     navigator.clipboard?.writeText(code).catch(() => {});
@@ -165,26 +176,89 @@ export function RegistrationModal({
           )}
 
           {(mode !== 'multiplayer' || mpAction === 'create') && (
-            <div>
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                Match Format (Overs per Innings)
-              </label>
-              <div className="mt-1.5 grid grid-cols-5 gap-1.5">
-                {[2, 3, 5, 10, 20].map((ov) => (
-                  <button
-                    key={ov}
-                    type="button"
-                    onClick={() => setMaxOvers(ov)}
-                    className={`rounded-xl border py-2 text-center text-xs font-extrabold transition ${
-                      maxOvers === ov
-                        ? 'border-amber-300 bg-amber-400 text-slate-950 shadow'
-                        : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
-                    }`}
-                  >
-                    {ov} OV
-                  </button>
-                ))}
+            <div className="space-y-3">
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                  Match Format (Overs per Innings)
+                </label>
+                <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+                  {[2, 3, 5, 10, 20].map((ov) => (
+                    <button
+                      key={ov}
+                      type="button"
+                      onClick={() => setMaxOvers(ov)}
+                      className={`rounded-xl border py-2 text-center text-xs font-extrabold transition ${
+                        maxOvers === ov
+                          ? 'border-amber-300 bg-amber-400 text-slate-950 shadow'
+                          : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
+                      }`}
+                    >
+                      {ov} OV
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              {mode !== 'multiplayer' && pitchConditions.length > 0 && (
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                    Classroom Pitch Condition
+                  </label>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPitchCondition('')}
+                      className={`rounded-lg border px-2.5 py-1 text-[10px] font-extrabold transition ${
+                        !pitchCondition ? 'border-emerald-300 bg-emerald-400 text-slate-950' : 'border-white/10 bg-white/5 text-slate-300'
+                      }`}
+                    >
+                      Random
+                    </button>
+                    {pitchConditions.map((pc) => (
+                      <button
+                        key={pc.id}
+                        type="button"
+                        onClick={() => setPitchCondition(pc.id)}
+                        title={pc.desc}
+                        className={`rounded-lg border px-2.5 py-1 text-[10px] font-extrabold transition ${
+                          pitchCondition === pc.id ? 'border-amber-300 bg-amber-400 text-slate-950' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                        }`}
+                      >
+                        {pc.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {mode !== 'multiplayer' && chaosModifiers.length > 0 && (
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-fuchsia-300">
+                    Chaos Sandbox Modifiers (Optional)
+                  </label>
+                  <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                    {chaosModifiers.map((cm) => {
+                      const active = chaosRules.includes(cm.id);
+                      if (cm.id === 'boss_mode' && mode !== 'ai') return null;
+                      return (
+                        <button
+                          key={cm.id}
+                          type="button"
+                          onClick={() => toggleChaosRule(cm.id)}
+                          className={`rounded-xl border px-2.5 py-1.5 text-left transition ${
+                            active
+                              ? 'border-fuchsia-300 bg-fuchsia-500/25 text-white'
+                              : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                          }`}
+                        >
+                          <div className="text-[10px] font-black">{active ? '✓ ' : ''}{cm.label}</div>
+                          <div className="text-[9px] text-slate-300/80">{cm.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -249,6 +323,8 @@ export function RegistrationModal({
                 mode,
                 aiDifficulty: difficulty,
                 maxOvers,
+                pitchCondition: pitchCondition || null,
+                chaosRules,
                 player1Name: p1Name.trim() || 'Player 1',
                 player2Name: mode === 'local' ? (p2Name.trim() || 'Player 2') : undefined,
               });
@@ -263,6 +339,17 @@ export function RegistrationModal({
               : 'Enter Classroom Room'
             : 'Head to the Toss'}
         </button>
+
+        {mode === 'multiplayer' && mpAction === 'join' && onSpectateRoom && (
+          <button
+            type="button"
+            disabled={busy || joinCode.length !== 6}
+            onClick={() => onSpectateRoom(joinCode, p1Name.trim() || 'Spectator')}
+            className="mt-2 w-full rounded-xl border border-cyan-400/50 bg-cyan-500/15 py-2 text-xs font-extrabold text-cyan-200 transition hover:bg-cyan-500/25 disabled:opacity-40"
+          >
+            👀 Watch Live as Spectator
+          </button>
+        )}
       </div>
     </div>
   );

@@ -7,6 +7,9 @@ class SoundEngine {
     this.ctx = null;
     this.muted = false;
     this.commentaryEnabled = true;
+    this.musicEnabled = false;
+    this.musicTimer = null;
+    this.musicStep = 0;
     this.preferredVoice = null;
     this.initVoiceSelection();
   }
@@ -45,7 +48,44 @@ class SoundEngine {
 
   setMuted(mute) {
     this.muted = Boolean(mute);
-    if (this.muted) this.stopSpeech();
+    if (this.muted) {
+      this.stopSpeech();
+      this.stopMusicLoop();
+    } else if (this.musicEnabled) {
+      this.startMusicLoop();
+    }
+  }
+
+  setMusicEnabled(enabled) {
+    this.musicEnabled = Boolean(enabled);
+    if (this.musicEnabled && !this.muted) this.startMusicLoop();
+    else this.stopMusicLoop();
+  }
+
+  isMusicEnabled() {
+    return this.musicEnabled;
+  }
+
+  startMusicLoop() {
+    if (this.musicTimer || typeof window === 'undefined') return;
+    // Soft upbeat lo-fi chalkboard stadium groove (pure Web Audio!)
+    const bassLine = [130.81, 130.81, 146.83, 164.81, 174.61, 174.61, 164.81, 146.83];
+    const chimeLine = [523.25, 0, 659.25, 587.33, 523.25, 0, 392.0, 440.0];
+    this.musicTimer = setInterval(() => {
+      if (this.muted || !this.musicEnabled) return;
+      const i = this.musicStep % bassLine.length;
+      this.tone(bassLine[i], 0.24, 'triangle', 0.035, 0);
+      if (chimeLine[i] > 0) this.tone(chimeLine[i], 0.16, 'sine', 0.022, 0.02);
+      if (i % 2 === 0) this.noiseBurst(0.035, 4200, 0.015, 0, 'highpass');
+      this.musicStep += 1;
+    }, 310);
+  }
+
+  stopMusicLoop() {
+    if (this.musicTimer) {
+      clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
   }
 
   isMuted() {
@@ -296,6 +336,24 @@ class SoundEngine {
 
   unlockChime() {
     [440, 554.37, 659.25, 880, 1108.73].forEach((n, i) => this.tone(n, 0.35, 'triangle', 0.14, i * 0.09));
+  }
+
+  thrillerBeat() {
+    this.tone(72, 0.14, 'sine', 0.24, 0, 42);
+    this.tone(68, 0.16, 'sine', 0.20, 0.19, 38);
+    this.noiseBurst(0.05, 800, 0.07, 0.42, 'lowpass');
+  }
+
+  crateOpen() {
+    this.tone(240, 0.18, 'triangle', 0.16, 0, 520);
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((n, i) => {
+      this.tone(n, 0.32, 'triangle', 0.14, 0.18 + i * 0.075);
+      this.tone(n * 1.5, 0.18, 'sine', 0.06, 0.2 + i * 0.075);
+    });
+  }
+
+  tauntPop() {
+    this.tone(620, 0.06, 'triangle', 0.11, 0, 880);
   }
 }
 

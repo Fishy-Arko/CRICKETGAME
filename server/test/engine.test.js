@@ -20,8 +20,14 @@ import { chooseAIMove } from '../src/engine/aiEngine.js';
 import {
   ACHIEVEMENTS,
   BASE_PLAYER_CARDS,
+  CHAOS_MODIFIERS,
+  DAILY_QUEST_TEMPLATES,
   getCardUpgradeCost,
   getDeliveriesForStyle,
+  LOGIN_STREAK_REWARDS,
+  MYSTERY_BOX_PRICE,
+  PITCH_CONDITIONS,
+  QUICK_CHAT_TAUNTS,
   SHOP_ITEMS,
   TEAM_KIT_PRESETS,
   TOURNAMENT_ROUNDS,
@@ -534,4 +540,37 @@ test('Classroom Cup rounds, achievements, team kits, and card upgrade costs are 
   assert.equal(getCardUpgradeCost(1), 200);
   assert.equal(getCardUpgradeCost(4), 800);
   assert.equal(getCardUpgradeCost(5), 0);
+});
+
+test('Pitch conditions, chaos modifiers, daily quests, streaks, crates & quick chat work', () => {
+  assert.equal(PITCH_CONDITIONS.length, 4);
+  assert.equal(CHAOS_MODIFIERS.length, 4);
+  assert.equal(DAILY_QUEST_TEMPLATES.length, 6);
+  assert.equal(LOGIN_STREAK_REWARDS.length, 7);
+  assert.ok(MYSTERY_BOX_PRICE > 0);
+  assert.ok(QUICK_CHAT_TAUNTS.length >= 6);
+
+  const m = createMatch({
+    mode: 'ai',
+    maxOvers: 1,
+    pitchCondition: 'chalk_dusty',
+    chaosRules: ['turbo_blitz', 'double_events', 'sixes_only', 'boss_mode'],
+    player1: { name: 'Hero XI' },
+    player2: { name: 'DOOM BOSS XI', godarkoUnlocked: true },
+  });
+  const view = buildClientView(m);
+  assert.equal(view.pitchCondition.id, 'chalk_dusty');
+  assert.ok(view.chaosRules.includes('sixes_only'));
+  assert.equal(view.maxOvers, 1);
+  assert.ok(m.players[1].squad.some((p) => p.isGodarko));
+
+  // Verify final-ball thriller flag
+  performToss(m, 'Heads');
+  m.toss.winnerSlot = 0;
+  applyTossDecision(m, 0, 'BAT');
+  const inn = getActiveInnings(m);
+  inn.target = 10;
+  inn.runs = 4;
+  inn.legalBalls = 5;
+  assert.equal(buildClientView(m).scoreboard.isFinalBallThriller, true);
 });
