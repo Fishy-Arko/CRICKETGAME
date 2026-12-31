@@ -9,19 +9,20 @@ export const MAX_WICKETS = 10;
 const DELIVERY_SET = new Set(DELIVERIES.map((d) => d.id));
 const SHOT_SET = new Set(SHOTS.map((s) => s.id));
 
-// Matchup matrix across Pace (5) and Spin (4) deliveries
+// Balanced Matchup Matrix across Pace (5) and Spin (4) deliveries
+// Fair rock-paper-scissors tradeoffs so EVERY delivery & shot has balanced play!
 const MATCHUP_MATRIX = {
   // Pace
-  Inswing:         { Defend: 0.05, Single: 0.02, Double: -0.04, Four: -0.09, Six: -0.15 },
-  Outswing:        { Defend: 0.06, Single: 0.01, Double: -0.03, Four: 0.02,  Six: -0.13 },
-  Bouncer:         { Defend: -0.04, Single: -0.02, Double: 0.02, Four: 0.05, Six: 0.03 },
-  'Reverse Swing': { Defend: -0.03, Single: -0.05, Double: -0.09, Four: -0.15, Six: -0.20 },
-  Yorker:          { Defend: -0.02, Single: -0.06, Double: -0.11, Four: -0.17, Six: -0.22 },
+  Inswing:         { Defend: 0.04, Single: 0.02, Double: -0.02, Four: -0.04, Six: -0.07 },
+  Outswing:        { Defend: 0.05, Single: 0.02, Double: -0.01, Four: 0.03,  Six: -0.06 },
+  Bouncer:         { Defend: -0.03, Single: 0.00, Double: 0.02, Four: 0.05,  Six: 0.05 },
+  'Reverse Swing': { Defend: -0.02, Single: -0.02, Double: -0.04, Four: -0.06, Six: -0.08 },
+  Yorker:          { Defend: 0.00,  Single: -0.03, Double: -0.05, Four: -0.07, Six: -0.09 },
   // Spin
-  Googly:          { Defend: 0.07, Single: -0.02, Double: -0.07, Four: -0.13, Six: -0.18 },
-  Doosra:          { Defend: 0.06, Single: -0.03, Double: -0.08, Four: -0.14, Six: -0.19 },
-  'Leg Spin':      { Defend: 0.07, Single: 0.03, Double: 0.00,  Four: -0.05, Six: -0.11 },
-  'Off Spin':      { Defend: 0.08, Single: 0.04, Double: 0.01,  Four: -0.04, Six: -0.10 },
+  Googly:          { Defend: 0.05, Single: -0.01, Double: -0.03, Four: -0.05, Six: -0.07 },
+  Doosra:          { Defend: 0.05, Single: -0.01, Double: -0.03, Four: -0.05, Six: -0.08 },
+  'Leg Spin':      { Defend: 0.06, Single: 0.03, Double: 0.01,  Four: 0.00,  Six: -0.04 },
+  'Off Spin':      { Defend: 0.06, Single: 0.03, Double: 0.02,  Four: 0.01,  Six: -0.03 },
 };
 
 const WICKET_TYPES = {
@@ -986,37 +987,45 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
       (innings.powerOverType === 'thunder_over' && innings.powerOverBalls > 0 ? 0.075 : 0);
     const fieldChemBonus = bowlChem.some((c) => c.id === 'girls_power') ? 0.04 : 0;
 
-    const statDiff = (batter.batting - bowler.bowling) / 100 + captainChaseBonus + chemBatBonus;
+    // Symmetrical stat difference so EVERY player has a fair fighting chance!
+    const statDiff = clamp((batter.batting - bowler.bowling) / 160 + captainChaseBonus + chemBatBonus, -0.18, 0.18);
     const slayerWicketBoost = isGodarkoSlayerDuel ? 0.14 : 0;
-    const fieldFactor = (fielder.fielding - 60) / 100 + fieldChemBonus;
+    const fieldFactor = (fielder.fielding - 60) / 140 + fieldChemBonus;
     const matchup = MATCHUP_MATRIX[delivery]?.[shot] ?? 0;
 
     const isFinalOver = (match.maxLegalBalls ?? MAX_LEGAL_BALLS) - innings.legalBalls <= 6;
-    const batAbilityBonus =
-      (battingPlayer.equippedBatAbility === 'blackboard_smash' && predictionCorrect && (shot === 'Four' || shot === 'Six') ? 0.10 : 0) +
-      (battingPlayer.equippedBatAbility === 'chalk_sweep' && bowler.bowlingStyle === 'spin' ? 0.12 : 0) +
-      (battingPlayer.equippedBatAbility === 'last_bench_finisher' && isFinalOver && (shot === 'Four' || shot === 'Six') ? 0.14 : 0) +
-      (battingPlayer.equippedBatAbility === 'strike_rotator' && shot === 'Double' ? 0.15 : 0) +
-      (batter.abilityKey === 'boundary_magnet' && (shot === 'Four' || shot === 'Six') ? 0.06 : 0) +
-      (batter.abilityKey === 'power_loft' && shot === 'Six' ? 0.07 : 0);
+    const rawBatAbilityBonus =
+      (battingPlayer.equippedBatAbility === 'blackboard_smash' && predictionCorrect && (shot === 'Four' || shot === 'Six') ? 0.07 : 0) +
+      (battingPlayer.equippedBatAbility === 'chalk_sweep' && bowler.bowlingStyle === 'spin' ? 0.08 : 0) +
+      (battingPlayer.equippedBatAbility === 'last_bench_finisher' && isFinalOver && (shot === 'Four' || shot === 'Six') ? 0.09 : 0) +
+      (battingPlayer.equippedBatAbility === 'strike_rotator' && shot === 'Double' ? 0.10 : 0) +
+      (batter.abilityKey === 'boundary_magnet' && (shot === 'Four' || shot === 'Six') ? 0.04 : 0) +
+      (batter.abilityKey === 'power_loft' && shot === 'Six' ? 0.05 : 0);
+    // Cap stacked bonuses symmetrically so neither batter nor bowler dominates unfairly!
+    const batAbilityBonus = clamp(rawBatAbilityBonus, 0, 0.14);
 
-    const batSafetyBonus =
-      (battingPlayer.equippedBatAbility === 'frontbench_eye' && timingAccuracy > 0.55 ? 0.07 : 0) +
-      (battingPlayer.equippedBatAbility === 'iron_deflect' && (shot === 'Defend' || shot === 'Single') ? 0.08 : 0) +
-      (batter.abilityKey === 'steady_hands' && (shot === 'Defend' || shot === 'Single') ? 0.06 : 0) +
-      (batter.abilityKey === 'clutch_calm' && innings.wickets >= 5 ? 0.06 : 0);
+    const batSafetyBonus = clamp(
+      (battingPlayer.equippedBatAbility === 'frontbench_eye' && timingAccuracy > 0.55 ? 0.05 : 0) +
+      (battingPlayer.equippedBatAbility === 'iron_deflect' && (shot === 'Defend' || shot === 'Single') ? 0.06 : 0) +
+      (batter.abilityKey === 'steady_hands' && (shot === 'Defend' || shot === 'Single') ? 0.04 : 0) +
+      (batter.abilityKey === 'clutch_calm' && innings.wickets >= 5 ? 0.04 : 0),
+      0,
+      0.10
+    );
 
-    const bowlDeceptionBonus =
-      (bowlingPlayer.equippedBowlAbility === 'duster_cloud' && bowler.bowlingStyle === 'spin' ? 0.10 : 0) +
-      (bowlingPlayer.equippedBowlAbility === 'last_bell_yorker' && bowler.bowlingStyle === 'pace' ? 0.12 : 0) +
-      (bowlingPlayer.equippedBowlAbility === 'bouncer_barrage' && (delivery === 'Bouncer' || delivery === 'Reverse Swing') ? 0.13 : 0) +
-      (bowlingPlayer.equippedBowlAbility === 'mystery_grip' && (delivery === 'Googly' || delivery === 'Doosra') ? 0.15 : 0) +
-      (bowlingPlayer.equippedBowlAbility === 'pressure_squeeze' && (shot === 'Four' || shot === 'Six') ? 0.10 : 0) +
-      (bowler.abilityKey === 'phantom_googly' && (delivery === 'Googly' || delivery === 'Doosra') ? 0.09 : 0) +
-      (bowler.abilityKey === 'toe_crusher' && (delivery === 'Yorker' || delivery === 'Reverse Swing') ? 0.09 : 0);
+    const rawBowlDeceptionBonus =
+      (bowlingPlayer.equippedBowlAbility === 'duster_cloud' && bowler.bowlingStyle === 'spin' ? 0.07 : 0) +
+      (bowlingPlayer.equippedBowlAbility === 'last_bell_yorker' && bowler.bowlingStyle === 'pace' ? 0.08 : 0) +
+      (bowlingPlayer.equippedBowlAbility === 'bouncer_barrage' && (delivery === 'Bouncer' || delivery === 'Reverse Swing') ? 0.08 : 0) +
+      (bowlingPlayer.equippedBowlAbility === 'mystery_grip' && (delivery === 'Googly' || delivery === 'Doosra') ? 0.09 : 0) +
+      (bowlingPlayer.equippedBowlAbility === 'pressure_squeeze' && (shot === 'Four' || shot === 'Six') ? 0.07 : 0) +
+      (bowler.abilityKey === 'phantom_googly' && (delivery === 'Googly' || delivery === 'Doosra') ? 0.05 : 0) +
+      (bowler.abilityKey === 'toe_crusher' && (delivery === 'Yorker' || delivery === 'Reverse Swing') ? 0.05 : 0);
+    const bowlDeceptionBonus = clamp(rawBowlDeceptionBonus, 0, 0.14);
+    const totalBowlEdge = clamp(bowlDeceptionBonus + chemBowlBonus + pitchWktMod - fatiguePenalty * 0.5, -0.06, 0.18);
 
-    const baseExtra = clamp(0.05 - (bowler.bowling - 60) * 0.0005, 0.025, 0.08);
-    const extraChance = bowlingPlayer.equippedBowlAbility === 'golden_line' ? baseExtra * 0.35 : baseExtra;
+    const baseExtra = clamp(0.04 - (bowler.bowling - 60) * 0.0003, 0.025, 0.055);
+    const extraChance = bowlingPlayer.equippedBowlAbility === 'golden_line' ? baseExtra * 0.45 : baseExtra;
     const rngExtra = Math.random();
 
     if (rngExtra < extraChance) {
@@ -1028,41 +1037,37 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
         innings.freeHit = true; // Next legal ball is a FREE HIT!
       }
     } else if (shot === 'Six') {
-      // STRICT BOOM-OR-BUST SIX RULE:
-      // Selecting SIX results ONLY in: 6, complete miss (0 dot), or WICKET (OUT)!
-      // On a FREE HIT, batter cannot be dismissed!
+      // STRICT BOOM-OR-BUST SIX RULE — now BALANCED equally between Batter & Bowler!
+      // Equal baseline: ~30% SIX, ~28% OUT, ~42% SWING & MISS (shifted cleanly by prediction & timing!)
       const sixChance = clamp(
-        0.16 +
-          statDiff * 0.16 +
-          matchup * 0.45 +
+        0.30 +
+          statDiff * 0.25 +
+          matchup * 0.55 +
           batAbilityBonus +
-          onFireBonus +
-          fatiguePenalty +
+          onFireBonus * 0.65 +
+          fatiguePenalty * 0.6 +
           (pitchCfg.sixMod || 0) +
-          (sixesFrenzy ? 0.24 : 0) +
-          (predictionCorrect ? 0.16 : -0.05) +
-          (timingAccuracy - 0.5) * 0.30 +
+          (sixesFrenzy ? 0.22 : 0) +
+          (predictionCorrect ? 0.15 : -0.05) +
+          (timingAccuracy - 0.5) * 0.28 +
           (wasFreeHit ? 0.18 : 0) -
-          bowlDeceptionBonus * 0.5,
-        0.06,
-        0.82
+          totalBowlEdge * 0.45,
+        0.12,
+        0.72
       );
       const outChance = wasFreeHit ? 0 : clamp(
         0.28 +
           slayerWicketBoost +
-          fieldCfg.wicketMod +
-          pitchWktMod +
-          chemBowlBonus -
-          fatiguePenalty * 0.6 +
-          bowlDeceptionBonus +
-          Math.max(0, -matchup) * 0.45 -
-          statDiff * 0.12 -
+          fieldCfg.wicketMod * 0.75 +
+          totalBowlEdge * 0.75 +
+          Math.max(0, -matchup) * 0.5 -
+          statDiff * 0.22 -
           batSafetyBonus +
           (sixesFrenzy ? -0.10 : 0) +
-          (predictionCorrect ? -0.09 : 0.04) +
-          (0.5 - timingAccuracy) * 0.22,
-        0.08,
-        0.54
+          (predictionCorrect ? -0.11 : 0.05) +
+          (0.5 - timingAccuracy) * 0.24,
+        0.09,
+        0.44
       );
       const roll = Math.random();
       if (roll < outChance) {
@@ -1078,72 +1083,69 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
       }
     } else {
       const baseWicketRisk = {
-        Defend: 0.028,
-        Single: 0.055,
-        Double: 0.105,
-        Four: 0.18,
+        Defend: 0.024,
+        Single: 0.045,
+        Double: 0.082,
+        Four: 0.135,
       }[shot];
 
-      const predictionModifier = predictionCorrect ? -0.09 : prediction ? 0.03 : 0;
-      const timingModifier = (0.5 - timingAccuracy) * 0.16;
+      const predictionModifier = predictionCorrect ? -0.08 : prediction ? 0.03 : 0;
+      const timingModifier = (0.5 - timingAccuracy) * 0.15;
 
       const wicketChance = clamp(
         baseWicketRisk +
           slayerWicketBoost +
-          fieldCfg.wicketMod +
-          pitchWktMod +
-          chemBowlBonus -
-          fatiguePenalty * 0.5 +
-          bowlDeceptionBonus +
-          Math.max(0, -matchup) * 0.50 -
-          statDiff * 0.14 -
+          fieldCfg.wicketMod * 0.75 +
+          totalBowlEdge * 0.70 +
+          Math.max(0, -matchup) * 0.45 -
+          statDiff * 0.20 -
           batSafetyBonus +
           predictionModifier +
           timingModifier,
         0.015,
-        0.58
+        0.42
       );
 
       const roll = Math.random();
-      if (roll < wicketChance && (!wasFreeHit || ((shot === 'Single' || shot === 'Double') && Math.random() < 0.22))) {
+      if (roll < wicketChance && (!wasFreeHit || ((shot === 'Single' || shot === 'Double') && Math.random() < 0.20))) {
         isWicket = true;
         wicketType = wasFreeHit ? 'Run Out' : (WICKET_TYPES[delivery] || 'Bowled');
         if (isGodarkoSlayerDuel && !wasFreeHit) shreyanSlayedGodarko = true;
-        if (!wasFreeHit && (shot === 'Single' || shot === 'Double') && Math.random() < clamp(0.28 + fieldFactor * 0.25 - (battingPlayer.equippedBatAbility === 'strike_rotator' ? 0.12 : 0), 0.08, 0.55)) {
+        if (!wasFreeHit && (shot === 'Single' || shot === 'Double') && Math.random() < clamp(0.24 + fieldFactor * 0.22 - (battingPlayer.equippedBatAbility === 'strike_rotator' ? 0.10 : 0), 0.08, 0.45)) {
           wicketType = 'Run Out';
         }
         runs = 0;
       } else {
         const scorePower = clamp(
-          0.44 +
-            statDiff * 0.30 +
-            matchup * 0.8 +
+          0.58 +
+            statDiff * 0.28 +
+            matchup * 0.7 +
             batAbilityBonus +
-            onFireBonus +
-            fatiguePenalty +
-            (shot === 'Four' ? fieldCfg.fourMod + (pitchCfg.fourMod || 0) : 0) +
+            onFireBonus * 0.65 +
+            fatiguePenalty * 0.6 +
+            (shot === 'Four' ? fieldCfg.fourMod * 0.75 + (pitchCfg.fourMod || 0) : 0) +
             (sixesFrenzy ? 0.14 : 0) -
-            bowlDeceptionBonus * 0.55 +
-            (predictionCorrect ? 0.20 : -0.04) +
-            (timingAccuracy - 0.5) * 0.40,
-          0.10,
+            totalBowlEdge * 0.45 +
+            (predictionCorrect ? 0.18 : -0.04) +
+            (timingAccuracy - 0.5) * 0.34,
+          0.22,
           0.95
         );
         const r = Math.random();
         if (shot === 'Defend') {
-          runs = r < 0.80 ? 0 : 1;
+          runs = r < 0.72 ? 0 : 1;
         } else if (shot === 'Single') {
-          if (r < scorePower * 0.86) runs = 1;
-          else if (r < scorePower * 0.94) runs = 2;
+          if (r < scorePower * 0.88) runs = 1;
+          else if (r < scorePower * 0.96) runs = 2;
           else runs = 0;
         } else if (shot === 'Double') {
-          if (r < scorePower * 0.55) runs = 2;
-          else if (r < scorePower * 0.82) runs = 1;
+          if (r < scorePower * 0.62) runs = 2;
+          else if (r < scorePower * 0.88) runs = 1;
           else runs = 0;
         } else if (shot === 'Four') {
-          if (r < scorePower * 0.58) runs = 4;
-          else if (r < scorePower * 0.74) runs = 2;
-          else if (r < scorePower * 0.85) runs = 1;
+          if (r < scorePower * 0.62) runs = 4;
+          else if (r < scorePower * 0.78) runs = 2;
+          else if (r < scorePower * 0.90) runs = 1;
           else runs = 0;
         }
       }
