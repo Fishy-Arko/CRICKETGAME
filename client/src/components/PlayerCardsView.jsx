@@ -1,0 +1,138 @@
+import React, { useState } from 'react';
+import { Coins, Crown, Lock, Users } from 'lucide-react';
+import { PlayerCard } from './PlayerCard.jsx';
+
+export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onBuyCard }) {
+  const [filterGender, setFilterGender] = useState('All'); // All | M | F
+  const [filterRarity, setFilterRarity] = useState('All');
+
+  const ownedSet = new Set(profile?.ownedCardIds || []);
+  const teamSet = new Set(profile?.activeTeamIds || []);
+
+  // Track which playerGroups currently have their LEGENDARY card in the Playing XI
+  const activeLegendGroups = new Set(
+    cards
+      .filter((c) => teamSet.has(c.id) && c.rarity === 'Legendary' && c.playerGroup)
+      .map((c) => c.playerGroup)
+  );
+
+  const filteredCards = cards.filter((c) => {
+    if (filterGender !== 'All' && !c.isGodarko && !c.isShreyanLegend && c.gender !== filterGender) return false;
+    if (filterRarity !== 'All' && c.rarity !== filterRarity) return false;
+    return true;
+  });
+
+  const boysCount = cards.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && c.gender === 'M').length;
+  const girlsCount = cards.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && c.gender === 'F').length;
+  const legendsOwned = cards.filter((c) => c.rarity === 'Legendary' && (ownedSet.has(c.id) || (c.isGodarko && profile?.godarkoUnlocked) || (c.isShreyanLegend && profile?.shreyanUnlocked))).length;
+
+  return (
+    <div className="fixed inset-0 z-20 overflow-y-auto bg-slate-950/82 px-3 pb-24 pt-16 backdrop-blur-md sm:px-4 sm:pb-16 sm:pt-20">
+      <div className="mx-auto max-w-6xl">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-display text-3xl font-extrabold text-white">
+              <Users className="h-7 w-7 text-amber-300" />
+              My Team
+            </h2>
+            <p className="text-xs text-slate-300">
+              {boysCount} Boys + {girlsCount} Girls + {legendsOwned} Legends • Pick up to 11 ({teamSet.size}/11 selected). Using a Legendary card locks its Rare/Common version.
+            </p>
+          </div>
+          {profile?.godarkoUnlocked && (
+            <span className="godarko-foil inline-flex items-center gap-1.5 rounded-full border border-yellow-300 px-3 py-1 text-xs font-black text-yellow-100">
+              <Crown className="h-3.5 w-3.5 text-yellow-300" />
+              GODARKO Ready in Squad
+            </span>
+          )}
+        </div>
+
+        {/* Filters */}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <div className="flex gap-1 rounded-full bg-white/5 p-1">
+            {[
+              { id: 'All', label: 'All Players' },
+              { id: 'M', label: `Boys` },
+              { id: 'F', label: `Girls (${girlsCount})` },
+            ].map((f) => (
+              <button
+                key={f.id}
+                onClick={() => setFilterGender(f.id)}
+                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                  filterGender === f.id ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex gap-1">
+            {['All', 'Common', 'Rare', 'Legendary'].map((r) => (
+              <button
+                key={r}
+                onClick={() => setFilterRarity(r)}
+                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                  filterRarity === r ? 'bg-white text-slate-950' : 'bg-white/10 text-slate-300 hover:bg-white/20'
+                }`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          {filteredCards.map((card) => {
+            const owned =
+              ownedSet.has(card.id) ||
+              (card.isGodarko && profile?.godarkoUnlocked) ||
+              (card.isShreyanLegend && profile?.shreyanUnlocked);
+            const selected = teamSet.has(card.id);
+            const blockedByLegend =
+              card.rarity !== 'Legendary' && card.playerGroup && activeLegendGroups.has(card.playerGroup);
+
+            let actionLabel = 'Locked';
+            let onAction;
+            if (owned) {
+              if (blockedByLegend) {
+                actionLabel = 'Legend in XI 🔒';
+                onAction = undefined;
+              } else {
+                actionLabel = selected ? 'In XI ✓' : 'Add to XI';
+                onAction = () => onToggleTeamCard(card.id);
+              }
+            } else if (card.isStarterLegend && card.shopPrice > 0) {
+              actionLabel = profile?.infiniteCoins ? 'Claim Free (∞)' : `Buy ${card.shopPrice}c`;
+              onAction = () => onBuyCard?.(card.id);
+            }
+
+            return (
+              <div key={card.id} className="relative">
+                <PlayerCard
+                  card={card}
+                  owned={owned}
+                  selected={selected}
+                  actionLabel={actionLabel}
+                  onAction={onAction}
+                />
+                {blockedByLegend && (
+                  <div className="pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2 rounded-xl border border-amber-300/60 bg-slate-950/90 px-2 py-1.5 text-center text-[10px] font-extrabold text-amber-200 shadow-lg">
+                    <Lock className="mx-auto mb-0.5 h-3.5 w-3.5 text-amber-300" />
+                    Legendary version active in XI
+                  </div>
+                )}
+                {!owned && card.isStarterLegend && (
+                  <div className="pointer-events-none absolute left-2 top-2 rounded-full bg-slate-950/85 px-2 py-0.5 text-[9px] font-black text-amber-300">
+                    <Coins className="mr-0.5 inline h-2.5 w-2.5" />
+                    {profile?.infiniteCoins ? 'FREE ∞' : card.shopPrice}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

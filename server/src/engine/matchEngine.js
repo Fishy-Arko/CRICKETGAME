@@ -1,0 +1,1067 @@
+import { BASE_PLAYER_CARDS, DELIVERIES, getDeliveriesForStyle, SHOTS } from '../db/seedData.js';
+import { clamp, generateId, sanitizeName } from '../utils/security.js';
+
+export const MAX_OVERS = 5;
+export const BALLS_PER_OVER = 6;
+export const MAX_LEGAL_BALLS = MAX_OVERS * BALLS_PER_OVER; // 30
+export const MAX_WICKETS = 10;
+
+const DELIVERY_SET = new Set(DELIVERIES.map((d) => d.id));
+const SHOT_SET = new Set(SHOTS.map((s) => s.id));
+
+// Matchup matrix across Pace (5) and Spin (4) deliveries
+const MATCHUP_MATRIX = {
+  // Pace
+  Inswing:         { Defend: 0.05, Single: 0.02, Double: -0.04, Four: -0.09, Six: -0.15 },
+  Outswing:        { Defend: 0.06, Single: 0.01, Double: -0.03, Four: 0.02,  Six: -0.13 },
+  Bouncer:         { Defend: -0.04, Single: -0.02, Double: 0.02, Four: 0.05, Six: 0.03 },
+  'Reverse Swing': { Defend: -0.03, Single: -0.05, Double: -0.09, Four: -0.15, Six: -0.20 },
+  Yorker:          { Defend: -0.02, Single: -0.06, Double: -0.11, Four: -0.17, Six: -0.22 },
+  // Spin
+  Googly:          { Defend: 0.07, Single: -0.02, Double: -0.07, Four: -0.13, Six: -0.18 },
+  Doosra:          { Defend: 0.06, Single: -0.03, Double: -0.08, Four: -0.14, Six: -0.19 },
+  'Leg Spin':      { Defend: 0.07, Single: 0.03, Double: 0.00,  Four: -0.05, Six: -0.11 },
+  'Off Spin':      { Defend: 0.08, Single: 0.04, Double: 0.01,  Four: -0.04, Six: -0.10 },
+};
+
+const WICKET_TYPES = {
+  Yorker: 'Bowled',
+  Inswing: 'LBW',
+  Outswing: 'Caught Behind',
+  Bouncer: 'Caught',
+  'Reverse Swing': 'Bowled',
+  Googly: 'Stumped',
+  Doosra: 'Stumped',
+  'Leg Spin': 'Caught',
+  'Off Spin': 'Bowled',
+};
+
+const OFFICIAL_NON_LEGEND = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend);
+
+function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = false, includeShreyanLegend = false) {
+  const godarkoMaster = BASE_PLAYER_CARDS.find((c) => c.isGodarko);
+  const shreyanMaster = BASE_PLAYER_CARDS.find((c) => c.isShreyanLegend);
+  let pool = Array.isArray(customCards) && customCards.length > 0
+    ? customCards.filter(Boolean)
+    : [...OFFICIAL_NON_LEGEND];
+
+  if (includeGodarko && godarkoMaster && !pool.some((c) => c.isGodarko)) {
+    pool = [godarkoMaster, ...pool];
+  }
+  if (includeShreyanLegend && shreyanMaster && !pool.some((c) => c.isShreyanLegend)) {
+    pool = [shreyanMaster, ...pool];
+  }
+
+  // Enforce mutual exclusion: if a Legendary card exists in pool for a playerGroup,
+  // drop any Rare/Common version of that same player!
+  const legendaryGroups = new Set(
+    pool.filter((c) => c?.rarity === 'Legendary' && c?.playerGroup).map((c) => c.playerGroup)
+  );
+
+  const seenIds = new Set();
+  const seenGroups = new Set();
+  const unique = [];
+  for (const c of pool) {
+    if (!c?.id || seenIds.has(c.id)) continue;
+    if (c.isGodarko && !includeGodarko) continue;
+    if (c.isShreyanLegend && !includeShreyanLegend) continue;
+    if (c.playerGroup && legendaryGroups.has(c.playerGroup) && c.rarity !== 'Legendary') continue;
+    if (c.playerGroup && seenGroups.has(c.playerGroup)) continue;
+    seenIds.add(c.id);
+    if (c.playerGroup) seenGroups.add(c.playerGroup);
+    unique.push(c);
+  }
+
+  // Pad to 11 playing members from the official roster without violating playerGroup exclusion
+  if (unique.length < 11) {
+    for (const c of OFFICIAL_NON_LEGEND) {
+      if (unique.length >= 11) break;
+      if (seenIds.has(c.id)) continue;
+      if (c.playerGroup && (legendaryGroups.has(c.playerGroup) || seenGroups.has(c.playerGroup))) continue;
+      seenIds.add(c.id);
+      if (c.playerGroup) seenGroups.add(c.playerGroup);
+      unique.push(c);
+    }
+  }
+
+  return unique.slice(0, 11).map((src, i) => {
+    const batting = clamp(src.batting ?? 68, 25, 99);
+    const bowling = clamp(src.bowling ?? 62, 25, 99);
+    const fielding = clamp(src.fielding ?? 65, 25, 99);
+    const isGod = Boolean(src.isGodarko);
+    const isShreyan = Boolean(src.isShreyanLegend);
+    return {
+      id: `${src.id}_s${i}`,
+      cardId: src.id,
+      name: src.name,
+      nickname: src.nickname || '',
+      teamOwner: baseName,
+      role: src.role || 'All-Rounder',
+      bowlingStyle: isGod || isShreyan ? 'all' : (src.bowlingStyle === 'spin' ? 'spin' : 'pace'),
+      rarity: src.rarity || 'Common',
+      batting,
+      bowling,
+      fielding,
+      overall: clamp(src.overall ?? Math.round((batting + bowling + fielding) / 3), 25, 99),
+      specialAbility: src.specialAbility || 'Steady Hands',
+      abilityKey: src.abilityKey || 'steady_hands',
+      avatarConfig: src.avatarConfig || OFFICIAL_NON_LEGEND[0].avatarConfig,
+      isGodarko: isGod,
+      isShreyanLegend: isShreyan,
+    };
+  });
+}
+
+function createInningsState(battingIdx, bowlingIdx, battingTeam, bowlingTeam, target = null) {
+  return {
+    battingIdx,
+    bowlingIdx,
+    runs: 0,
+    wickets: 0,
+    legalBalls: 0,
+    extras: { wides: 0, noBalls: 0, total: 0 },
+    target,
+    strikerSlot: 0,
+    nonStrikerSlot: 1,
+    bowlerSlot: 0,
+    lastBowlerSlot: null,
+    needsOpeners: true,
+    needsNextBatter: false,
+    newBatterAtNonStriker: false,
+    needsBowler: true,
+    currentOverBalls: [],
+    oversHistory: [],
+    fallOfWickets: [],
+    allBalls: [],
+    battingStats: battingTeam.squad.map((p, slot) => ({
+      slot,
+      id: p.id,
+      name: p.name,
+      role: p.role,
+      rarity: p.rarity,
+      isGodarko: p.isGodarko,
+      isShreyanLegend: p.isShreyanLegend,
+      runs: 0,
+      balls: 0,
+      fours: 0,
+      sixes: 0,
+      out: false,
+      dismissal: 'not out',
+      didBat: false,
+    })),
+    bowlingStats: bowlingTeam.squad.map((p, slot) => ({
+      slot,
+      id: p.id,
+      name: p.name,
+      role: p.role,
+      bowlingStyle: p.bowlingStyle,
+      rarity: p.rarity,
+      isGodarko: p.isGodarko,
+      balls: 0,
+      runsConceded: 0,
+      wickets: 0,
+      dots: 0,
+      extras: 0,
+    })),
+  };
+}
+
+export function createMatch({
+  mode = 'ai',
+  aiDifficulty = 'Medium',
+  maxOvers = MAX_OVERS,
+  player1,
+  player2,
+  roomCode = null,
+}) {
+  const safeOvers = clamp(Math.round(Number(maxOvers) || MAX_OVERS), 1, 20);
+  const p1Name = sanitizeName(player1?.name, 'Team Alpha');
+  const p2Name = sanitizeName(player2?.name, mode === 'ai' ? 'AI' : 'Team Bravo');
+  const p1God = Boolean(player1?.godarkoUnlocked);
+  const p2God = Boolean(player2?.godarkoUnlocked);
+  const p1Shreyan = Boolean(player1?.shreyanUnlocked);
+  const p2Shreyan = Boolean(player2?.shreyanUnlocked);
+
+  const p1 = {
+    slot: 0,
+    profileId: player1?.profileId || null,
+    name: p1Name,
+    isAI: false,
+    teamColor: player1?.teamColor || '#2563eb',
+    equippedBatAbility: player1?.equippedBatAbility || null,
+    equippedBowlAbility: player1?.equippedBowlAbility || null,
+    selectedCosmetic: player1?.selectedCosmetic || 'default_bat',
+    godarkoUnlocked: p1God,
+    shreyanUnlocked: p1Shreyan,
+    squad: buildPlayerSquad(player1?.squad, p1Name, p1God, p1Shreyan),
+  };
+
+  const p2 = {
+    slot: 1,
+    profileId: player2?.profileId || null,
+    name: p2Name,
+    isAI: mode === 'ai',
+    teamColor: player2?.teamColor || '#dc2626',
+    equippedBatAbility: player2?.equippedBatAbility || null,
+    equippedBowlAbility: player2?.equippedBowlAbility || null,
+    selectedCosmetic: player2?.selectedCosmetic || 'default_bat',
+    godarkoUnlocked: p2God,
+    shreyanUnlocked: p2Shreyan,
+    squad: buildPlayerSquad(player2?.squad, p2Name, p2God, p2Shreyan),
+  };
+
+  return {
+    matchId: generateId('match'),
+    roomCode,
+    mode,
+    aiDifficulty: mode === 'ai' ? aiDifficulty : null,
+    maxOvers: safeOvers,
+    maxLegalBalls: safeOvers * BALLS_PER_OVER,
+    theme: player1?.selectedTheme || 'classic_green',
+    status: 'toss',
+    players: [p1, p2],
+    toss: {
+      callerSlot: 0,
+      call: null,
+      result: null,
+      winnerSlot: null,
+      winnerName: null,
+      decision: null,
+    },
+    currentInningsNumber: 1,
+    innings: [null, null],
+    lastBall: null,
+    result: null,
+    patternMemory: {
+      playerShots: [],
+      playerDeliveries: [],
+    },
+    createdAt: new Date().toISOString(),
+  };
+}
+
+function autoPickAIOpeners(match, innings) {
+  const batTeam = match.players[innings.battingIdx];
+  if (!batTeam.isAI) return;
+  const order = batTeam.squad
+    .map((p, slot) => ({ slot, score: p.batting + (p.role === 'Batsman' ? 8 : 0) }))
+    .sort((a, b) => b.score - a.score);
+  innings.strikerSlot = order[0].slot;
+  innings.nonStrikerSlot = order[1].slot;
+  innings.battingStats[innings.strikerSlot].didBat = true;
+  innings.battingStats[innings.nonStrikerSlot].didBat = true;
+  innings.needsOpeners = false;
+}
+
+function autoPickAIBowler(match, innings) {
+  const bowlTeam = match.players[innings.bowlingIdx];
+  if (!bowlTeam.isAI) return;
+  const candidates = bowlTeam.squad
+    .map((p, slot) => ({ slot, score: p.bowling + (p.role === 'Bowler' ? 10 : 0) + Math.random() * 8 }))
+    .filter((c) => c.slot !== innings.lastBowlerSlot)
+    .sort((a, b) => b.score - a.score);
+  innings.bowlerSlot = candidates[0]?.slot ?? 0;
+  innings.needsBowler = false;
+}
+
+function autoPickAINextBatter(match, innings) {
+  const batTeam = match.players[innings.battingIdx];
+  if (!batTeam.isAI) return;
+  const survivingEndSlot = innings.newBatterAtNonStriker ? innings.strikerSlot : innings.nonStrikerSlot;
+  const remaining = innings.battingStats
+    .filter((b) => !b.out && b.slot !== survivingEndSlot)
+    .map((b) => ({ slot: b.slot, score: batTeam.squad[b.slot].batting }))
+    .sort((a, b) => b.score - a.score);
+  if (remaining.length > 0) {
+    if (innings.newBatterAtNonStriker) innings.nonStrikerSlot = remaining[0].slot;
+    else innings.strikerSlot = remaining[0].slot;
+    innings.battingStats[remaining[0].slot].didBat = true;
+  }
+  innings.needsNextBatter = false;
+  innings.newBatterAtNonStriker = false;
+}
+
+export function performToss(match, call) {
+  const normalized = String(call || 'Heads').toUpperCase() === 'TAILS' ? 'Tails' : 'Heads';
+  const result = Math.random() < 0.5 ? 'Heads' : 'Tails';
+  const winnerSlot = result === normalized ? match.toss.callerSlot : 1 - match.toss.callerSlot;
+  match.toss = {
+    ...match.toss,
+    call: normalized,
+    result,
+    winnerSlot,
+    winnerName: match.players[winnerSlot].name,
+    decision: null,
+  };
+  return match.toss;
+}
+
+export function applyTossDecision(match, actorSlot, decision) {
+  if (match.status !== 'toss') {
+    throw new Error('Toss already completed.');
+  }
+  if (match.toss.winnerSlot === null) {
+    throw new Error('Flip the coin first.');
+  }
+  if (actorSlot !== match.toss.winnerSlot && !match.players[match.toss.winnerSlot].isAI) {
+    throw new Error('Only the toss winner can choose to bat or bowl.');
+  }
+  const normalized = String(decision || 'BAT').toUpperCase() === 'BOWL' ? 'BOWL' : 'BAT';
+  match.toss.decision = normalized;
+
+  const battingIdx = normalized === 'BAT' ? match.toss.winnerSlot : 1 - match.toss.winnerSlot;
+  const bowlingIdx = 1 - battingIdx;
+
+  match.currentInningsNumber = 1;
+  const inn = createInningsState(
+    battingIdx,
+    bowlingIdx,
+    match.players[battingIdx],
+    match.players[bowlingIdx],
+    null
+  );
+  match.innings[0] = inn;
+  autoPickAIOpeners(match, inn);
+  autoPickAIBowler(match, inn);
+  match.status = 'active';
+  return match;
+}
+
+export function startSecondInnings(match) {
+  if (match.status !== 'innings_break') {
+    throw new Error('Not at innings break.');
+  }
+  const first = match.innings[0];
+  const battingIdx = first.bowlingIdx;
+  const bowlingIdx = first.battingIdx;
+  const target = first.runs + 1;
+
+  match.currentInningsNumber = 2;
+  const inn = createInningsState(
+    battingIdx,
+    bowlingIdx,
+    match.players[battingIdx],
+    match.players[bowlingIdx],
+    target
+  );
+  match.innings[1] = inn;
+  autoPickAIOpeners(match, inn);
+  autoPickAIBowler(match, inn);
+  match.status = 'active';
+  match.lastBall = null;
+  return match;
+}
+
+export function selectOpeners(match, actorSlot, strikerSlot, nonStrikerSlot) {
+  const inn = getActiveInnings(match);
+  if (!inn || !inn.needsOpeners) throw new Error('Openers are already selected.');
+  if (match.mode === 'multiplayer' && actorSlot !== inn.battingIdx) {
+    throw new Error('Only the batting team selects openers.');
+  }
+  const s = Number(strikerSlot);
+  const ns = Number(nonStrikerSlot);
+  const maxIdx = match.players[inn.battingIdx].squad.length - 1;
+  if (!Number.isInteger(s) || !Number.isInteger(ns) || s < 0 || ns < 0 || s > maxIdx || ns > maxIdx || s === ns) {
+    throw new Error('Select two different players for Striker and Non-Striker.');
+  }
+  inn.strikerSlot = s;
+  inn.nonStrikerSlot = ns;
+  inn.battingStats[s].didBat = true;
+  inn.battingStats[ns].didBat = true;
+  inn.needsOpeners = false;
+  return inn;
+}
+
+export function selectNextBatter(match, actorSlot, batterSlot) {
+  const inn = getActiveInnings(match);
+  if (!inn || !inn.needsNextBatter) throw new Error('No new batter needed right now.');
+  if (match.mode === 'multiplayer' && actorSlot !== inn.battingIdx) {
+    throw new Error('Only the batting team selects the next batter.');
+  }
+  const slot = Number(batterSlot);
+  const stat = inn.battingStats[slot];
+  const survivingEndSlot = inn.newBatterAtNonStriker ? inn.strikerSlot : inn.nonStrikerSlot;
+  if (!stat || stat.out || slot === survivingEndSlot) {
+    throw new Error('Selected player is unavailable to bat.');
+  }
+  if (inn.newBatterAtNonStriker) {
+    inn.nonStrikerSlot = slot;
+  } else {
+    inn.strikerSlot = slot;
+  }
+  stat.didBat = true;
+  inn.needsNextBatter = false;
+  inn.newBatterAtNonStriker = false;
+  return inn;
+}
+
+export function selectBowler(match, actorSlot, bowlerSlot) {
+  const inn = getActiveInnings(match);
+  if (!inn || !inn.needsBowler) throw new Error('Bowler is already selected for this over.');
+  if (match.mode === 'multiplayer' && actorSlot !== inn.bowlingIdx) {
+    throw new Error('Only the bowling team selects the bowler.');
+  }
+  const slot = Number(bowlerSlot);
+  const maxIdx = match.players[inn.bowlingIdx].squad.length - 1;
+  if (!Number.isInteger(slot) || slot < 0 || slot > maxIdx) {
+    throw new Error('Invalid bowler selection.');
+  }
+  if (inn.lastBowlerSlot !== null && slot === inn.lastBowlerSlot && maxIdx >= 1) {
+    throw new Error('A bowler cannot bowl two consecutive overs. Choose another teammate.');
+  }
+  inn.bowlerSlot = slot;
+  inn.needsBowler = false;
+  return inn;
+}
+
+export function getActiveInnings(match) {
+  return match.innings[match.currentInningsNumber - 1];
+}
+
+function formatOvers(legalBalls) {
+  return `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
+}
+
+function pickCommentary({
+  delivery,
+  shot,
+  runs,
+  isWicket,
+  wicketType,
+  isExtra,
+  extraType,
+  predictionCorrect,
+  timingQuality,
+  batterName,
+  bowlerName,
+  isGodarkoBat,
+  isGodarkoBowl,
+  shreyanSlayedGodarko,
+  clash,
+  missedSix,
+}) {
+  if (shreyanSlayedGodarko) {
+    return `HISTORY MADE!! Legendary SHREYAN PANDA breaks GODARKO's invincibility and dismisses him (${wicketType})!!`;
+  }
+  if (clash) {
+    return `GODARKO vs GODARKO! Unstoppable shockwave launches the ${delivery} out of the classroom for SIX!`;
+  }
+  if (isGodarkoBat) {
+    return `GODARKO IS INVINCIBLE! Effortlessly smashes ${bowlerName}'s ${delivery} straight out the window for SIX!`;
+  }
+  if (isGodarkoBowl) {
+    return `GODARKO STRIKES! Unplayable ${delivery} shatters the stumps — ${batterName} is OUT!`;
+  }
+  if (isExtra) {
+    return `${extraType}! ${bowlerName} loses line near the desks — +1 extra run and re-bowl!`;
+  }
+  if (isWicket) {
+    if (wicketType === 'Run Out') {
+      return `RUN OUT! Sharp classroom fielding beats the dive — ${batterName} heads back!`;
+    }
+    return `OUT! (${wicketType}) ${bowlerName}'s ${delivery} beats ${batterName}'s ${shot}! The students erupt!`;
+  }
+  if (missedSix) {
+    return `Swing and a MISS! ${batterName} went all-in for a SIX against the ${delivery} and missed it completely!`;
+  }
+  if (runs === 6) {
+    const tag = predictionCorrect ? 'Predicted to perfection!' : 'Sweet-spot launch!';
+    return `MASSIVE SIX! ${batterName} sends the ${delivery} flying over the back benches! ${tag}`;
+  }
+  if (runs === 4) {
+    return `CRACKING FOUR! ${batterName} drills ${bowlerName}'s ${delivery} past the desks to the wall!`;
+  }
+  if (runs === 2) {
+    return `Clever running! ${batterName} works it into the aisle gap for a quick double.`;
+  }
+  if (runs === 1) {
+    return `Tidy single! ${batterName} nudges the ${delivery} safely and rotates strike.`;
+  }
+  if (timingQuality === 'mistimed') {
+    return `Dot ball! ${batterName} mistimed that ${shot} against the ${delivery}.`;
+  }
+  return `Solid dot! ${bowlerName} keeps it tight with a sharp ${delivery}.`;
+}
+
+export function resolveDelivery(match, bowlerMove, batterMove) {
+  if (match.status !== 'active') {
+    throw new Error('Match is not currently active.');
+  }
+
+  const innings = getActiveInnings(match);
+  if (!innings) throw new Error('Innings not initialized.');
+  if (innings.needsOpeners || innings.needsNextBatter || innings.needsBowler) {
+    throw new Error('Select batter and bowler before bowling this delivery.');
+  }
+
+  const battingPlayer = match.players[innings.battingIdx];
+  const bowlingPlayer = match.players[innings.bowlingIdx];
+  const batter = battingPlayer.squad[innings.strikerSlot];
+  const bowler = bowlingPlayer.squad[innings.bowlerSlot];
+  const fielder = bowlingPlayer.squad[(innings.bowlerSlot + 2) % bowlingPlayer.squad.length];
+
+  const delivery = bowlerMove?.delivery;
+  const shot = batterMove?.shot;
+  const prediction = batterMove?.prediction || null;
+
+  if (!DELIVERY_SET.has(delivery)) {
+    throw new Error(`Invalid delivery type: ${delivery}`);
+  }
+  if (!SHOT_SET.has(shot)) {
+    throw new Error(`Invalid shot type: ${shot}`);
+  }
+
+  // Enforce bowler style restriction (pace only vs spin only; GODARKO gets all!)
+  const allowedDeliveries = getDeliveriesForStyle(bowler.bowlingStyle).map((d) => d.id);
+  if (!allowedDeliveries.includes(delivery)) {
+    throw new Error(`${bowler.name} is a ${bowler.bowlingStyle} bowler and cannot bowl ${delivery}.`);
+  }
+
+  // GODARKO passive unstoppable powers — ONLY Legendary SHREYAN PANDA can get GODARKO out!
+  const isGodarkoBat = Boolean(batter.isGodarko);
+  const isGodarkoBowl = Boolean(bowler.isGodarko);
+  const isShreyanBowl = Boolean(bowler.isShreyanLegend);
+  const isGodarkoSlayerDuel = isGodarkoBat && isShreyanBowl;
+
+  const rawTiming = Number.isFinite(Number(batterMove?.timing)) ? clamp(Number(batterMove.timing), 0, 1) : 0.5;
+  const timingAccuracy = 1 - Math.min(1, Math.abs(rawTiming - 0.5) * 2);
+  const timingQuality = timingAccuracy >= 0.78 ? 'perfect' : timingAccuracy >= 0.45 ? 'good' : 'mistimed';
+
+  match.patternMemory.playerShots.push(shot);
+  match.patternMemory.playerDeliveries.push(delivery);
+  if (match.patternMemory.playerShots.length > 24) match.patternMemory.playerShots.shift();
+  if (match.patternMemory.playerDeliveries.length > 24) match.patternMemory.playerDeliveries.shift();
+
+  const predictionCorrect = Boolean(prediction && prediction === delivery);
+
+  let runs = 0;
+  let isExtra = false;
+  let extraType = null;
+  let isWicket = false;
+  let wicketType = null;
+  let godarkoEvent = null;
+  let shreyanSlayedGodarko = false;
+  let clash = false;
+  let missedSix = false;
+  let legalDelivery = true;
+
+  if (isGodarkoBat && isGodarkoBowl) {
+    clash = true;
+    godarkoEvent = 'clash';
+    runs = 6;
+  } else if (isGodarkoBat && !isShreyanBowl) {
+    // Against every bowler EXCEPT Legendary Shreyan Panda: GODARKO cannot get out & hits EVERY ball for 6!
+    godarkoEvent = 'batting';
+    runs = 6;
+  } else if (isGodarkoBowl) {
+    // GODARKO takes a WICKET on EVERY ball he bowls!
+    godarkoEvent = 'bowling';
+    isWicket = true;
+    wicketType = 'GODARKO Shatter';
+  } else {
+    // Standard outcome engine (also used when Legendary SHREYAN PANDA hunts GODARKO!)
+    const statDiff = (batter.batting - bowler.bowling) / 100;
+    const slayerWicketBoost = isGodarkoSlayerDuel ? 0.14 : 0;
+    const fieldFactor = (fielder.fielding - 60) / 100;
+    const matchup = MATCHUP_MATRIX[delivery]?.[shot] ?? 0;
+
+    const isFinalOver = (match.maxLegalBalls ?? MAX_LEGAL_BALLS) - innings.legalBalls <= 6;
+    const batAbilityBonus =
+      (battingPlayer.equippedBatAbility === 'blackboard_smash' && predictionCorrect && (shot === 'Four' || shot === 'Six') ? 0.10 : 0) +
+      (battingPlayer.equippedBatAbility === 'chalk_sweep' && bowler.bowlingStyle === 'spin' ? 0.12 : 0) +
+      (battingPlayer.equippedBatAbility === 'last_bench_finisher' && isFinalOver && (shot === 'Four' || shot === 'Six') ? 0.14 : 0) +
+      (battingPlayer.equippedBatAbility === 'strike_rotator' && shot === 'Double' ? 0.15 : 0) +
+      (batter.abilityKey === 'boundary_magnet' && (shot === 'Four' || shot === 'Six') ? 0.06 : 0) +
+      (batter.abilityKey === 'power_loft' && shot === 'Six' ? 0.07 : 0);
+
+    const batSafetyBonus =
+      (battingPlayer.equippedBatAbility === 'frontbench_eye' && timingAccuracy > 0.55 ? 0.07 : 0) +
+      (battingPlayer.equippedBatAbility === 'iron_deflect' && (shot === 'Defend' || shot === 'Single') ? 0.08 : 0) +
+      (batter.abilityKey === 'steady_hands' && (shot === 'Defend' || shot === 'Single') ? 0.06 : 0) +
+      (batter.abilityKey === 'clutch_calm' && innings.wickets >= 5 ? 0.06 : 0);
+
+    const bowlDeceptionBonus =
+      (bowlingPlayer.equippedBowlAbility === 'duster_cloud' && bowler.bowlingStyle === 'spin' ? 0.10 : 0) +
+      (bowlingPlayer.equippedBowlAbility === 'last_bell_yorker' && bowler.bowlingStyle === 'pace' ? 0.12 : 0) +
+      (bowlingPlayer.equippedBowlAbility === 'bouncer_barrage' && (delivery === 'Bouncer' || delivery === 'Reverse Swing') ? 0.13 : 0) +
+      (bowlingPlayer.equippedBowlAbility === 'mystery_grip' && (delivery === 'Googly' || delivery === 'Doosra') ? 0.15 : 0) +
+      (bowlingPlayer.equippedBowlAbility === 'pressure_squeeze' && (shot === 'Four' || shot === 'Six') ? 0.10 : 0) +
+      (bowler.abilityKey === 'phantom_googly' && (delivery === 'Googly' || delivery === 'Doosra') ? 0.09 : 0) +
+      (bowler.abilityKey === 'toe_crusher' && (delivery === 'Yorker' || delivery === 'Reverse Swing') ? 0.09 : 0);
+
+    const baseExtra = clamp(0.05 - (bowler.bowling - 60) * 0.0005, 0.025, 0.08);
+    const extraChance = bowlingPlayer.equippedBowlAbility === 'golden_line' ? baseExtra * 0.35 : baseExtra;
+    const rngExtra = Math.random();
+
+    if (rngExtra < extraChance) {
+      isExtra = true;
+      legalDelivery = false;
+      extraType = rngExtra < extraChance * 0.65 ? 'Wide' : 'No Ball';
+      runs = 1;
+    } else if (shot === 'Six') {
+      // STRICT BOOM-OR-BUST SIX RULE:
+      // Selecting SIX results ONLY in: 6, complete miss (0 dot), or WICKET (OUT)!
+      const sixChance = clamp(
+        0.16 +
+          statDiff * 0.16 +
+          matchup * 0.45 +
+          batAbilityBonus +
+          (predictionCorrect ? 0.16 : -0.05) +
+          (timingAccuracy - 0.5) * 0.30 -
+          bowlDeceptionBonus * 0.5,
+        0.06,
+        0.48
+      );
+      const outChance = clamp(
+        0.28 +
+          slayerWicketBoost +
+          bowlDeceptionBonus +
+          Math.max(0, -matchup) * 0.45 -
+          statDiff * 0.12 -
+          batSafetyBonus +
+          (predictionCorrect ? -0.09 : 0.04) +
+          (0.5 - timingAccuracy) * 0.22,
+        0.16,
+        0.52
+      );
+      const roll = Math.random();
+      if (roll < outChance) {
+        isWicket = true;
+        wicketType = WICKET_TYPES[delivery] || 'Caught';
+        if (isGodarkoSlayerDuel) shreyanSlayedGodarko = true;
+        runs = 0;
+      } else if (roll < outChance + sixChance) {
+        runs = 6;
+      } else {
+        runs = 0;
+        missedSix = true;
+      }
+    } else {
+      const baseWicketRisk = {
+        Defend: 0.028,
+        Single: 0.055,
+        Double: 0.105,
+        Four: 0.18,
+      }[shot];
+
+      const predictionModifier = predictionCorrect ? -0.09 : prediction ? 0.03 : 0;
+      const timingModifier = (0.5 - timingAccuracy) * 0.16;
+
+      const wicketChance = clamp(
+        baseWicketRisk +
+          slayerWicketBoost +
+          bowlDeceptionBonus +
+          Math.max(0, -matchup) * 0.50 -
+          statDiff * 0.14 -
+          batSafetyBonus +
+          predictionModifier +
+          timingModifier,
+        0.015,
+        0.58
+      );
+
+      const roll = Math.random();
+      if (roll < wicketChance) {
+        isWicket = true;
+        wicketType = WICKET_TYPES[delivery] || 'Bowled';
+        if (isGodarkoSlayerDuel) shreyanSlayedGodarko = true;
+        if ((shot === 'Single' || shot === 'Double') && Math.random() < clamp(0.28 + fieldFactor * 0.25 - (battingPlayer.equippedBatAbility === 'strike_rotator' ? 0.12 : 0), 0.08, 0.55)) {
+          wicketType = 'Run Out';
+        }
+        runs = 0;
+      } else {
+        const scorePower = clamp(
+          0.44 +
+            statDiff * 0.30 +
+            matchup * 0.8 +
+            batAbilityBonus -
+            bowlDeceptionBonus * 0.55 +
+            (predictionCorrect ? 0.20 : -0.04) +
+            (timingAccuracy - 0.5) * 0.40,
+          0.10,
+          0.92
+        );
+        const r = Math.random();
+        if (shot === 'Defend') {
+          runs = r < 0.80 ? 0 : 1;
+        } else if (shot === 'Single') {
+          if (r < scorePower * 0.86) runs = 1;
+          else if (r < scorePower * 0.94) runs = 2;
+          else runs = 0;
+        } else if (shot === 'Double') {
+          if (r < scorePower * 0.55) runs = 2;
+          else if (r < scorePower * 0.82) runs = 1;
+          else runs = 0;
+        } else if (shot === 'Four') {
+          if (r < scorePower * 0.58) runs = 4;
+          else if (r < scorePower * 0.74) runs = 2;
+          else if (r < scorePower * 0.85) runs = 1;
+          else runs = 0;
+        }
+      }
+    }
+  }
+
+  const batterStat = innings.battingStats[innings.strikerSlot];
+  const bowlerStat = innings.bowlingStats[innings.bowlerSlot];
+  batterStat.didBat = true;
+
+  if (isExtra) {
+    innings.runs += runs;
+    innings.extras.total += runs;
+    if (extraType === 'Wide') innings.extras.wides += 1;
+    else innings.extras.noBalls += 1;
+    bowlerStat.runsConceded += runs;
+    bowlerStat.extras += 1;
+  } else {
+    innings.legalBalls += 1;
+    batterStat.balls += 1;
+    bowlerStat.balls += 1;
+
+    if (isWicket) {
+      innings.wickets += 1;
+      batterStat.out = true;
+      batterStat.dismissal = wicketType === 'Run Out'
+        ? `run out (${fielder.name})`
+        : `${wicketType.toLowerCase()} b ${bowler.name}`;
+      if (wicketType !== 'Run Out') {
+        bowlerStat.wickets += 1;
+      }
+      innings.fallOfWickets.push({
+        wicketNumber: innings.wickets,
+        score: innings.runs,
+        over: formatOvers(innings.legalBalls),
+        batterName: batter.name,
+        dismissal: batterStat.dismissal,
+      });
+    } else {
+      innings.runs += runs;
+      batterStat.runs += runs;
+      bowlerStat.runsConceded += runs;
+      if (runs === 0) bowlerStat.dots += 1;
+      if (runs === 4) batterStat.fours += 1;
+      if (runs === 6) batterStat.sixes += 1;
+    }
+  }
+
+  const label = isExtra
+    ? (extraType === 'Wide' ? 'WD' : 'NB')
+    : isWicket
+      ? 'W'
+      : String(runs);
+
+  const ballRecord = {
+    seq: innings.allBalls.length + 1,
+    innings: match.currentInningsNumber,
+    overNumber: Math.floor(Math.max(0, innings.legalBalls - (legalDelivery ? 1 : 0)) / 6) + 1,
+    ballInOver: legalDelivery ? ((innings.legalBalls - 1) % 6) + 1 : innings.currentOverBalls.length + 1,
+    overDisplay: formatOvers(innings.legalBalls),
+    delivery,
+    shot,
+    prediction,
+    predictionCorrect,
+    timing: Number(rawTiming.toFixed(2)),
+    timingQuality,
+    runs,
+    isExtra,
+    extraType,
+    isWicket,
+    wicketType,
+    missedSix,
+    label,
+    batterName: batter.name,
+    bowlerName: bowler.name,
+    bowlerStyle: bowler.bowlingStyle,
+    godarkoEvent,
+    shreyanSlayedGodarko,
+    isGodarkoSlayerDuel,
+    clash,
+    overEnded: false,
+    strikeRotated: false,
+    commentary: pickCommentary({
+      delivery,
+      shot,
+      runs,
+      isWicket,
+      wicketType,
+      isExtra,
+      extraType,
+      predictionCorrect,
+      timingQuality,
+      batterName: batter.name,
+      bowlerName: bowler.name,
+      isGodarkoBat: godarkoEvent === 'batting',
+      isGodarkoBowl: godarkoEvent === 'bowling',
+      shreyanSlayedGodarko,
+      clash,
+      missedSix,
+    }),
+  };
+
+  innings.currentOverBalls.push(ballRecord);
+  innings.allBalls.push(ballRecord);
+  match.lastBall = ballRecord;
+
+  if (!isExtra && !isWicket && runs % 2 === 1) {
+    const tmp = innings.strikerSlot;
+    innings.strikerSlot = innings.nonStrikerSlot;
+    innings.nonStrikerSlot = tmp;
+    ballRecord.strikeRotated = true;
+  }
+
+  const allOut = innings.wickets >= MAX_WICKETS;
+  const maxBalls = match.maxLegalBalls ?? MAX_LEGAL_BALLS;
+  const oversDone = innings.legalBalls >= maxBalls;
+  const chasedTarget = match.currentInningsNumber === 2 && innings.target !== null && innings.runs >= innings.target;
+
+  let overCompleted = false;
+  if (legalDelivery && innings.legalBalls % 6 === 0) {
+    overCompleted = true;
+    ballRecord.overEnded = true;
+    innings.oversHistory.push(innings.currentOverBalls);
+    innings.currentOverBalls = [];
+    innings.lastBowlerSlot = innings.bowlerSlot;
+
+    // ALWAYS rotate strike at end of the over!
+    if (!allOut && !chasedTarget && !oversDone) {
+      const tmp = innings.strikerSlot;
+      innings.strikerSlot = innings.nonStrikerSlot;
+      innings.nonStrikerSlot = tmp;
+      ballRecord.strikeRotated = !ballRecord.strikeRotated;
+      innings.needsBowler = true;
+      autoPickAIBowler(match, innings);
+    }
+  }
+
+  if (isWicket && !allOut && !chasedTarget && !oversDone) {
+    innings.needsNextBatter = true;
+    // If wicket fell on the 6th ball of the over, strike rotated, so the new batter takes the non-striker end!
+    innings.newBatterAtNonStriker = overCompleted;
+    autoPickAINextBatter(match, innings);
+  }
+
+  if (chasedTarget || allOut || oversDone) {
+    innings.needsOpeners = false;
+    innings.needsNextBatter = false;
+    innings.needsBowler = false;
+    if (innings.currentOverBalls.length > 0 && !overCompleted) {
+      innings.oversHistory.push(innings.currentOverBalls);
+      innings.currentOverBalls = [];
+    }
+
+    if (match.currentInningsNumber === 1) {
+      match.status = 'innings_break';
+    } else {
+      finalizeMatch(match);
+    }
+  }
+
+  return ballRecord;
+}
+
+function finalizeMatch(match) {
+  const inn1 = match.innings[0];
+  const inn2 = match.innings[1];
+  const team1 = match.players[inn1.battingIdx];
+  const team2 = match.players[inn2.battingIdx];
+
+  match.status = 'completed';
+
+  let winnerSlot = null;
+  let winnerName = 'TIE';
+  let summary = '';
+
+  if (inn2.runs > inn1.runs) {
+    winnerSlot = inn2.battingIdx;
+    winnerName = team2.name;
+    const wicketsLeft = MAX_WICKETS - inn2.wickets;
+    summary = `${team2.name} won by ${wicketsLeft} wicket${wicketsLeft === 1 ? '' : 's'}!`;
+  } else if (inn1.runs > inn2.runs) {
+    winnerSlot = inn1.battingIdx;
+    winnerName = team1.name;
+    const margin = inn1.runs - inn2.runs;
+    summary = `${team1.name} won by ${margin} run${margin === 1 ? '' : 's'}!`;
+  } else {
+    summary = `Match Tied at ${inn1.runs} runs apiece!`;
+  }
+
+  const candidates = [];
+  for (const inn of [inn1, inn2]) {
+    const batTeam = match.players[inn.battingIdx];
+    const bowlTeam = match.players[inn.bowlingIdx];
+    inn.battingStats.forEach((b) => {
+      if (b.didBat) {
+        const card = batTeam.squad[b.slot] || {};
+        candidates.push({
+          name: b.name,
+          teamName: batTeam.name,
+          role: card.role || 'Batsman',
+          rarity: card.rarity || 'Common',
+          isGodarko: Boolean(card.isGodarko),
+          isShreyanLegend: Boolean(card.isShreyanLegend),
+          avatarConfig: card.avatarConfig || {},
+          score: b.runs * 1.4 + b.sixes * 6 + b.fours * 3,
+          stat: `${b.runs} (${b.balls})${b.sixes ? ` • ${b.sixes}x6` : ''}`,
+          headline: `${b.runs} Runs off ${b.balls} Balls`,
+        });
+      }
+    });
+    inn.bowlingStats.forEach((bw) => {
+      if (bw.balls > 0) {
+        const card = bowlTeam.squad[bw.slot] || {};
+        candidates.push({
+          name: bw.name,
+          teamName: bowlTeam.name,
+          role: card.role || 'Bowler',
+          rarity: card.rarity || 'Common',
+          isGodarko: Boolean(card.isGodarko),
+          isShreyanLegend: Boolean(card.isShreyanLegend),
+          avatarConfig: card.avatarConfig || {},
+          score: bw.wickets * 24 + bw.dots * 2 - bw.runsConceded * 0.4,
+          stat: `${bw.wickets}/${bw.runsConceded}`,
+          headline: `${bw.wickets} Wicket${bw.wickets === 1 ? '' : 's'} for ${bw.runsConceded}`,
+        });
+      }
+    });
+  }
+  candidates.sort((a, b) => b.score - a.score);
+  const mvp = candidates[0] || {
+    name: winnerName,
+    teamName: winnerName,
+    role: 'All-Rounder',
+    rarity: 'Common',
+    isGodarko: false,
+    isShreyanLegend: false,
+    avatarConfig: {},
+    stat: 'Match Winner',
+    headline: 'Clutch Classroom Performance',
+  };
+
+  match.result = {
+    winnerSlot,
+    winnerName,
+    summary,
+    mvp,
+    rewards: {
+      winnerCoins: 250,
+      participantCoins: 100,
+    },
+  };
+}
+
+export function buildClientView(match) {
+  const innings = getActiveInnings(match);
+  const inn1 = match.innings[0];
+  const inn2 = match.innings[1];
+  const activeInn = innings || inn2 || inn1;
+
+  let scoreboard = null;
+  if (activeInn) {
+    const batTeam = match.players[activeInn.battingIdx];
+    const bowlTeam = match.players[activeInn.bowlingIdx];
+    const matchOvers = match.maxOvers ?? MAX_OVERS;
+    const matchMaxBalls = match.maxLegalBalls ?? MAX_LEGAL_BALLS;
+    const ballsRemaining = Math.max(0, matchMaxBalls - activeInn.legalBalls);
+    const runsNeeded = activeInn.target !== null ? Math.max(0, activeInn.target - activeInn.runs) : null;
+    const crr = activeInn.legalBalls > 0 ? ((activeInn.runs / activeInn.legalBalls) * 6).toFixed(2) : '0.00';
+    const rrr = runsNeeded !== null && ballsRemaining > 0 ? ((runsNeeded / ballsRemaining) * 6).toFixed(2) : null;
+
+    const currentBowler = bowlTeam.squad[activeInn.bowlerSlot];
+    const openerCandidates = batTeam.squad.map((p, slot) => ({ ...p, slot }));
+    const bowlerCandidates = bowlTeam.squad.map((p, slot) => ({
+      ...p,
+      slot,
+      disabled: activeInn.lastBowlerSlot !== null && slot === activeInn.lastBowlerSlot,
+      stats: activeInn.bowlingStats[slot],
+    }));
+
+    scoreboard = {
+      inningsNumber: match.currentInningsNumber,
+      battingTeamSlot: activeInn.battingIdx,
+      bowlingTeamSlot: activeInn.bowlingIdx,
+      battingTeamName: batTeam.name,
+      bowlingTeamName: bowlTeam.name,
+      runs: activeInn.runs,
+      wickets: activeInn.wickets,
+      legalBalls: activeInn.legalBalls,
+      overs: formatOvers(activeInn.legalBalls),
+      maxOvers: matchOvers,
+      maxLegalBalls: matchMaxBalls,
+      ballsRemaining,
+      target: activeInn.target,
+      runsNeeded,
+      currentRunRate: crr,
+      requiredRunRate: rrr,
+      extras: activeInn.extras,
+      striker: batTeam.squad[activeInn.strikerSlot],
+      strikerSlot: activeInn.strikerSlot,
+      strikerStats: activeInn.battingStats[activeInn.strikerSlot],
+      nonStriker: batTeam.squad[activeInn.nonStrikerSlot],
+      nonStrikerSlot: activeInn.nonStrikerSlot,
+      nonStrikerStats: activeInn.battingStats[activeInn.nonStrikerSlot],
+      bowler: currentBowler,
+      bowlerSlot: activeInn.bowlerSlot,
+      bowlerStats: activeInn.bowlingStats[activeInn.bowlerSlot],
+      availableDeliveries: getDeliveriesForStyle(currentBowler?.bowlingStyle),
+      needsOpeners: Boolean(activeInn.needsOpeners),
+      needsNextBatter: Boolean(activeInn.needsNextBatter),
+      newBatterAtNonStriker: Boolean(activeInn.newBatterAtNonStriker),
+      needsBowler: Boolean(activeInn.needsBowler),
+      lastBowlerSlot: activeInn.lastBowlerSlot,
+      openerCandidates,
+      availableBatters: activeInn.battingStats
+        .filter((b) => {
+          const survivingSlot = activeInn.newBatterAtNonStriker ? activeInn.strikerSlot : activeInn.nonStrikerSlot;
+          return !b.out && b.slot !== survivingSlot;
+        })
+        .map((b) => ({ ...batTeam.squad[b.slot], slot: b.slot })),
+      bowlerCandidates,
+      currentOverBalls: activeInn.currentOverBalls,
+      recentBalls: activeInn.allBalls.slice(-8),
+    };
+  }
+
+  return {
+    matchId: match.matchId,
+    roomCode: match.roomCode,
+    mode: match.mode,
+    aiDifficulty: match.aiDifficulty,
+    maxOvers: match.maxOvers ?? MAX_OVERS,
+    theme: match.theme,
+    status: match.status,
+    toss: match.toss,
+    currentInningsNumber: match.currentInningsNumber,
+    players: match.players.map((p) => ({
+      slot: p.slot,
+      name: p.name,
+      isAI: p.isAI,
+      teamColor: p.teamColor,
+      godarkoUnlocked: p.godarkoUnlocked,
+      selectedCosmetic: p.selectedCosmetic,
+      equippedBatAbility: p.equippedBatAbility,
+      equippedBowlAbility: p.equippedBowlAbility,
+      squad: p.squad,
+    })),
+    scoreboard,
+    inningsSummaries: match.innings.map((inn, idx) =>
+      inn
+        ? {
+            inningsNumber: idx + 1,
+            battingTeamName: match.players[inn.battingIdx].name,
+            bowlingTeamName: match.players[inn.bowlingIdx].name,
+            runs: inn.runs,
+            wickets: inn.wickets,
+            overs: formatOvers(inn.legalBalls),
+            target: inn.target,
+            extras: inn.extras,
+            battingStats: inn.battingStats.filter((b) => b.didBat),
+            bowlingStats: inn.bowlingStats.filter((bw) => bw.balls > 0),
+            fallOfWickets: inn.fallOfWickets,
+            oversHistory: [...inn.oversHistory, ...(inn.currentOverBalls.length ? [inn.currentOverBalls] : [])],
+          }
+        : null
+    ),
+    lastBall: match.lastBall,
+    result: match.result,
+  };
+}

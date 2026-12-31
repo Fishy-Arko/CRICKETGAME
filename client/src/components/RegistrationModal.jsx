@@ -1,0 +1,269 @@
+import React, { useState } from 'react';
+import { Bot, Globe, Swords, X, Copy, Check, ArrowRight, Loader2 } from 'lucide-react';
+import { DIFFICULTIES } from '../data/constants.js';
+
+export function RegistrationModal({
+  initialMode = 'ai',
+  defaultName = 'Player 1',
+  onClose,
+  onStartLocalOrAI,
+  onCreateRoom,
+  onJoinRoom,
+  waitingRoom = null,
+  busy = false,
+  error = '',
+}) {
+  const [mode, setMode] = useState(initialMode);
+  const [p1Name, setP1Name] = useState(defaultName);
+  const [p2Name, setP2Name] = useState('Player 2');
+  const [difficulty, setDifficulty] = useState('Medium');
+  const [maxOvers, setMaxOvers] = useState(5);
+  const [joinCode, setJoinCode] = useState('');
+  const [mpAction, setMpAction] = useState('create'); // create | join
+  const [copied, setCopied] = useState(false);
+
+  const copyCode = (code) => {
+    navigator.clipboard?.writeText(code).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  if (waitingRoom) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+        <div className="glass-dark w-full max-w-md animate-pop-in rounded-3xl border border-sky-400/40 p-6 text-center shadow-2xl">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-500/20 text-sky-300">
+            <Globe className="h-6 w-6 animate-pulse" />
+          </div>
+          <h2 className="mt-3 font-display text-2xl font-bold text-white">Room Created!</h2>
+          <p className="mt-1 text-sm text-slate-300">
+            Share this 6-character code with your opponent on another device.
+          </p>
+
+          <div className="mt-4 flex items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-amber-400/70 bg-amber-500/10 py-4">
+            <span className="font-display text-4xl font-extrabold tracking-[0.28em] text-amber-300">
+              {waitingRoom.roomCode}
+            </span>
+            <button
+              onClick={() => copyCode(waitingRoom.roomCode)}
+              className="rounded-xl bg-amber-400/20 p-2 text-amber-200 transition hover:bg-amber-400/35"
+              title="Copy room code"
+            >
+              {copied ? <Check className="h-5 w-5 text-emerald-300" /> : <Copy className="h-5 w-5" />}
+            </button>
+          </div>
+
+          <div className="mt-4 flex items-center justify-center gap-2 text-xs font-semibold text-sky-200">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Waiting for Player 2 to enter the classroom...
+          </div>
+
+          <button
+            onClick={onClose}
+            className="mt-5 w-full rounded-xl bg-white/10 py-2.5 text-sm font-bold text-slate-200 transition hover:bg-white/20"
+          >
+            Cancel Room
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+      <div className="glass-dark relative w-full max-w-lg animate-pop-in rounded-3xl border border-white/15 p-5 shadow-2xl sm:p-6">
+        <button
+          onClick={onClose}
+          className="absolute right-4 top-4 rounded-xl bg-white/10 p-1.5 text-slate-300 hover:bg-white/20 hover:text-white"
+        >
+          <X className="h-4 w-4" />
+        </button>
+
+        <h2 className="font-display text-2xl font-bold text-white">Team Setup</h2>
+        <p className="text-xs text-slate-300">Confirm your team name & match mode before heading to the toss.</p>
+
+        {/* Mode tabs */}
+        <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-black/40 p-1.5">
+          {[
+            { id: 'ai', label: 'vs AI', icon: Bot },
+            { id: 'multiplayer', label: 'Multiplayer', icon: Globe },
+            { id: 'local', label: 'Local 2P', icon: Swords },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setMode(tab.id)}
+                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+                  mode === tab.id
+                    ? 'bg-amber-400 text-slate-950 shadow'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Player names */}
+        <div className="mt-4 space-y-3">
+          <div>
+            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+              {mode === 'multiplayer' && mpAction === 'join' ? 'Your Team Name' : 'Team 1 Name'}
+            </label>
+            <input
+              type="text"
+              maxLength={22}
+              value={p1Name}
+              onChange={(e) => setP1Name(e.target.value)}
+              placeholder="Enter custom name..."
+              className="mt-1 w-full rounded-xl border border-white/15 bg-slate-900/90 px-3.5 py-2.5 text-sm font-semibold text-white outline-none focus:border-amber-400"
+            />
+          </div>
+
+          {mode === 'local' && (
+            <div>
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                Team 2 Name
+              </label>
+              <input
+                type="text"
+                maxLength={22}
+                value={p2Name}
+                onChange={(e) => setP2Name(e.target.value)}
+                placeholder="Enter Player 2 name..."
+                className="mt-1 w-full rounded-xl border border-white/15 bg-slate-900/90 px-3.5 py-2.5 text-sm font-semibold text-white outline-none focus:border-amber-400"
+              />
+            </div>
+          )}
+
+          {mode === 'ai' && (
+            <div>
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                AI Difficulty
+              </label>
+              <div className="mt-1.5 grid grid-cols-2 gap-2">
+                {DIFFICULTIES.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => setDifficulty(d.id)}
+                    className={`rounded-xl border p-2.5 text-left transition ${
+                      difficulty === d.id
+                        ? 'border-amber-400 bg-amber-400/15 text-white'
+                        : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    <div className="text-xs font-extrabold">{d.label}</div>
+                    <div className="text-[10px] text-slate-300/80">{d.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(mode !== 'multiplayer' || mpAction === 'create') && (
+            <div>
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                Match Format (Overs per Innings)
+              </label>
+              <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+                {[2, 3, 5, 10, 20].map((ov) => (
+                  <button
+                    key={ov}
+                    type="button"
+                    onClick={() => setMaxOvers(ov)}
+                    className={`rounded-xl border py-2 text-center text-xs font-extrabold transition ${
+                      maxOvers === ov
+                        ? 'border-amber-300 bg-amber-400 text-slate-950 shadow'
+                        : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
+                    }`}
+                  >
+                    {ov} OV
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {mode === 'multiplayer' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => setMpAction('create')}
+                  className={`rounded-xl border py-2 text-xs font-bold transition ${
+                    mpAction === 'create'
+                      ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                      : 'border-white/10 bg-white/5 text-slate-300'
+                  }`}
+                >
+                  Create Room
+                </button>
+                <button
+                  onClick={() => setMpAction('join')}
+                  className={`rounded-xl border py-2 text-xs font-bold transition ${
+                    mpAction === 'join'
+                      ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                      : 'border-white/10 bg-white/5 text-slate-300'
+                  }`}
+                >
+                  Join with Code
+                </button>
+              </div>
+
+              {mpAction === 'join' && (
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                    6-Character Room Code
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    value={joinCode}
+                    onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                    placeholder="e.g. ARKO26"
+                    className="mt-1 w-full rounded-xl border border-sky-400/50 bg-slate-900 px-3.5 py-2.5 text-center font-display text-2xl font-extrabold tracking-[0.28em] text-sky-300 outline-none focus:border-amber-400"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {error && (
+          <div className="mt-3 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200">
+            {error}
+          </div>
+        )}
+
+        <button
+          disabled={busy || (mode === 'multiplayer' && mpAction === 'join' && joinCode.length !== 6)}
+          onClick={() => {
+            if (mode === 'multiplayer') {
+              if (mpAction === 'create') onCreateRoom(p1Name.trim() || 'Player 1', maxOvers);
+              else onJoinRoom(joinCode, p1Name.trim() || 'Player 2');
+            } else {
+              onStartLocalOrAI({
+                mode,
+                aiDifficulty: difficulty,
+                maxOvers,
+                player1Name: p1Name.trim() || 'Player 1',
+                player2Name: mode === 'local' ? (p2Name.trim() || 'Player 2') : undefined,
+              });
+            }
+          }}
+          className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 py-3 font-display text-base font-extrabold text-slate-950 shadow-lg transition hover:brightness-110 disabled:opacity-50"
+        >
+          {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <ArrowRight className="h-5 w-5" />}
+          {mode === 'multiplayer'
+            ? mpAction === 'create'
+              ? 'Generate Room Code'
+              : 'Enter Classroom Room'
+            : 'Head to the Toss'}
+        </button>
+      </div>
+    </div>
+  );
+}

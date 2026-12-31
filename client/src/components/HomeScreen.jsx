@@ -1,0 +1,134 @@
+import React from 'react';
+import { Crown, Globe, Play, ShoppingBag, Swords, Users, ArrowRight } from 'lucide-react';
+
+export function HomeScreen({
+  profile,
+  teamName,
+  onTeamNameChange,
+  onSaveTeamName,
+  onOpenRegister,
+  onNavigate,
+}) {
+  const ready = teamName.trim().length > 0;
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between overflow-y-auto p-3 pt-16 sm:p-8 sm:pt-24">
+      {/* Top hero title floating over live 3D classroom */}
+      <div className="mx-auto mt-1 max-w-2xl text-center">
+        <h1 className="font-display text-3xl font-black tracking-tight text-white drop-shadow-[0_6px_22px_rgba(0,0,0,0.75)] xs:text-4xl sm:text-6xl">
+          CRICKET
+          <span className="chalk-text ml-2 block text-2xl font-bold text-amber-300 sm:inline sm:text-5xl">
+            : Classroom Edition
+          </span>
+        </h1>
+        <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-100/90 drop-shadow sm:text-sm">
+          19 Classroom Stars • Pace vs Spin • Live 3D Arena
+        </p>
+      </div>
+
+      {/* Fluid Team Name + Mode Selector */}
+      <div className="pointer-events-auto mx-auto w-full max-w-3xl pb-20 sm:pb-0">
+        {/* Step 1: Enter Team Name */}
+        <div className="glass-dark mb-3 rounded-2xl border border-amber-300/35 p-3 shadow-2xl sm:p-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <label className="shrink-0 text-[11px] font-black uppercase tracking-[0.18em] text-amber-300">
+              Your Team Name
+            </label>
+            <input
+              type="text"
+              maxLength={22}
+              value={teamName}
+              onChange={(e) => onTeamNameChange(e.target.value)}
+              onBlur={onSaveTeamName}
+              placeholder="e.g. Backbench Titans"
+              className="w-full rounded-xl border border-white/15 bg-slate-900/90 px-4 py-2 font-display text-base font-bold text-white outline-none transition focus:border-amber-400"
+            />
+          </div>
+        </div>
+
+        {/* Step 2: Single Player / Multiplayer / Local */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+          <button
+            disabled={!ready}
+            onClick={() => {
+              onSaveTeamName();
+              onOpenRegister('ai');
+            }}
+            className="group relative overflow-hidden rounded-2xl border-2 border-amber-300/80 bg-gradient-to-br from-amber-400 via-amber-500 to-orange-600 p-4 text-left text-slate-950 shadow-[0_12px_36px_rgba(245,158,11,0.45)] transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-950/15">
+                <Play className="h-5 w-5 fill-slate-950" />
+              </div>
+              <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
+            </div>
+            <div className="mt-2.5 font-display text-xl font-extrabold">Single Player</div>
+            <div className="text-xs font-semibold text-slate-900/80">Challenge the smart AI</div>
+          </button>
+
+          <button
+            disabled={!ready}
+            onClick={() => {
+              onSaveTeamName();
+              onOpenRegister('multiplayer');
+            }}
+            className="group relative overflow-hidden rounded-2xl border-2 border-sky-300/60 bg-gradient-to-br from-blue-600/90 to-indigo-800/90 p-4 text-left text-white shadow-[0_12px_36px_rgba(37,99,235,0.4)] backdrop-blur-md transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15">
+                <Globe className="h-5 w-5" />
+              </div>
+              <span className="rounded-full bg-sky-300/25 px-2 py-0.5 text-[10px] font-extrabold uppercase text-sky-200">
+                Room Code
+              </span>
+            </div>
+            <div className="mt-2.5 font-display text-xl font-extrabold">Multiplayer</div>
+            <div className="text-xs font-medium text-sky-100/85">Play friends across devices</div>
+          </button>
+
+          <button
+            disabled={!ready}
+            onClick={() => {
+              onSaveTeamName();
+              onOpenRegister('local');
+            }}
+            className="group relative overflow-hidden rounded-2xl border-2 border-emerald-300/50 bg-gradient-to-br from-emerald-600/90 to-teal-800/90 p-4 text-left text-white shadow-[0_12px_36px_rgba(16,185,129,0.35)] backdrop-blur-md transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15">
+                <Swords className="h-5 w-5" />
+              </div>
+              <span className="rounded-full bg-emerald-300/25 px-2 py-0.5 text-[10px] font-extrabold uppercase text-emerald-100">
+                2P Local
+              </span>
+            </div>
+            <div className="mt-2.5 font-display text-xl font-extrabold">Pass & Play</div>
+            <div className="text-xs font-medium text-emerald-100/85">Same device showdown</div>
+          </button>
+        </div>
+
+        {/* Quick nav pills */}
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+          <button
+            onClick={() => onNavigate('cards')}
+            className="glass-dark inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold text-slate-100 transition hover:bg-white/15"
+          >
+            <Users className="h-3.5 w-3.5 text-sky-300" />
+            My Team ({profile?.ownedCardIds?.length ?? 21})
+          </button>
+          <button
+            onClick={() => onNavigate('shop')}
+            className="glass-dark inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold text-purple-200 transition hover:bg-white/15"
+          >
+            {profile?.godarkoUnlocked ? (
+              <Crown className="h-3.5 w-3.5 text-yellow-300" />
+            ) : (
+              <ShoppingBag className="h-3.5 w-3.5 text-fuchsia-300" />
+            )}
+            Classroom Shop {profile?.godarkoUnlocked ? '• GODARKO Unlocked' : '• Secret Vault'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

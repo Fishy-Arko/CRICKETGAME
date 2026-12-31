@@ -1,0 +1,563 @@
+import express from 'express';
+import { config } from '../config.js';
+import { db } from '../db/store.js';
+import { BASE_PLAYER_CARDS, DELIVERIES, PACE_DELIVERIES, SHOP_ITEMS, SHOTS, SPIN_DELIVERIES } from '../db/seedData.js';
+import {
+  applyTossDecision,
+  buildClientView,
+  createMatch,
+  getActiveInnings,
+  performToss,
+  resolveDelivery,
+  selectBowler,
+  selectNextBatter,
+  selectOpeners,
+  startSecondInnings,
+} from '../engine/matchEngine.js';
+import { chooseAIMove, chooseAITossDecision } from '../engine/aiEngine.js';
+import { RateLimiter, sanitizeName, verifySecretCode } from '../utils/security.js';
+
+export const apiRouter = express.Router();
+
+const activeMatches = new Map();
+const redeemLimiter = new RateLimiter(8, 60_000);
+
+function enforceUniquePlayerGroups(teamIds, allCards) {
+  const byId = new Map(allCards.map((c) => [c.id, c]));
+  const selected = (teamIds || []).map((id) => byId.get(id)).filter(Boolean);
+  const legendGroups = new Set(
+    selected.filter((c) => c.rarity === 'Legendary' && c.playerGroup).map((c) => c.playerGroup)
+  );
+  const seenGroups = new Set();
+  const result = [];
+  for (const c of selected) {
+    if (c.playerGroup && legendGroups.has(c.playerGroup) && c.rarity !== 'Legendary') continue;
+    if (c.playerGroup && seenGroups.has(c.playerGroup)) continue;
+    if (c.playerGroup) seenGroups.add(c.playerGroup);
+    result.push(c.id);
+  }
+  return result.slice(0, 11);
+}
+
+async function buildSquadForProfile(profile, requestedIds = null) {
+  const allCards = await db.getAllCardsForProfile(profile.id);
+  const byId = new Map(allCards.map((c) => [c.id, c]));
+  const ids = Array.isArray(requestedIds) && requestedIds.length > 0
+    ? requestedIds
+    : profile.activeTeamIds;
+  const dedupedIds = enforceUniquePlayerGroups(ids, allCards);
+  const squad = dedupedIds
+    .map((id) => byId.get(id))
+    .filter((c) => c && (c.isGodarko ? profile.godarkoUnlocked : c.isShreyanLegend ? profile.shreyanUnlocked : profile.ownedCardIds.includes(c.id)));
+  if (squad.length > 0) return squad;
+  return allCards.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend);
+}
+
+apiRouter.get('/health', (_req, res) => {
+  res.json({
+    ok: true,
+    service: 'CRICKET: Classroom Edition API',
+    dbMode: db.getDbMode(),
+    time: new Date().toISOString(),
+  });
+});
+
+apiRouter.get('/meta', (_req, res) => {
+  res.json({
+    deliveries: DELIVERIES,
+    paceDeliveries: PACE_DELIVERIES,
+    spinDeliveries: SPIN_DELIVERIES,
+    shots: SHOTS,
+    maxOvers: 5,
+    maxWickets: 10,
+  });
+});
+
+apiRouter.post('/profile/init', async (req, res) => {
+  try {
+    const profile = await db.getOrCreateProfile(req.body?.profileId, req.body?.displayName);
+    const cards = await db.getAllCardsForProfile(profile.id);
+    const visibleCards = cards.filter(
+      (c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked)
+    );
+    res.json({
+      profile,
+      cards: visibleCards,
+      allBaseCardCount: BASE_PLAYER_CARDS.length,
+      shopItems: db.getShopCatalog(),
+      dbMode: db.getDbMode(),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.patch('/profile/:profileId', async (req, res) => {
+  try {
+    const profile = await db.getOrCreateProfile(req.params.profileId);
+    const { displayName, activeTeamIds, selectedTheme, selectedCosmetic, selectedBatSkin, selectedBallSkin, equippedBatAbility, equippedBowlAbility } = req.body || {};
+
+    if (displayName) profile.displayName = sanitizeName(displayName, profile.displayName);
+    if (Array.isArray(activeTeamIds)) {
+      const allCards = await db.getAllCardsForProfile(profile.id);
+      const valid = activeTeamIds
+        .filter(
+          (id) =>
+            profile.ownedCardIds.includes(id) ||
+            (id === 'card_godarko' && profile.godarkoUnlocked) ||
+            (id === 'card_shreyan_legend' && profile.shreyanUnlocked)
+        );
+      const deduped = enforceUniquePlayerGroups(valid, allCards);
+      if (deduped.length > 0) profile.activeTeamIds = deduped;
+    }
+    if (selectedTheme) {
+      const themeItem = SHOP_ITEMS.find((i) => i.category === 'theme' && i.metadata?.themeKey === selectedTheme);
+      if (themeItem && (themeItem.price === 0 || profile.ownedItemIds.includes(themeItem.id))) {
+        profile.selectedTheme = selectedTheme;
+      }
+    }
+    if (selectedCosmetic) {
+      if (selectedCosmetic === 'default_bat') {
+        profile.selectedCosmetic = 'default_bat';
+        profile.selectedBatSkin = 'default_bat';
+      } else {
+        const cosItem = SHOP_ITEMS.find((i) => i.category === 'cosmetic' && i.metadata?.cosmeticKey === selectedCosmetic);
+        if (cosItem && profile.ownedItemIds.includes(cosItem.id)) {
+          profile.selectedCosmetic = selectedCosmetic;
+          if (cosItem.metadata?.subType === 'ball') profile.selectedBallSkin = selectedCosmetic;
+          else profile.selectedBatSkin = selectedCosmetic;
+        }
+      }
+    }
+    if (selectedBatSkin) {
+      if (selectedBatSkin === 'default_bat') profile.selectedBatSkin = 'default_bat';
+      else {
+        const cosItem = SHOP_ITEMS.find((i) => i.category === 'cosmetic' && i.metadata?.cosmeticKey === selectedBatSkin && i.metadata?.subType === 'bat');
+        if (cosItem && profile.ownedItemIds.includes(cosItem.id)) profile.selectedBatSkin = selectedBatSkin;
+      }
+    }
+    if (selectedBallSkin) {
+      if (selectedBallSkin === 'default_ball') profile.selectedBallSkin = 'default_ball';
+      else {
+        const cosItem = SHOP_ITEMS.find((i) => i.category === 'cosmetic' && i.metadata?.cosmeticKey === selectedBallSkin && i.metadata?.subType === 'ball');
+        if (cosItem && profile.ownedItemIds.includes(cosItem.id)) profile.selectedBallSkin = selectedBallSkin;
+      }
+    }
+    if (equippedBatAbility !== undefined) {
+      if (equippedBatAbility === null) {
+        profile.equippedBatAbility = null;
+      } else {
+        const abItem = SHOP_ITEMS.find((i) => i.category === 'batting_ability' && i.metadata?.effectKey === equippedBatAbility);
+        if (abItem && profile.ownedItemIds.includes(abItem.id)) {
+          profile.equippedBatAbility = equippedBatAbility;
+        }
+      }
+    }
+    if (equippedBowlAbility !== undefined) {
+      if (equippedBowlAbility === null) {
+        profile.equippedBowlAbility = null;
+      } else {
+        const abItem = SHOP_ITEMS.find((i) => i.category === 'bowling_ability' && i.metadata?.effectKey === equippedBowlAbility);
+        if (abItem && profile.ownedItemIds.includes(abItem.id)) {
+          profile.equippedBowlAbility = equippedBowlAbility;
+        }
+      }
+    }
+
+    await db.saveProfile(profile);
+    res.json({ ok: true, profile });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// First-time login: claim 1 FREE Legendary starter (Prateek MN, Joshua Gomez, Sumojit Sil, or Ayan Das Gupta)
+apiRouter.post('/profile/claim-starter-legend', async (req, res) => {
+  try {
+    const { profileId, cardId } = req.body || {};
+    const profile = await db.getOrCreateProfile(profileId);
+    if (profile.starterLegendClaimed) {
+      return res.status(400).json({ error: 'Free starter Legendary already claimed.' });
+    }
+    const chosen = BASE_PLAYER_CARDS.find((c) => c.id === cardId && c.isStarterLegend);
+    if (!chosen) {
+      return res.status(400).json({ error: 'Invalid starter Legendary card.' });
+    }
+    profile.starterLegendClaimed = true;
+    if (!profile.ownedCardIds.includes(chosen.id)) {
+      profile.ownedCardIds.push(chosen.id);
+    }
+    // Automatically add Legend to active XI & replace its Rare/Common duplicate
+    const allCards = await db.getAllCardsForProfile(profile.id);
+    profile.activeTeamIds = enforceUniquePlayerGroups([chosen.id, ...(profile.activeTeamIds || [])], allCards);
+    await db.saveProfile(profile);
+
+    const visibleCards = allCards.filter(
+      (c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked)
+    );
+    res.json({ ok: true, card: chosen, profile, cards: visibleCards });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Buy coin-earnable Legendary cards (Prateek MN, Joshua Gomez, Sumojit Sil, Ayan Das Gupta)
+apiRouter.post('/shop/buy-card', async (req, res) => {
+  try {
+    const { profileId, cardId } = req.body || {};
+    const profile = await db.getOrCreateProfile(profileId);
+    const card = BASE_PLAYER_CARDS.find((c) => c.id === cardId && c.isStarterLegend && c.shopPrice > 0);
+    if (!card) {
+      return res.status(400).json({ error: 'This card cannot be purchased with coins.' });
+    }
+    if (profile.ownedCardIds.includes(card.id)) {
+      return res.status(400).json({ error: 'You already own this Legendary card!' });
+    }
+    if (!profile.infiniteCoins && profile.chalkCoins < card.shopPrice) {
+      return res.status(400).json({ error: `Not enough Chalk Coins! Need ${card.shopPrice}.` });
+    }
+    if (!profile.infiniteCoins) {
+      profile.chalkCoins -= card.shopPrice;
+    } else {
+      profile.chalkCoins = 999999999;
+    }
+    profile.ownedCardIds.push(card.id);
+    const allCards = await db.getAllCardsForProfile(profile.id);
+    profile.activeTeamIds = enforceUniquePlayerGroups([card.id, ...(profile.activeTeamIds || [])], allCards);
+    await db.saveProfile(profile);
+
+    const visibleCards = allCards.filter(
+      (c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked)
+    );
+    res.json({ ok: true, card, profile, cards: visibleCards });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Buy classroom shop item (abilities, cosmetics, themes)
+apiRouter.post('/shop/buy-item', async (req, res) => {
+  try {
+    const { profileId, itemId } = req.body || {};
+    const profile = await db.getOrCreateProfile(profileId);
+    const item = SHOP_ITEMS.find((i) => i.id === itemId);
+
+    if (!item) return res.status(404).json({ error: 'Shop item not found.' });
+    if (item.isSecretLocked) {
+      return res.status(403).json({ error: 'GODARKO can only be unlocked through the secret code vault!' });
+    }
+    if (profile.ownedItemIds.includes(item.id)) {
+      return res.status(400).json({ error: 'You already own this item.' });
+    }
+    if (!profile.infiniteCoins && profile.chalkCoins < item.price) {
+      return res.status(400).json({ error: 'Not enough Chalk Coins!' });
+    }
+
+    if (!profile.infiniteCoins) {
+      profile.chalkCoins -= item.price;
+    } else {
+      profile.chalkCoins = 999999999;
+    }
+    profile.ownedItemIds.push(item.id);
+    if (item.category === 'theme') profile.selectedTheme = item.metadata.themeKey;
+    if (item.category === 'cosmetic') {
+      profile.selectedCosmetic = item.metadata.cosmeticKey;
+      if (item.metadata.subType === 'ball') profile.selectedBallSkin = item.metadata.cosmeticKey;
+      else profile.selectedBatSkin = item.metadata.cosmeticKey;
+    }
+    if (item.category === 'batting_ability') profile.equippedBatAbility = item.metadata.effectKey;
+    if (item.category === 'bowling_ability') profile.equippedBowlAbility = item.metadata.effectKey;
+
+    await db.saveProfile(profile);
+    const allCards = await db.getAllCardsForProfile(profile.id);
+    res.json({
+      ok: true,
+      item,
+      profile,
+      cards: allCards.filter((c) => !c.isGodarko || profile.godarkoUnlocked),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Secure Server-Side Secret Code Redemption (GODARKO Vault)
+apiRouter.post('/shop/redeem-code', async (req, res) => {
+  try {
+    const rateKey = req.ip || req.body?.profileId || 'global';
+    const rate = redeemLimiter.check(rateKey);
+    if (!rate.allowed) {
+      return res.status(429).json({ error: 'Too many attempts. Wait a moment before trying again.' });
+    }
+
+    const { profileId, code } = req.body || {};
+    const profile = await db.getOrCreateProfile(profileId);
+
+    const isGodarkoValid = verifySecretCode(code, config.godarkoCodeHash, config.godarkoSalt);
+    const isShreyanValid = verifySecretCode(code, config.shreyanCodeHash, config.godarkoSalt);
+    const isInfiniteCoinsValid = verifySecretCode(code, config.infiniteCoinsCodeHash, config.godarkoSalt);
+
+    if (!isGodarkoValid && !isShreyanValid && !isInfiniteCoinsValid) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Invalid vault code. The blackboard remains sealed.',
+      });
+    }
+
+    let unlockedCard = null;
+    let alreadyUnlocked = false;
+    let message = '';
+
+    if (isInfiniteCoinsValid) {
+      alreadyUnlocked = Boolean(profile.infiniteCoins);
+      profile.infiniteCoins = true;
+      profile.chalkCoins = 999999999;
+      await db.saveProfile(profile);
+      await db.recordCodeRedemption(profile.id, 'INFINITE_COINS_VAULT');
+      message = alreadyUnlocked
+        ? '∞ Infinite Chalk Coins are already active!'
+        : 'UNLIMITED WEALTH UNLOCKED! ∞ Infinite Chalk Coins enabled forever!';
+    } else if (isShreyanValid) {
+      alreadyUnlocked = Boolean(profile.shreyanUnlocked);
+      profile.shreyanUnlocked = true;
+      if (!profile.ownedCardIds.includes('card_shreyan_legend')) {
+        profile.ownedCardIds.push('card_shreyan_legend');
+      }
+      if (!profile.activeTeamIds.includes('card_shreyan_legend')) {
+        const allCardsTemp = await db.getAllCardsForProfile(profile.id);
+        profile.activeTeamIds = enforceUniquePlayerGroups(
+          ['card_shreyan_legend', ...profile.activeTeamIds],
+          allCardsTemp
+        );
+      }
+      if (!alreadyUnlocked) profile.chalkCoins += 400;
+      await db.saveProfile(profile);
+      await db.recordCodeRedemption(profile.id, 'SHREYAN_LEGENDARY_VAULT');
+      unlockedCard = BASE_PLAYER_CARDS.find((c) => c.id === 'card_shreyan_legend');
+      message = alreadyUnlocked
+        ? 'Legendary SHREYAN PANDA is already unlocked in your squad!'
+        : 'LEGENDARY UNLOCKED! SHREYAN PANDA (GODARKO Slayer) joins your XI (+400 Chalk Coins)!';
+    } else {
+      alreadyUnlocked = Boolean(profile.godarkoUnlocked);
+      profile.godarkoUnlocked = true;
+      if (!profile.ownedCardIds.includes('card_godarko')) {
+        profile.ownedCardIds.push('card_godarko');
+      }
+      if (!profile.activeTeamIds.includes('card_godarko')) {
+        profile.activeTeamIds = ['card_godarko', ...profile.activeTeamIds].slice(0, 11);
+      }
+      if (!alreadyUnlocked) profile.chalkCoins += 500;
+      await db.saveProfile(profile);
+      await db.recordCodeRedemption(profile.id, 'GODARKO_LEGENDARY_VAULT');
+      unlockedCard = BASE_PLAYER_CARDS.find((c) => c.id === 'card_godarko');
+      message = alreadyUnlocked
+        ? 'GODARKO is already unlocked in your roster!'
+        : 'LEGENDARY UNLOCKED! GODARKO joins your squad (+500 Chalk Coins)!';
+    }
+
+    const allCards = await db.getAllCardsForProfile(profile.id);
+    const visibleCards = allCards.filter(
+      (c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked)
+    );
+
+    res.json({
+      ok: true,
+      alreadyUnlocked,
+      message,
+      card: unlockedCard,
+      profile,
+      cards: visibleCards,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.get('/leaderboard', async (_req, res) => {
+  try {
+    const leaders = await db.getLeaderboard();
+    res.json({ leaders });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ===========================================================
+// Server-Authoritative Local & AI Match Endpoints
+// ===========================================================
+
+apiRouter.post('/match/create', async (req, res) => {
+  try {
+    const { profileId, mode = 'ai', aiDifficulty = 'Medium', maxOvers = 5, player1Name, player2Name, player1TeamIds } = req.body || {};
+    const validMode = mode === 'local' ? 'local' : 'ai';
+    const validDiff = ['Easy', 'Medium', 'Hard', 'Legendary'].includes(aiDifficulty) ? aiDifficulty : 'Medium';
+
+    const profile = await db.getOrCreateProfile(profileId, player1Name);
+    const p1Squad = await buildSquadForProfile(profile, player1TeamIds);
+
+    // AI picks a balanced 11 from the official 21-player starter roster
+    const aiSquad = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend)
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 11);
+
+    const match = createMatch({
+      mode: validMode,
+      aiDifficulty: validDiff,
+      maxOvers,
+      player1: {
+        profileId: profile.id,
+        name: sanitizeName(player1Name, profile.displayName),
+        teamColor: '#2563eb',
+        godarkoUnlocked: profile.godarkoUnlocked,
+        shreyanUnlocked: profile.shreyanUnlocked,
+        equippedBatAbility: profile.equippedBatAbility,
+        equippedBowlAbility: profile.equippedBowlAbility,
+        selectedCosmetic: profile.selectedCosmetic,
+        selectedTheme: profile.selectedTheme,
+        squad: p1Squad,
+      },
+      player2: {
+        profileId: null,
+        name: validMode === 'ai' ? 'AI' : sanitizeName(player2Name, 'Team 2'),
+        teamColor: '#dc2626',
+        godarkoUnlocked: false,
+        shreyanUnlocked: false,
+        squad: aiSquad,
+      },
+    });
+
+    activeMatches.set(match.matchId, match);
+    res.json({ ok: true, match: buildClientView(match) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/match/:matchId/toss/flip', (req, res) => {
+  try {
+    const match = activeMatches.get(req.params.matchId);
+    if (!match) return res.status(404).json({ error: 'Match not found.' });
+    const toss = performToss(match, req.body?.call);
+    const aiDecision = match.players[toss.winnerSlot].isAI ? chooseAITossDecision() : null;
+    res.json({ ok: true, toss, aiDecision, match: buildClientView(match) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/match/:matchId/toss/decide', (req, res) => {
+  try {
+    const match = activeMatches.get(req.params.matchId);
+    if (!match) return res.status(404).json({ error: 'Match not found.' });
+    const winnerSlot = match.toss.winnerSlot ?? 0;
+    applyTossDecision(match, winnerSlot, req.body?.decision || 'BAT');
+    res.json({ ok: true, match: buildClientView(match) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Lineup selection endpoints
+apiRouter.post('/match/:matchId/select-openers', (req, res) => {
+  try {
+    const match = activeMatches.get(req.params.matchId);
+    if (!match) return res.status(404).json({ error: 'Match not found.' });
+    selectOpeners(match, 0, req.body?.strikerSlot, req.body?.nonStrikerSlot);
+    res.json({ ok: true, match: buildClientView(match) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/match/:matchId/select-batter', (req, res) => {
+  try {
+    const match = activeMatches.get(req.params.matchId);
+    if (!match) return res.status(404).json({ error: 'Match not found.' });
+    selectNextBatter(match, 0, req.body?.batterSlot);
+    res.json({ ok: true, match: buildClientView(match) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/match/:matchId/select-bowler', (req, res) => {
+  try {
+    const match = activeMatches.get(req.params.matchId);
+    if (!match) return res.status(404).json({ error: 'Match not found.' });
+    selectBowler(match, 0, req.body?.bowlerSlot);
+    res.json({ ok: true, match: buildClientView(match) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/match/:matchId/ball', async (req, res) => {
+  try {
+    const match = activeMatches.get(req.params.matchId);
+    if (!match) return res.status(404).json({ error: 'Match not found.' });
+    const innings = getActiveInnings(match);
+    if (!innings) return res.status(400).json({ error: 'Innings not started.' });
+
+    let bowlMove = req.body?.bowlMove;
+    let batMove = req.body?.batMove;
+
+    if (match.mode === 'ai') {
+      if (match.players[innings.bowlingIdx].isAI) {
+        bowlMove = chooseAIMove(match, 'bowl');
+      }
+      if (match.players[innings.battingIdx].isAI) {
+        batMove = chooseAIMove(match, 'bat');
+      }
+    }
+
+    const ball = resolveDelivery(match, bowlMove, batMove);
+
+    let updatedProfile = null;
+    if (match.status === 'completed') {
+      await db.recordMatchResult(match);
+      const p1 = match.players[0];
+      if (p1.profileId) {
+        const profile = await db.getOrCreateProfile(p1.profileId);
+        profile.matchesPlayed += 1;
+        if (match.result?.winnerSlot === 0) {
+          profile.wins += 1;
+          profile.chalkCoins += match.result.rewards.winnerCoins;
+        } else if (match.result?.winnerSlot === null) {
+          profile.ties += 1;
+          profile.chalkCoins += 150;
+        } else {
+          profile.losses += 1;
+          profile.chalkCoins += match.result.rewards.participantCoins;
+        }
+        for (const inn of match.innings) {
+          if (!inn) continue;
+          if (inn.battingIdx === 0) {
+            profile.totalRuns += inn.runs;
+            profile.highestScore = Math.max(profile.highestScore, inn.runs);
+            profile.sixesHit += inn.allBalls.filter((b) => b.runs === 6 && !b.isExtra).length;
+          }
+          if (inn.bowlingIdx === 0) {
+            profile.totalWickets += inn.wickets;
+          }
+        }
+        await db.saveProfile(profile);
+        updatedProfile = profile;
+      }
+    }
+
+    res.json({ ok: true, ball, match: buildClientView(match), profile: updatedProfile });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/match/:matchId/next-innings', (req, res) => {
+  try {
+    const match = activeMatches.get(req.params.matchId);
+    if (!match) return res.status(404).json({ error: 'Match not found.' });
+    startSecondInnings(match);
+    res.json({ ok: true, match: buildClientView(match) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});

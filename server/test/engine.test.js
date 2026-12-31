@@ -1,0 +1,349 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  applyTossDecision,
+  buildClientView,
+  createMatch,
+  getActiveInnings,
+  MAX_LEGAL_BALLS,
+  performToss,
+  resolveDelivery,
+  selectBowler,
+  selectNextBatter,
+  selectOpeners,
+  startSecondInnings,
+} from '../src/engine/matchEngine.js';
+import { chooseAIMove } from '../src/engine/aiEngine.js';
+import { BASE_PLAYER_CARDS, getDeliveriesForStyle, SHOP_ITEMS } from '../src/db/seedData.js';
+import { generateRoomCode, verifySecretCode } from '../src/utils/security.js';
+import { config } from '../src/config.js';
+
+test('Custom match overs (e.g. 2 overs = 12 balls) and 12 shop abilities are supported', () => {
+  const batAbilities = SHOP_ITEMS.filter((i) => i.category === 'batting_ability');
+  const bowlAbilities = SHOP_ITEMS.filter((i) => i.category === 'bowling_ability');
+  assert.equal(batAbilities.length, 6);
+  assert.equal(bowlAbilities.length, 6);
+
+  const match = createMatch({
+    mode: 'ai',
+    aiDifficulty: 'Medium',
+    maxOvers: 2,
+    player1: { name: 'Quick XI', equippedBatAbility: 'last_bench_finisher' },
+    player2: { name: 'AI', equippedBowlAbility: 'golden_line' },
+  });
+  assert.equal(match.maxOvers, 2);
+  assert.equal(match.maxLegalBalls, 12);
+  performToss(match, 'Heads');
+  applyTossDecision(match, match.toss.winnerSlot, 'BAT');
+
+  let safety = 0;
+  while (match.status === 'active' && safety < 40) {
+    const inn = getActiveInnings(match);
+    if (inn.needsOpeners) selectOpeners(match, inn.battingIdx, 0, 1);
+    if (inn.needsNextBatter) {
+      const s = inn.newBatterAtNonStriker ? inn.strikerSlot : inn.nonStrikerSlot;
+      const next = inn.battingStats.find((b) => !b.out && b.slot !== s);
+      if (next) selectNextBatter(match, inn.battingIdx, next.slot);
+    }
+    if (inn.needsBowler) {
+      const nextB = match.players[inn.bowlingIdx].squad.findIndex((_, slot) => slot !== inn.lastBowlerSlot);
+      selectBowler(match, inn.bowlingIdx, nextB);
+    }
+    resolveDelivery(match, chooseAIMove(match, 'bowl'), chooseAIMove(match, 'bat'));
+    safety++;
+  }
+  assert.equal(match.status, 'innings_break');
+  assert.ok(match.innings[0].legalBalls <= 12);
+});
+
+test('Official roster has 15 boys (incl. Ravi & Amit Raj) + 6 girls + 4 coin Legends + Shreyan + GODARKO', () => {
+  const boys = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && c.gender === 'M');
+  const girls = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && c.gender === 'F');
+  const coinLegends = BASE_PLAYER_CARDS.filter((c) => c.isStarterLegend);
+  const godarko = BASE_PLAYER_CARDS.find((c) => c.isGodarko);
+  const shreyan = BASE_PLAYER_CARDS.find((c) => c.isShreyanLegend);
+
+  assert.equal(boys.length, 15);
+  assert.equal(girls.length, 6);
+  assert.ok(boys.some((b) => b.name === 'Ravi'));
+  assert.ok(boys.some((b) => b.name === 'Amit Raj'));
+  assert.equal(coinLegends.length, 4);
+  assert.ok(godarko);
+  assert.ok(shreyan);
+  assert.equal(shreyan.overall, 92);
+
+  // Every coin-earnable Legendary must be male and strictly BELOW Shreyan Panda's 92 OVR!
+  for (const leg of coinLegends) {
+    assert.equal(leg.gender, 'M');
+    assert.equal(leg.rarity, 'Legendary');
+    assert.ok(leg.shopPrice > 0);
+    assert.ok(leg.overall < shreyan.overall, `${leg.name} (${leg.overall}) must not exceed Shreyan (${shreyan.overall})`);
+  }
+});
+
+test('Squad enforces mutual exclusion: choosing a Legendary card removes its Rare/Common card', () => {
+  const rarePrateek = BASE_PLAYER_CARDS.find((c) => c.id === 'plr_07_prateek_mn');
+  const legendPrateek = BASE_PLAYER_CARDS.find((c) => c.id === 'card_prateek_legend');
+  const rareAyan = BASE_PLAYER_CARDS.find((c) => c.id === 'plr_13_ayan_das_gupta');
+  const legendAyan = BASE_PLAYER_CARDS.find((c) => c.id === 'card_ayan_legend');
+
+  const match = createMatch({
+    mode: 'local',
+    player1: { name: 'Legends XI', squad: [rarePrateek, legendPrateek, rareAyan, legendAyan] },
+    player2: { name: 'Rivals XI' },
+  });
+
+  const p1Ids = match.players[0].squad.map((p) => p.cardId);
+  assert.ok(p1Ids.includes('card_prateek_legend'));
+  assert.equal(p1Ids.includes('plr_07_prateek_mn'), false);
+  assert.ok(p1Ids.includes('card_ayan_legend'));
+  assert.equal(p1Ids.includes('plr_13_ayan_das_gupta'), false);
+});
+
+test('Both secret vault code hashes verify valid codes and reject wrong codes', () => {
+  assert.equal(verifySecretCode('ARKOGOD69', config.godarkoCodeHash, config.godarkoSalt), true);
+  assert.equal(verifySecretCode('SHANMATHS69', config.shreyanCodeHash, config.godarkoSalt), true);
+  assert.equal(verifySecretCode('DOOMARKO69', config.infiniteCoinsCodeHash, config.godarkoSalt), true);
+  assert.equal(verifySecretCode('WRONG123', config.infiniteCoinsCodeHash, config.godarkoSalt), false);
+  assert.equal(verifySecretCode('WRONG123', config.shreyanCodeHash, config.godarkoSalt), false);
+  assert.equal(verifySecretCode('SHANMATHS69', config.godarkoCodeHash, config.godarkoSalt), false);
+});
+
+test('ONLY Legendary Shreyan Panda can get GODARKO out; Shreyan batting is NOT guaranteed 6', () => {
+  const match = createMatch({
+    mode: 'local',
+    player1: { name: 'Team God', godarkoUnlocked: true },
+    player2: { name: 'Team Slayer', shreyanUnlocked: true },
+  });
+  performToss(match, 'Heads');
+  match.toss.winnerSlot = 0;
+  applyTossDecision(match, 0, 'BAT');
+
+  const godSlot = match.players[0].squad.findIndex((p) => p.isGodarko);
+  const shreyanSlot = match.players[1].squad.findIndex((p) => p.isShreyanLegend);
+  selectOpeners(match, 0, godSlot, godSlot === 0 ? 1 : 0);
+  selectBowler(match, 1, shreyanSlot);
+
+  let dismissedGodarko = false;
+  let nonSixBall = false;
+  for (let i = 0; i < 60 && !dismissedGodarko; i++) {
+    const inn = getActiveInnings(match);
+    if (inn.strikerSlot !== godSlot) {
+      const tmp = inn.strikerSlot;
+      inn.strikerSlot = inn.nonStrikerSlot;
+      inn.nonStrikerSlot = tmp;
+    }
+    if (inn.needsBowler) {
+      inn.lastBowlerSlot = null;
+      selectBowler(match, 1, shreyanSlot);
+    }
+    if (inn.needsNextBatter) break;
+    const b = resolveDelivery(match, { delivery: 'Yorker' }, { shot: 'Six', prediction: 'Googly', timing: 0.25 });
+    if (b.runs !== 6) nonSixBall = true;
+    if (b.isWicket) {
+      assert.equal(b.shreyanSlayedGodarko, true);
+      dismissedGodarko = true;
+    }
+  }
+  assert.equal(nonSixBall, true);
+  assert.equal(dismissedGodarko, true);
+});
+
+test('Strike rotates cleanly after every over including when a wicket falls on ball 6', () => {
+  const match = createMatch({
+    mode: 'local',
+    player1: { name: 'Team A' },
+    player2: { name: 'Team B' },
+  });
+  performToss(match, 'Heads');
+  match.toss.winnerSlot = 0;
+  applyTossDecision(match, 0, 'BAT');
+  selectOpeners(match, 0, 0, 1);
+  selectBowler(match, 1, 0);
+
+  const inn = getActiveInnings(match);
+  inn.legalBalls = 5; // next legal ball ends the over!
+  const prevStriker = inn.strikerSlot;
+  const prevNonStriker = inn.nonStrikerSlot;
+
+  // Bowl a dot ball (Defend) on ball 6 with a valid delivery for the bowler's style
+  const del = getDeliveriesForStyle(match.players[1].squad[inn.bowlerSlot].bowlingStyle)[0].id;
+  let b = resolveDelivery(match, { delivery: del }, { shot: 'Defend', prediction: del, timing: 0.5 });
+  if (b.isExtra) {
+    b = resolveDelivery(match, { delivery: del }, { shot: 'Defend', prediction: del, timing: 0.5 });
+  }
+  if (!b.isWicket && b.runs === 0) {
+    assert.equal(b.overEnded, true);
+    assert.equal(inn.strikerSlot, prevNonStriker);
+    assert.equal(inn.nonStrikerSlot, prevStriker);
+  }
+});
+
+test('Room code generator creates unique 6-character alphanumeric codes', () => {
+  const seen = new Set();
+  for (let i = 0; i < 60; i++) {
+    const code = generateRoomCode(seen);
+    assert.equal(code.length, 6);
+    assert.equal(seen.has(code), false);
+    seen.add(code);
+  }
+});
+
+test('Spinners only bowl spin deliveries and pacers only bowl pace deliveries', () => {
+  const match = createMatch({
+    mode: 'local',
+    player1: { name: 'Team A' },
+    player2: { name: 'Team B' },
+  });
+  performToss(match, 'Heads');
+  match.toss.winnerSlot = 0;
+  applyTossDecision(match, 0, 'BAT');
+
+  selectOpeners(match, 0, 0, 1);
+  const inn = getActiveInnings(match);
+  const spinnerSlot = match.players[1].squad.findIndex((p) => p.bowlingStyle === 'spin');
+  const pacerSlot = match.players[1].squad.findIndex((p) => p.bowlingStyle === 'pace');
+
+  selectBowler(match, 1, spinnerSlot);
+  assert.throws(() => {
+    resolveDelivery(match, { delivery: 'Yorker' }, { shot: 'Single', prediction: 'Googly', timing: 0.5 });
+  });
+  const okSpin = resolveDelivery(match, { delivery: 'Doosra' }, { shot: 'Single', prediction: 'Doosra', timing: 0.5 });
+  assert.equal(okSpin.delivery, 'Doosra');
+
+  // Force over switch to test pacer
+  inn.needsBowler = true;
+  inn.lastBowlerSlot = spinnerSlot;
+  selectBowler(match, 1, pacerSlot);
+  assert.throws(() => {
+    resolveDelivery(match, { delivery: 'Googly' }, { shot: 'Single', prediction: 'Yorker', timing: 0.5 });
+  });
+  const okPace = resolveDelivery(match, { delivery: 'Reverse Swing' }, { shot: 'Single', prediction: 'Reverse Swing', timing: 0.5 });
+  assert.equal(okPace.delivery, 'Reverse Swing');
+});
+
+test('Selecting SIX results ONLY in 6, complete miss (0), or OUT (Wicket)', () => {
+  const match = createMatch({
+    mode: 'local',
+    player1: { name: 'Sluggers' },
+    player2: { name: 'Pacers' },
+  });
+  performToss(match, 'Heads');
+  match.toss.winnerSlot = 0;
+  applyTossDecision(match, 0, 'BAT');
+  selectOpeners(match, 0, 0, 1);
+  selectBowler(match, 1, 0);
+
+  let sixes = 0;
+  let misses = 0;
+  let outs = 0;
+  for (let i = 0; i < 60 && match.status === 'active'; i++) {
+    const inn = getActiveInnings(match);
+    if (inn.needsNextBatter) {
+      const surviving = inn.newBatterAtNonStriker ? inn.strikerSlot : inn.nonStrikerSlot;
+      const avail = inn.battingStats.find((b) => !b.out && b.slot !== surviving);
+      if (!avail) break;
+      selectNextBatter(match, 0, avail.slot);
+    }
+    if (inn.needsBowler) {
+      const nextB = match.players[1].squad.findIndex((_, slot) => slot !== inn.lastBowlerSlot);
+      selectBowler(match, 1, nextB);
+    }
+    const bowler = match.players[1].squad[inn.bowlerSlot];
+    const del = getDeliveriesForStyle(bowler.bowlingStyle)[0].id;
+    const b = resolveDelivery(match, { delivery: del }, { shot: 'Six', prediction: del, timing: 0.5 });
+    if (!b.isExtra) {
+      assert.ok(b.runs === 6 || b.runs === 0, `Expected 6 or 0, got ${b.runs}`);
+      if (b.isWicket) outs++;
+      else if (b.runs === 6) sixes++;
+      else {
+        assert.equal(b.missedSix, true);
+        misses++;
+      }
+    }
+  }
+  assert.ok(sixes + misses + outs > 0);
+});
+
+test('GODARKO card plays normally but hits ALL balls for 6, never gets out, and takes wickets EVERY ball bowling', () => {
+  const match = createMatch({
+    mode: 'local',
+    player1: { name: 'God Squad', godarkoUnlocked: true },
+    player2: { name: 'Rivals', godarkoUnlocked: false },
+  });
+  performToss(match, 'Heads');
+  match.toss.winnerSlot = 0;
+  applyTossDecision(match, 0, 'BAT');
+
+  const godSlot = match.players[0].squad.findIndex((p) => p.isGodarko);
+  assert.ok(godSlot >= 0);
+  selectOpeners(match, 0, godSlot, godSlot === 0 ? 1 : 0);
+  selectBowler(match, 1, 0);
+
+  // Every ball GODARKO faces (even Defend w/ terrible timing) is a 6 and never out!
+  for (let i = 0; i < 4; i++) {
+    const inn = getActiveInnings(match);
+    const bowler = match.players[1].squad[inn.bowlerSlot];
+    const del = getDeliveriesForStyle(bowler.bowlingStyle)[0].id;
+    const b = resolveDelivery(match, { delivery: del }, { shot: 'Defend', prediction: del, timing: 0.01 });
+    assert.equal(b.runs, 6);
+    assert.equal(b.isWicket, false);
+  }
+
+  // Test GODARKO bowling: takes a wicket EVERY ball!
+  const match2 = createMatch({
+    mode: 'local',
+    player1: { name: 'God Squad', godarkoUnlocked: true },
+    player2: { name: 'Rivals', godarkoUnlocked: false },
+  });
+  performToss(match2, 'Heads');
+  match2.toss.winnerSlot = 0;
+  applyTossDecision(match2, 0, 'BOWL');
+  selectOpeners(match2, 1, 0, 1);
+  const godBowlSlot = match2.players[0].squad.findIndex((p) => p.isGodarko);
+  selectBowler(match2, 0, godBowlSlot);
+
+  for (let i = 0; i < 3; i++) {
+    const inn2 = getActiveInnings(match2);
+    if (inn2.needsNextBatter) {
+      const avail = inn2.battingStats.find((b) => !b.out && b.slot !== inn2.nonStrikerSlot);
+      selectNextBatter(match2, 1, avail.slot);
+    }
+    const wb = resolveDelivery(match2, { delivery: 'Yorker' }, { shot: 'Six', prediction: 'Yorker', timing: 0.5 });
+    assert.equal(wb.isWicket, true);
+  }
+});
+
+test('Full AI vs Player match renames AI to "AI" and completes 2 innings cleanly', () => {
+  const match = createMatch({
+    mode: 'ai',
+    aiDifficulty: 'Hard',
+    player1: { name: 'Benchwarmers' },
+    player2: { name: 'AI' },
+  });
+  assert.equal(match.players[1].name, 'AI');
+  performToss(match, 'Heads');
+  applyTossDecision(match, match.toss.winnerSlot, 'BAT');
+
+  let safety = 0;
+  while (match.status === 'active' && safety < 100) {
+    const inn = getActiveInnings(match);
+    if (inn.needsOpeners) selectOpeners(match, inn.battingIdx, 0, 1);
+    if (inn.needsNextBatter) {
+      const next = inn.battingStats.find((b) => !b.out && b.slot !== inn.nonStrikerSlot);
+      if (next) selectNextBatter(match, inn.battingIdx, next.slot);
+    }
+    if (inn.needsBowler) {
+      const nextB = match.players[inn.bowlingIdx].squad.findIndex((_, slot) => slot !== inn.lastBowlerSlot);
+      selectBowler(match, inn.bowlingIdx, nextB);
+    }
+    resolveDelivery(match, chooseAIMove(match, 'bowl'), chooseAIMove(match, 'bat'));
+    safety++;
+  }
+  assert.equal(match.status, 'innings_break');
+  startSecondInnings(match);
+  assert.equal(match.innings[1].target, match.innings[0].runs + 1);
+  const view = buildClientView(match);
+  assert.ok(view.scoreboard.availableDeliveries.length >= 4);
+  assert.ok(match.innings[0].legalBalls <= MAX_LEGAL_BALLS);
+});

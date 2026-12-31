@@ -1,0 +1,391 @@
+import React, { useState } from 'react';
+import { Coins, Crown, KeyRound, Lock, Palette, Package, Sparkles, Shield, Zap, CheckCircle2 } from 'lucide-react';
+import { PlayerCard } from './PlayerCard.jsx';
+
+export function ShopView({
+  profile,
+  shopItems = [],
+  cards = [],
+  godarkoCard = null,
+  shreyanCard = null,
+  onRedeemCode,
+  onBuyItem,
+  onBuyCard,
+  onEquipTheme,
+  onEquipCosmetic,
+  onEquipAbility,
+}) {
+  const [vaultCode, setVaultCode] = useState('');
+  const [vaultBusy, setVaultBusy] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [category, setCategory] = useState('all');
+
+  const showToast = (text, tone = 'success') => {
+    setToast({ text, tone });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  const handleRedeem = async (e) => {
+    e.preventDefault();
+    if (!vaultCode.trim()) return;
+    setVaultBusy(true);
+    try {
+      const res = await onRedeemCode(vaultCode.trim());
+      setVaultCode('');
+      showToast(res.message || 'GODARKO Unlocked!', 'godarko');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setVaultBusy(false);
+    }
+  };
+
+  const handlePurchase = async (item) => {
+    try {
+      const res = await onBuyItem(item.id);
+      if (res.rewardCard) {
+        showToast(`Pack Opened! You pulled ${res.rewardCard.name} (${res.rewardCard.rarity})!`, 'success');
+      } else {
+        showToast(`Unlocked & equipped ${item.name}!`, 'success');
+      }
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const visibleItems = shopItems.filter(
+    (i) => i.category !== 'godarko' && (category === 'all' || i.category === category)
+  );
+
+  const ownedItems = new Set(profile?.ownedItemIds || []);
+  const ownedCards = new Set(profile?.ownedCardIds || []);
+  const coinLegends = cards.filter((c) => c.isStarterLegend);
+
+  const categories = [
+    { id: 'all', label: 'All Items' },
+    { id: 'batting_ability', label: 'Batting' },
+    { id: 'bowling_ability', label: 'Bowling' },
+    { id: 'cosmetic', label: 'Cosmetics' },
+    { id: 'theme', label: 'Classroom Themes' },
+  ];
+
+  return (
+    <div className="fixed inset-0 z-20 overflow-y-auto bg-slate-950/82 px-3 pb-24 pt-16 backdrop-blur-md sm:px-4 sm:pb-16 sm:pt-20">
+      <div className="mx-auto max-w-6xl space-y-6">
+        {/* Header */}
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-display text-3xl font-extrabold text-white">Classroom Shop</h2>
+            <p className="text-xs text-slate-300">
+              Unlock card packs, abilities, cosmetics, classroom themes & the Legendary Vault.
+            </p>
+          </div>
+          <div className="inline-flex items-center gap-2 rounded-2xl border border-amber-400/50 bg-amber-500/15 px-4 py-2 font-display text-lg font-extrabold text-amber-300">
+            <Coins className="h-5 w-5" />
+            {profile?.infiniteCoins ? '∞ Infinite Coins' : `${profile?.chalkCoins ?? 0} Chalk Coins`}
+          </div>
+        </div>
+
+        {/* Toast banner */}
+        {toast && (
+          <div
+            className={`animate-pop-in rounded-2xl border px-4 py-3 text-sm font-bold shadow-xl ${
+              toast.tone === 'godarko'
+                ? 'godarko-foil border-yellow-300 text-yellow-100'
+                : toast.tone === 'error'
+                  ? 'border-rose-400/50 bg-rose-600/25 text-rose-200'
+                  : 'border-emerald-400/50 bg-emerald-600/25 text-emerald-200'
+            }`}
+          >
+            {toast.text}
+          </div>
+        )}
+
+        {/* ==================== SECRET LEGENDARY VAULT (GODARKO + SHREYAN PANDA) ==================== */}
+        <section className="godarko-foil relative overflow-hidden rounded-3xl border-2 border-yellow-300 p-5 shadow-[0_0_50px_rgba(168,85,247,0.4)] sm:p-6">
+          <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[1fr_auto]">
+            <div>
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-yellow-300/40 bg-purple-950/80 px-3 py-1 text-[11px] font-black uppercase tracking-[0.2em] text-yellow-300">
+                <Crown className="h-3.5 w-3.5" />
+                Secret Legendary Vault
+              </div>
+              <h3 className="mt-2 font-display text-3xl font-black text-white drop-shadow sm:text-4xl">
+                GODARKO <span className="text-yellow-300">&amp;</span>{' '}
+                <span className="text-emerald-300">SHREYAN PANDA</span>
+              </h3>
+              <p className="mt-1 max-w-xl text-sm font-semibold text-purple-100/95">
+                <strong>GODARKO (99 OVR):</strong> Cannot get out, hits every ball for 6, and takes wickets every ball bowling.
+                <br />
+                <strong>SHREYAN PANDA (92 OVR):</strong> Strong balanced Legend (no auto-6) — the <em>ONLY</em> bowler who can dismiss GODARKO!
+              </p>
+
+              <div className="mt-3 flex flex-wrap gap-2 text-xs font-extrabold">
+                <span
+                  className={`rounded-full px-3 py-1 ${
+                    profile?.godarkoUnlocked
+                      ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-400/50'
+                      : 'bg-black/45 text-amber-200 border border-amber-300/30'
+                  }`}
+                >
+                  {profile?.godarkoUnlocked ? '✓ GODARKO Unlocked' : '🔒 GODARKO Locked'}
+                </span>
+                <span
+                  className={`rounded-full px-3 py-1 ${
+                    profile?.shreyanUnlocked
+                      ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-400/50'
+                      : 'bg-black/45 text-emerald-200 border border-emerald-300/30'
+                  }`}
+                >
+                  {profile?.shreyanUnlocked ? '✓ SHREYAN PANDA Unlocked' : '🔒 SHREYAN PANDA Locked'}
+                </span>
+                <span
+                  className={`rounded-full px-3 py-1 ${
+                    profile?.infiniteCoins
+                      ? 'bg-yellow-300 text-purple-950 border border-yellow-200'
+                      : 'bg-black/45 text-yellow-200 border border-yellow-300/30'
+                  }`}
+                >
+                  {profile?.infiniteCoins ? '∞ Infinite Coins Active' : '🔒 ∞ Coins Vault'}
+                </span>
+              </div>
+
+              {!(profile?.godarkoUnlocked && profile?.shreyanUnlocked && profile?.infiniteCoins) && (
+                <form onSubmit={handleRedeem} className="mt-4 flex flex-col gap-2 sm:max-w-md sm:flex-row">
+                  <div className="relative flex-1">
+                    <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-yellow-300" />
+                    <input
+                      type="text"
+                      value={vaultCode}
+                      onChange={(e) => setVaultCode(e.target.value.toUpperCase())}
+                      placeholder="Enter Secret Code (Legends / ∞ Coins)..."
+                      className="w-full rounded-xl border-2 border-yellow-300/70 bg-slate-950/85 py-2.5 pl-9 pr-3 font-mono text-sm font-bold tracking-widest text-yellow-200 placeholder:text-slate-400 outline-none focus:border-white"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={vaultBusy || !vaultCode.trim()}
+                    className="rounded-xl bg-yellow-300 px-5 py-2.5 font-display text-sm font-black text-purple-950 shadow-lg transition hover:bg-yellow-200 disabled:opacity-50"
+                  >
+                    {vaultBusy ? 'Verifying...' : 'Unlock Vault'}
+                  </button>
+                </form>
+              )}
+              <p className="mt-2 text-[10px] font-semibold text-yellow-100/75">
+                Codes are verified strictly server-side with anti-tamper protection.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap justify-center gap-3">
+              <div className="w-44 sm:w-48">
+                <PlayerCard
+                  compact
+                  card={
+                    godarkoCard || {
+                      id: 'card_godarko',
+                      name: 'GODARKO',
+                      nickname: 'Invincible Legend',
+                      role: 'Legend',
+                      rarity: 'Legendary',
+                      bowlingStyle: 'all',
+                      batting: 99,
+                      bowling: 99,
+                      fielding: 99,
+                      overall: 99,
+                      specialAbility: 'Always 6 / Always W',
+                      isGodarko: true,
+                      avatarConfig: { skin: '#e8bc8a', hair: '#3b0764', jersey: '#4c1d95', accent: '#facc15', style: 'royal' },
+                    }
+                  }
+                  owned={Boolean(profile?.godarkoUnlocked)}
+                />
+              </div>
+              <div className="w-44 sm:w-48">
+                <PlayerCard
+                  compact
+                  card={
+                    shreyanCard || {
+                      id: 'card_shreyan_legend',
+                      name: 'SHREYAN PANDA',
+                      nickname: 'GODARKO Slayer',
+                      role: 'Legend',
+                      rarity: 'Legendary',
+                      bowlingStyle: 'all',
+                      batting: 91,
+                      bowling: 93,
+                      fielding: 90,
+                      overall: 92,
+                      specialAbility: 'Can Out GODARKO',
+                      isShreyanLegend: true,
+                      avatarConfig: { skin: '#d1925c', hair: '#0f172a', jersey: '#065f46', accent: '#facc15', style: 'fade', accessory: 'crown' },
+                    }
+                  }
+                  owned={Boolean(profile?.shreyanUnlocked)}
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ==================== COIN-EARNABLE LEGENDARY STARS ==================== */}
+        {coinLegends.length > 0 && (
+          <section className="space-y-3">
+            <div>
+              <h3 className="font-display text-2xl font-extrabold text-amber-300">
+                Legendary Classroom Stars
+              </h3>
+              <p className="text-xs text-slate-300">
+                Unlock elite Legends with Chalk Coins. Using a player's Legendary card locks their Rare card out of your XI.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {coinLegends.map((card) => {
+                const owned = ownedCards.has(card.id);
+                return (
+                  <PlayerCard
+                    key={card.id}
+                    card={card}
+                    compact
+                    owned={owned}
+                    actionLabel={
+                      owned
+                        ? 'Owned ✓'
+                        : profile?.infiniteCoins
+                          ? 'Claim Free (∞)'
+                          : `Buy (${card.shopPrice} Coins)`
+                    }
+                    onAction={
+                      owned
+                        ? undefined
+                        : async () => {
+                            try {
+                              await onBuyCard?.(card.id);
+                              showToast(`Unlocked Legendary ${card.name}! Added to your XI!`, 'godarko');
+                            } catch (err) {
+                              showToast(err.message, 'error');
+                            }
+                          }
+                    }
+                  />
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Category Filter */}
+        <div className="flex flex-wrap gap-1.5">
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => setCategory(c.id)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                category === c.id ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-slate-300 hover:bg-white/20'
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Shop Grid */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {visibleItems.map((item) => {
+            const isPack = item.category === 'card_pack';
+            const owned = !isPack && (item.price === 0 || ownedItems.has(item.id));
+            const isEquipped =
+              (item.category === 'theme' && profile?.selectedTheme === item.metadata?.themeKey) ||
+              (item.category === 'cosmetic' &&
+                ((item.metadata?.subType === 'ball' && profile?.selectedBallSkin === item.metadata?.cosmeticKey) ||
+                  (item.metadata?.subType !== 'ball' && (profile?.selectedBatSkin || profile?.selectedCosmetic) === item.metadata?.cosmeticKey))) ||
+              (item.category === 'batting_ability' && profile?.equippedBatAbility === item.metadata?.effectKey) ||
+              (item.category === 'bowling_ability' && profile?.equippedBowlAbility === item.metadata?.effectKey);
+
+            const Icon =
+              item.category === 'card_pack'
+                ? Package
+                : item.category === 'theme'
+                  ? Palette
+                  : item.category === 'batting_ability'
+                    ? Zap
+                    : item.category === 'bowling_ability'
+                      ? Shield
+                      : Sparkles;
+
+            const isLegendaryCosmetic = item.rarity === 'Legendary' && item.category === 'cosmetic';
+            return (
+              <div
+                key={item.id}
+                className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
+                  isLegendaryCosmetic
+                    ? 'bg-gradient-to-br from-orange-950/90 via-purple-950/85 to-slate-950/95 border-amber-300/80 shadow-[0_0_26px_rgba(249,115,22,0.3)] hover:border-yellow-200'
+                    : 'glass-dark border-white/12 hover:border-amber-300/50'
+                }`}
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300">
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-200">
+                      {item.rarity}
+                    </span>
+                  </div>
+                  <h4 className="mt-3 font-display text-lg font-bold text-white">{item.name}</h4>
+                  <p className="mt-1 text-xs text-slate-300">{item.description}</p>
+                  {item.category === 'theme' && Array.isArray(item.metadata?.swatch) && (
+                    <div className="mt-2.5 flex items-center gap-1.5">
+                      {item.metadata.swatch.map((hex, si) => (
+                        <span
+                          key={si}
+                          className="h-5 w-5 rounded-full border border-white/40 shadow"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                      <span className="ml-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Live 3D Palette
+                      </span>
+                    </div>
+                  )}
+                  {item.category === 'cosmetic' && (
+                    <span className="mt-2 inline-block rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-amber-200">
+                      {item.metadata?.subType === 'ball' ? '⚾ Ball Skin' : '🏏 Bat Skin'}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-4">
+                  {owned ? (
+                    <button
+                      onClick={() => {
+                        if (item.category === 'theme') onEquipTheme(item.metadata.themeKey);
+                        if (item.category === 'cosmetic') onEquipCosmetic(item.metadata.cosmeticKey, item.metadata.subType);
+                        if (item.category === 'batting_ability') onEquipAbility('bat', item.metadata.effectKey);
+                        if (item.category === 'bowling_ability') onEquipAbility('bowl', item.metadata.effectKey);
+                      }}
+                      className={`w-full rounded-xl py-2 text-xs font-extrabold uppercase transition ${
+                        isEquipped
+                          ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/40'
+                          : 'bg-white/15 text-white hover:bg-white/25'
+                      }`}
+                    >
+                      {isEquipped ? 'Equipped ✓' : 'Equip'}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => handlePurchase(item)}
+                      disabled={!profile?.infiniteCoins && (profile?.chalkCoins ?? 0) < item.price}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 py-2 text-xs font-extrabold text-slate-950 transition hover:brightness-110 disabled:opacity-45"
+                    >
+                      <Coins className="h-3.5 w-3.5" />
+                      {profile?.infiniteCoins ? 'Claim Free (∞)' : isPack ? `Open Pack (${item.price})` : `Buy (${item.price})`}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

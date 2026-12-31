@@ -1,0 +1,440 @@
+import fs from 'fs';
+import path from 'path';
+import { createClient } from '@supabase/supabase-js';
+import { config } from '../config.js';
+import { BASE_PLAYER_CARDS, SHOP_ITEMS, STARTER_OWNED_CARD_IDS } from './seedData.js';
+import { generateId, sanitizeName } from '../utils/security.js';
+
+/**
+ * Unified storage repository.
+ * Uses Supabase PostgreSQL when SUPABASE_URL + key are configured,
+ * and seamlessly falls back to an atomic local JSON store so the game runs out of the box.
+ */
+class DataStore {
+  constructor() {
+    this.mode = 'local';
+    this.supabase = null;
+    this.state = {
+      profiles: {},
+      customCards: {},
+      matches: {},
+      codeRedemptions: {},
+    };
+  }
+
+  async init() {
+    if (config.supabaseUrl && config.supabaseServiceKey) {
+      try {
+        this.supabase = createClient(config.supabaseUrl, config.supabaseServiceKey, {
+          auth: { persistSession: false },
+        });
+        const { error } = await this.supabase.from('shop_items').select('id').limit(1);
+        if (!error) {
+          this.mode = 'supabase';
+          await this.seedSupabaseCatalog();
+          console.log('[DB] Connected to Supabase PostgreSQL');
+          return;
+        }
+        console.warn('[DB] Supabase unreachable or schema missing, falling back to local JSON:', error.message);
+      } catch (err) {
+        console.warn('[DB] Supabase init failed, falling back to local JSON:', err.message);
+      }
+    }
+
+    this.mode = 'local';
+    this.loadLocal();
+    console.log(`[DB] Using local JSON fallback store at ${config.localDbPath}`);
+  }
+
+  loadLocal() {
+    try {
+      const dir = path.dirname(config.localDbPath);
+      fs.mkdirSync(dir, { recursive: true });
+      if (fs.existsSync(config.localDbPath)) {
+        const raw = fs.readFileSync(config.localDbPath, 'utf8');
+        const parsed = JSON.parse(raw);
+        this.state = {
+          profiles: parsed.profiles || {},
+          customCards: parsed.customCards || {},
+          matches: parsed.matches || {},
+          codeRedemptions: parsed.codeRedemptions || {},
+        };
+      } else {
+        this.saveLocal();
+      }
+    } catch (err) {
+      console.warn('[DB] Failed reading local DB, starting fresh:', err.message);
+    }
+  }
+
+  saveLocal() {
+    if (this.mode !== 'local') return;
+    try {
+      const dir = path.dirname(config.localDbPath);
+      fs.mkdirSync(dir, { recursive: true });
+      const tmp = `${config.localDbPath}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2), 'utf8');
+      fs.renameSync(tmp, config.localDbPath);
+    } catch (err) {
+      console.error('[DB] Failed saving local DB:', err.message);
+    }
+  }
+
+  async seedSupabaseCatalog() {
+    if (!this.supabase) return;
+    const cardRows = BASE_PLAYER_CARDS.map((c) => ({
+      id: c.id,
+      owner_profile_id: null,
+      is_custom: false,
+      name: c.name,
+      nickname: c.nickname,
+      role: c.role,
+      rarity: c.rarity,
+      batting: c.batting,
+      bowling: c.bowling,
+      fielding: c.fielding,
+      overall: c.overall,
+      special_ability: c.specialAbility,
+      ability_key: c.abilityKey,
+      avatar_config: c.avatarConfig,
+      is_godarko: Boolean(c.isGodarko),
+      shop_price: c.shopPrice,
+    }));
+    await this.supabase.from('player_cards').upsert(cardRows, { onConflict: 'id' });
+
+    const shopRows = SHOP_ITEMS.map((s) => ({
+      id: s.id,
+      name: s.name,
+      category: s.category,
+      rarity: s.rarity,
+      price: s.price,
+      description: s.description,
+      metadata: s.metadata,
+      is_secret_locked: Boolean(s.isSecretLocked),
+      active: true,
+    }));
+    await this.supabase.from('shop_items').upsert(shopRows, { onConflict: 'id' });
+  }
+
+  defaultProfile(id, displayName = 'Challenger') {
+    return {
+      id,
+      displayName: sanitizeName(displayName, 'Challenger'),
+      chalkCoins: 1200,
+      infiniteCoins: false,
+      starterLegendClaimed: false,
+      godarkoUnlocked: false,
+      shreyanUnlocked: false,
+      selectedTheme: 'classic_green',
+      selectedCosmetic: 'default_bat',
+      selectedBatSkin: 'default_bat',
+      selectedBallSkin: 'default_ball',
+      equippedBatAbility: null,
+      equippedBowlAbility: null,
+      wins: 0,
+      losses: 0,
+      ties: 0,
+      matchesPlayed: 0,
+      totalRuns: 0,
+      totalWickets: 0,
+      sixesHit: 0,
+      highestScore: 0,
+      ownedCardIds: [...STARTER_OWNED_CARD_IDS],
+      ownedItemIds: ['theme_classic_green'],
+      activeTeamIds: [...STARTER_OWNED_CARD_IDS],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  async getOrCreateProfile(profileId, displayName) {
+    const safeId = typeof profileId === 'string' && profileId.length >= 6 && profileId.length <= 64
+      ? profileId.replace(/[^a-zA-Z0-9_-]/g, '')
+      : generateId('plr');
+
+    if (this.mode === 'supabase') {
+      const { data } = await this.supabase.from('profiles').select('*').eq('id', safeId).maybeSingle();
+      if (data) {
+        const { data: owned } = await this.supabase.from('owned_cards').select('card_id').eq('profile_id', safeId);
+        return this.mapSupabaseProfile(data, (owned || []).map((o) => o.card_id));
+      }
+      const created = this.defaultProfile(safeId, displayName);
+      await this.supabase.from('profiles').insert({
+        id: created.id,
+        display_name: created.displayName,
+        chalk_coins: created.chalkCoins,
+        godarko_unlocked: false,
+        selected_theme: created.selectedTheme,
+        selected_cosmetic: created.selectedCosmetic,
+        owned_items: created.ownedItemIds,
+        active_team_ids: created.activeTeamIds,
+      });
+      await this.supabase.from('owned_cards').upsert(
+        STARTER_OWNED_CARD_IDS.map((card_id) => ({ profile_id: safeId, card_id })),
+        { onConflict: 'profile_id,card_id' }
+      );
+      return created;
+    }
+
+    if (!this.state.profiles[safeId]) {
+      this.state.profiles[safeId] = this.defaultProfile(safeId, displayName);
+      this.saveLocal();
+    } else {
+      const p = this.state.profiles[safeId];
+      // Migrate old roster IDs cleanly to the official 19-player classroom roster
+      const validIds = new Set(STARTER_OWNED_CARD_IDS);
+      const legendIds = new Set(['card_godarko', 'card_shreyan_legend', 'card_prateek_legend', 'card_joshua_legend', 'card_sumojit_legend', 'card_ayan_legend']);
+      const keptLegends = (p.ownedCardIds || []).filter((id) => legendIds.has(id));
+      const needsSync =
+        (p.ownedCardIds || []).some((id) => !legendIds.has(id) && !validIds.has(id)) ||
+        STARTER_OWNED_CARD_IDS.some((id) => !(p.ownedCardIds || []).includes(id));
+      if (needsSync) {
+        const merged = [...new Set([...STARTER_OWNED_CARD_IDS, ...keptLegends])];
+        if (p.godarkoUnlocked && !merged.includes('card_godarko')) merged.push('card_godarko');
+        if (p.shreyanUnlocked && !merged.includes('card_shreyan_legend')) merged.push('card_shreyan_legend');
+        p.ownedCardIds = merged;
+        const keptTeam = (p.activeTeamIds || []).filter((id) => merged.includes(id));
+        p.activeTeamIds = keptTeam.length >= 2 ? keptTeam : merged.slice(0, 11);
+        this.saveLocal();
+      }
+      if (p.shreyanUnlocked === undefined) p.shreyanUnlocked = false;
+      if (p.infiniteCoins === undefined) p.infiniteCoins = false;
+      if (p.starterLegendClaimed === undefined) p.starterLegendClaimed = false;
+      if (!p.selectedBatSkin) p.selectedBatSkin = p.selectedCosmetic?.endsWith('_bat') ? p.selectedCosmetic : 'default_bat';
+      if (!p.selectedBallSkin) p.selectedBallSkin = p.selectedCosmetic?.endsWith('_ball') ? p.selectedCosmetic : 'default_ball';
+      if (displayName && displayName.trim()) {
+        p.displayName = sanitizeName(displayName, p.displayName);
+        p.updatedAt = new Date().toISOString();
+        this.saveLocal();
+      }
+    }
+    return this.state.profiles[safeId];
+  }
+
+  mapSupabaseProfile(row, ownedCardIds) {
+    return {
+      id: row.id,
+      displayName: row.display_name,
+      chalkCoins: row.chalk_coins,
+      godarkoUnlocked: Boolean(row.godarko_unlocked),
+      selectedTheme: row.selected_theme,
+      selectedCosmetic: row.selected_cosmetic,
+      equippedBatAbility: row.equipped_bat_ability,
+      equippedBowlAbility: row.equipped_bowl_ability,
+      wins: row.wins,
+      losses: row.losses,
+      ties: row.ties,
+      matchesPlayed: row.matches_played,
+      totalRuns: row.total_runs,
+      totalWickets: row.total_wickets,
+      sixesHit: row.sixes_hit,
+      highestScore: row.highest_score,
+      ownedCardIds: ownedCardIds?.length ? ownedCardIds : [...STARTER_OWNED_CARD_IDS],
+      ownedItemIds: Array.isArray(row.owned_items) ? row.owned_items : ['theme_classic_green'],
+      activeTeamIds: Array.isArray(row.active_team_ids) ? row.active_team_ids : [...STARTER_OWNED_CARD_IDS],
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  async saveProfile(profile) {
+    profile.updatedAt = new Date().toISOString();
+    if (this.mode === 'supabase') {
+      await this.supabase.from('profiles').update({
+        display_name: profile.displayName,
+        chalk_coins: profile.chalkCoins,
+        godarko_unlocked: profile.godarkoUnlocked,
+        selected_theme: profile.selectedTheme,
+        selected_cosmetic: profile.selectedCosmetic,
+        equipped_bat_ability: profile.equippedBatAbility,
+        equipped_bowl_ability: profile.equippedBowlAbility,
+        wins: profile.wins,
+        losses: profile.losses,
+        ties: profile.ties,
+        matches_played: profile.matchesPlayed,
+        total_runs: profile.totalRuns,
+        total_wickets: profile.totalWickets,
+        sixes_hit: profile.sixesHit,
+        highest_score: profile.highestScore,
+        owned_items: profile.ownedItemIds,
+        active_team_ids: profile.activeTeamIds,
+        updated_at: profile.updatedAt,
+      }).eq('id', profile.id);
+      if (profile.ownedCardIds?.length) {
+        await this.supabase.from('owned_cards').upsert(
+          profile.ownedCardIds.map((card_id) => ({ profile_id: profile.id, card_id })),
+          { onConflict: 'profile_id,card_id' }
+        );
+      }
+      return profile;
+    }
+    this.state.profiles[profile.id] = profile;
+    this.saveLocal();
+    return profile;
+  }
+
+  async getAllCardsForProfile() {
+    return [...BASE_PLAYER_CARDS];
+  }
+
+  async getCustomCards(profileId) {
+    if (this.mode === 'supabase') {
+      const { data } = await this.supabase
+        .from('player_cards')
+        .select('*')
+        .eq('owner_profile_id', profileId)
+        .eq('is_custom', true);
+      return (data || []).map((c) => ({
+        id: c.id,
+        ownerProfileId: c.owner_profile_id,
+        isCustom: true,
+        name: c.name,
+        nickname: c.nickname,
+        role: c.role,
+        rarity: c.rarity,
+        batting: c.batting,
+        bowling: c.bowling,
+        fielding: c.fielding,
+        overall: c.overall,
+        specialAbility: c.special_ability,
+        abilityKey: c.ability_key,
+        avatarConfig: c.avatar_config,
+        isGodarko: false,
+        shopPrice: null,
+      }));
+    }
+    return Object.values(this.state.customCards).filter((c) => c.ownerProfileId === profileId);
+  }
+
+  async createCustomCard(profileId, card) {
+    const cleanCard = { ...card, ownerProfileId: profileId, isCustom: true, isGodarko: false };
+    if (this.mode === 'supabase') {
+      await this.supabase.from('player_cards').insert({
+        id: cleanCard.id,
+        owner_profile_id: profileId,
+        is_custom: true,
+        name: cleanCard.name,
+        nickname: cleanCard.nickname,
+        role: cleanCard.role,
+        rarity: cleanCard.rarity,
+        batting: cleanCard.batting,
+        bowling: cleanCard.bowling,
+        fielding: cleanCard.fielding,
+        overall: cleanCard.overall,
+        special_ability: cleanCard.specialAbility,
+        ability_key: cleanCard.abilityKey,
+        avatar_config: cleanCard.avatarConfig,
+        is_godarko: false,
+        shop_price: null,
+      });
+      await this.supabase.from('owned_cards').upsert(
+        { profile_id: profileId, card_id: cleanCard.id },
+        { onConflict: 'profile_id,card_id' }
+      );
+    } else {
+      this.state.customCards[cleanCard.id] = cleanCard;
+    }
+
+    const profile = await this.getOrCreateProfile(profileId);
+    if (!profile.ownedCardIds.includes(cleanCard.id)) {
+      profile.ownedCardIds.push(cleanCard.id);
+    }
+    await this.saveProfile(profile);
+    return cleanCard;
+  }
+
+  async recordCodeRedemption(profileId, rewardKey) {
+    if (this.mode === 'supabase') {
+      await this.supabase.from('code_redemptions').upsert(
+        { profile_id: profileId, reward_key: rewardKey },
+        { onConflict: 'profile_id,reward_key' }
+      );
+      return;
+    }
+    const key = `${profileId}:${rewardKey}`;
+    this.state.codeRedemptions[key] = new Date().toISOString();
+    this.saveLocal();
+  }
+
+  async recordMatchResult(matchState) {
+    if (this.mode === 'supabase') {
+      await this.supabase.from('matches').upsert({
+        id: matchState.matchId,
+        room_code: matchState.roomCode || null,
+        mode: matchState.mode,
+        ai_difficulty: matchState.aiDifficulty || null,
+        player1_id: matchState.players[0].profileId || null,
+        player1_name: matchState.players[0].name,
+        player2_id: matchState.players[1].profileId || null,
+        player2_name: matchState.players[1].name,
+        toss_winner: matchState.toss?.winnerName || null,
+        toss_decision: matchState.toss?.decision || null,
+        status: matchState.status,
+        winner_name: matchState.result?.winnerName || null,
+        result_summary: matchState.result?.summary || null,
+        final_state: matchState,
+        completed_at: matchState.status === 'completed' ? new Date().toISOString() : null,
+      }, { onConflict: 'id' });
+      return;
+    }
+    this.state.matches[matchState.matchId] = {
+      matchId: matchState.matchId,
+      mode: matchState.mode,
+      player1Name: matchState.players[0].name,
+      player2Name: matchState.players[1].name,
+      winnerName: matchState.result?.winnerName || null,
+      summary: matchState.result?.summary || '',
+      completedAt: new Date().toISOString(),
+    };
+    this.saveLocal();
+  }
+
+  async getLeaderboard() {
+    if (this.mode === 'supabase') {
+      const { data } = await this.supabase
+        .from('profiles')
+        .select('id, display_name, wins, losses, matches_played, total_runs, total_wickets, sixes_hit, highest_score, godarko_unlocked')
+        .order('wins', { ascending: false })
+        .order('total_runs', { ascending: false })
+        .limit(15);
+      return (data || []).map((r) => ({
+        id: r.id,
+        displayName: r.display_name,
+        wins: r.wins,
+        losses: r.losses,
+        matchesPlayed: r.matches_played,
+        totalRuns: r.total_runs,
+        totalWickets: r.total_wickets,
+        sixesHit: r.sixes_hit,
+        highestScore: r.highest_score,
+        godarkoUnlocked: Boolean(r.godarko_unlocked),
+      }));
+    }
+    return Object.values(this.state.profiles)
+      .sort((a, b) => (b.wins - a.wins) || (b.totalRuns - a.totalRuns))
+      .slice(0, 15)
+      .map((p) => ({
+        id: p.id,
+        displayName: p.displayName,
+        wins: p.wins,
+        losses: p.losses,
+        matchesPlayed: p.matchesPlayed,
+        totalRuns: p.totalRuns,
+        totalWickets: p.totalWickets,
+        sixesHit: p.sixesHit,
+        highestScore: p.highestScore,
+        godarkoUnlocked: Boolean(p.godarkoUnlocked),
+      }));
+  }
+
+  getShopCatalog() {
+    // Public catalog strictly omits any secret code data
+    return SHOP_ITEMS.map((item) => ({ ...item }));
+  }
+
+  getDbMode() {
+    return this.mode;
+  }
+}
+
+export const db = new DataStore();

@@ -1,0 +1,116 @@
+const API_BASE = import.meta.env.VITE_API_URL || '';
+
+function getStoredProfileId() {
+  let id = localStorage.getItem('arko_profile_id');
+  if (!id) {
+    id = `plr_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+    localStorage.setItem('arko_profile_id', id);
+  }
+  return id;
+}
+
+export function getProfileId() {
+  return getStoredProfileId();
+}
+
+async function request(path, options = {}) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export const api = {
+  initProfile: (displayName) =>
+    request('/api/profile/init', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), displayName }),
+    }),
+
+  updateProfile: (payload) =>
+    request(`/api/profile/${getProfileId()}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  buyItem: (itemId) =>
+    request('/api/shop/buy-item', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), itemId }),
+    }),
+
+  buyCard: (cardId) =>
+    request('/api/shop/buy-card', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), cardId }),
+    }),
+
+  claimStarterLegend: (cardId) =>
+    request('/api/profile/claim-starter-legend', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), cardId }),
+    }),
+
+  redeemCode: (code) =>
+    request('/api/shop/redeem-code', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), code }),
+    }),
+
+  getLeaderboard: () => request('/api/leaderboard'),
+
+  createMatch: (payload) =>
+    request('/api/match/create', {
+      method: 'POST',
+      body: JSON.stringify({ ...payload, profileId: getProfileId() }),
+    }),
+
+  flipToss: (matchId, call) =>
+    request(`/api/match/${matchId}/toss/flip`, {
+      method: 'POST',
+      body: JSON.stringify({ call }),
+    }),
+
+  decideToss: (matchId, decision) =>
+    request(`/api/match/${matchId}/toss/decide`, {
+      method: 'POST',
+      body: JSON.stringify({ decision }),
+    }),
+
+  selectOpeners: (matchId, strikerSlot, nonStrikerSlot) =>
+    request(`/api/match/${matchId}/select-openers`, {
+      method: 'POST',
+      body: JSON.stringify({ strikerSlot, nonStrikerSlot }),
+    }),
+
+  selectNextBatter: (matchId, batterSlot) =>
+    request(`/api/match/${matchId}/select-batter`, {
+      method: 'POST',
+      body: JSON.stringify({ batterSlot }),
+    }),
+
+  selectBowler: (matchId, bowlerSlot) =>
+    request(`/api/match/${matchId}/select-bowler`, {
+      method: 'POST',
+      body: JSON.stringify({ bowlerSlot }),
+    }),
+
+  playBall: (matchId, bowlMove, batMove) =>
+    request(`/api/match/${matchId}/ball`, {
+      method: 'POST',
+      body: JSON.stringify({ bowlMove, batMove }),
+    }),
+
+  nextInnings: (matchId) =>
+    request(`/api/match/${matchId}/next-innings`, {
+      method: 'POST',
+    }),
+};

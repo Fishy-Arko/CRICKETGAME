@@ -1,0 +1,533 @@
+import { db } from '../db/store.js';
+import {
+  applyTossDecision,
+  buildClientView,
+  createMatch,
+  getActiveInnings,
+  performToss,
+  resolveDelivery,
+  selectBowler,
+  selectNextBatter,
+  selectOpeners,
+  startSecondInnings,
+} from './matchEngine.js';
+import { generateId, generateRoomCode, sanitizeName } from '../utils/security.js';
+
+/**
+ * Real-time Socket.IO room manager with:
+ * - Unique 6-character room codes
+ * - Disconnection & token-based reconnection
+ * - Duplicate-move prevention
+ * - Secret simultaneous move submission & reveal
+ * - Server-side validation of GODARKO unlock status & room membership
+ */
+class RoomManager {
+  constructor() {
+    this.rooms = new Map(); // roomCode -> roomObj
+    this.socketToRoom = new Map(); // socketId -> { roomCode, slot }
+  }
+
+  getRoom(roomCode) {
+    return this.rooms.get(String(roomCode || '').trim().toUpperCase()) || null;
+  }
+
+  async resolvePlayerPayload(profileId, fallbackName, customSquad = null, teamColor = '#2563eb') {
+    const profile = await db.getOrCreateProfile(profileId, fallbackName);
+    const allCards = await db.getAllCardsForProfile(profile.id);
+    const cardMap = new Map(allCards.map((c) => [c.id, c]));
+
+    let squad = [];
+    if (Array.isArray(customSquad) && customSquad.length > 0) {
+      squad = customSquad.map((id) => cardMap.get(id)).filter(Boolean);
+    } else if (profile.activeTeamIds?.length > 0) {
+      squad = profile.activeTeamIds.map((id) => cardMap.get(id)).filter(Boolean);
+    }
+    if (squad.length === 0) {
+      squad = allCards.filter(
+        (c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked) && (!c.isStarterLegend || profile.ownedCardIds.includes(c.id))
+      );
+    }
+
+    return {
+      profileId: profile.id,
+      name: sanitizeName(fallbackName, profile.displayName),
+      teamColor,
+      godarkoUnlocked: Boolean(profile.godarkoUnlocked),
+      shreyanUnlocked: Boolean(profile.shreyanUnlocked),
+      equippedBatAbility: profile.equippedBatAbility,
+      equippedBowlAbility: profile.equippedBowlAbility,
+      selectedCosmetic: profile.selectedCosmetic,
+      selectedTheme: profile.selectedTheme,
+      squad,
+    };
+  }
+
+  publicRoomState(room) {
+    return {
+      roomCode: room.roomCode,
+      status: room.status,
+      players: room.players.map((p, slot) =>
+        p
+          ? {
+              slot,
+              name: p.name,
+              connected: p.connected,
+              godarkoUnlocked: p.godarkoUnlocked,
+              teamColor: p.teamColor,
+              lockedIn: Boolean(room.pendingMoves[slot]),
+            }
+          : null
+      ),
+      match: room.match ? buildClientView(room.match) : null,
+      moveSeq: room.moveSeq,
+      pendingLocks: [Boolean(room.pendingMoves[0]), Boolean(room.pendingMoves[1])],
+      rematchVotes: [...room.rematchVotes],
+      updatedAt: room.updatedAt,
+    };
+  }
+
+  async updateProfilesAfterMatch(match) {
+    if (!match || match.status !== 'completed' || match._statsSaved) return;
+    match._statsSaved = true;
+
+    await db.recordMatchResult(match);
+
+    for (let slot = 0; slot < 2; slot++) {
+      const p = match.players[slot];
+      if (!p.profileId || p.isAI) continue;
+      const profile = await db.getOrCreateProfile(p.profileId);
+      profile.matchesPlayed += 1;
+      const isWinner = match.result?.winnerSlot === slot;
+      const isTie = match.result?.winnerSlot === null;
+      if (isWinner) {
+        profile.wins += 1;
+        profile.chalkCoins += match.result.rewards.winnerCoins;
+      } else if (isTie) {
+        profile.ties += 1;
+        profile.chalkCoins += 150;
+      } else {
+        profile.losses += 1;
+        profile.chalkCoins += match.result.rewards.participantCoins;
+      }
+
+      // Accumulate batting/bowling stats for this player's innings
+      for (const inn of match.innings) {
+        if (!inn) continue;
+        if (inn.battingIdx === slot) {
+          profile.totalRuns += inn.runs;
+          profile.highestScore = Math.max(profile.highestScore, inn.runs);
+          profile.sixesHit += inn.allBalls.filter((b) => b.runs === 6 && !b.isExtra).length;
+        }
+        if (inn.bowlingIdx === slot) {
+          profile.totalWickets += inn.wickets;
+        }
+      }
+      await db.saveProfile(profile);
+    }
+  }
+
+  attach(io) {
+    io.on('connection', (socket) => {
+      // Create a new 6-character room
+      socket.on('room:create', async (payload = {}, ack = () => {}) => {
+        try {
+          const existingCodes = new Set(this.rooms.keys());
+          const roomCode = generateRoomCode(existingCodes);
+          const p1Data = await this.resolvePlayerPayload(
+            payload.profileId,
+            payload.playerName || 'Player 1',
+            payload.teamCardIds,
+            '#2563eb'
+          );
+          const sessionToken = generateId('sess');
+
+          const room = {
+            roomCode,
+            status: 'waiting', // waiting | ready | playing
+            maxOvers: Math.max(1, Math.min(20, Math.round(Number(payload.maxOvers) || 5))),
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+            players: [
+              {
+                ...p1Data,
+                socketId: socket.id,
+                sessionToken,
+                connected: true,
+              },
+              null,
+            ],
+            match: null,
+            moveSeq: 1,
+            pendingMoves: { 0: null, 1: null },
+            rematchVotes: new Set(),
+          };
+
+          this.rooms.set(roomCode, room);
+          this.socketToRoom.set(socket.id, { roomCode, slot: 0 });
+          socket.join(roomCode);
+
+          ack({ ok: true, roomCode, slot: 0, sessionToken, room: this.publicRoomState(room) });
+        } catch (err) {
+          ack({ ok: false, error: err.message || 'Could not create room' });
+        }
+      });
+
+      // Join an existing room
+      socket.on('room:join', async (payload = {}, ack = () => {}) => {
+        try {
+          const roomCode = String(payload.roomCode || '').trim().toUpperCase();
+          const room = this.getRoom(roomCode);
+          if (!room) return ack({ ok: false, error: 'Room not found. Check the 6-character code.' });
+
+          // Check if player is reconnecting with existing sessionToken
+          if (payload.sessionToken) {
+            const matchSlot = room.players.findIndex((p) => p && p.sessionToken === payload.sessionToken);
+            if (matchSlot !== -1) {
+              return this.handleReconnect(io, socket, room, matchSlot, ack);
+            }
+          }
+
+          if (room.players[1] && room.players[1].connected) {
+            return ack({ ok: false, error: 'This classroom match room is already full.' });
+          }
+
+          const p2Data = await this.resolvePlayerPayload(
+            payload.profileId,
+            payload.playerName || 'Player 2',
+            payload.teamCardIds,
+            '#dc2626'
+          );
+          const sessionToken = generateId('sess');
+
+          room.players[1] = {
+            ...p2Data,
+            socketId: socket.id,
+            sessionToken,
+            connected: true,
+          };
+          room.status = 'playing';
+          room.updatedAt = Date.now();
+
+          room.match = createMatch({
+            mode: 'multiplayer',
+            roomCode,
+            maxOvers: room.maxOvers || 5,
+            player1: room.players[0],
+            player2: room.players[1],
+          });
+
+          this.socketToRoom.set(socket.id, { roomCode, slot: 1 });
+          socket.join(roomCode);
+
+          const state = this.publicRoomState(room);
+          io.to(roomCode).emit('room:update', state);
+          ack({ ok: true, roomCode, slot: 1, sessionToken, room: state });
+        } catch (err) {
+          ack({ ok: false, error: err.message || 'Could not join room' });
+        }
+      });
+
+      // Explicit reconnect event
+      socket.on('room:reconnect', (payload = {}, ack = () => {}) => {
+        const roomCode = String(payload.roomCode || '').trim().toUpperCase();
+        const room = this.getRoom(roomCode);
+        if (!room) return ack({ ok: false, error: 'Room expired or not found.' });
+        const slot = room.players.findIndex((p) => p && p.sessionToken === payload.sessionToken);
+        if (slot === -1) return ack({ ok: false, error: 'Invalid session token for this room.' });
+        this.handleReconnect(io, socket, room, slot, ack);
+      });
+
+      // Toss flip
+      socket.on('toss:flip', (payload = {}, ack = () => {}) => {
+        try {
+          const ctx = this.socketToRoom.get(socket.id);
+          if (!ctx) return ack({ ok: false, error: 'Not in a room.' });
+          const room = this.getRoom(ctx.roomCode);
+          if (!room?.match || room.match.status !== 'toss') {
+            return ack({ ok: false, error: 'Toss is not active.' });
+          }
+          if (room.match.toss.result) {
+            return ack({ ok: false, error: 'Coin has already been flipped.' });
+          }
+          if (ctx.slot !== room.match.toss.callerSlot) {
+            return ack({ ok: false, error: 'Waiting for Player 1 to call the toss.' });
+          }
+
+          const toss = performToss(room.match, payload.call);
+          room.updatedAt = Date.now();
+          io.to(room.roomCode).emit('toss:result', { toss, room: this.publicRoomState(room) });
+          ack({ ok: true, toss });
+        } catch (err) {
+          ack({ ok: false, error: err.message });
+        }
+      });
+
+      // Toss decision (BAT / BOWL)
+      socket.on('toss:decide', (payload = {}, ack = () => {}) => {
+        try {
+          const ctx = this.socketToRoom.get(socket.id);
+          if (!ctx) return ack({ ok: false, error: 'Not in a room.' });
+          const room = this.getRoom(ctx.roomCode);
+          if (!room?.match) return ack({ ok: false, error: 'No active match.' });
+
+          applyTossDecision(room.match, ctx.slot, payload.decision);
+          room.moveSeq = 1;
+          room.pendingMoves = { 0: null, 1: null };
+          room.updatedAt = Date.now();
+
+          const state = this.publicRoomState(room);
+          io.to(room.roomCode).emit('room:update', state);
+          ack({ ok: true, room: state });
+        } catch (err) {
+          ack({ ok: false, error: err.message });
+        }
+      });
+
+      // Secret move submission with duplicate prevention
+      socket.on('move:submit', async (payload = {}, ack = () => {}) => {
+        try {
+          const ctx = this.socketToRoom.get(socket.id);
+          if (!ctx) return ack({ ok: false, error: 'Not in a room.' });
+          const room = this.getRoom(ctx.roomCode);
+          if (!room?.match || room.match.status !== 'active') {
+            return ack({ ok: false, error: 'Match is not accepting moves.' });
+          }
+
+          if (Number(payload.moveSeq) !== room.moveSeq) {
+            return ack({ ok: false, error: 'Stale or duplicate move ignored.' });
+          }
+
+          if (room.pendingMoves[ctx.slot]) {
+            return ack({ ok: false, error: 'You have already locked in your move for this ball!' });
+          }
+
+          const innings = getActiveInnings(room.match);
+          const isBowler = innings.bowlingIdx === ctx.slot;
+          const isBatter = innings.battingIdx === ctx.slot;
+          if (!isBowler && !isBatter) {
+            return ack({ ok: false, error: 'Invalid player slot.' });
+          }
+
+          const sanitizedMove = isBowler
+            ? {
+                role: 'bowl',
+                delivery: String(payload.delivery || ''),
+              }
+            : {
+                role: 'bat',
+                shot: String(payload.shot || ''),
+                prediction: payload.prediction ? String(payload.prediction) : null,
+                timing: Number.isFinite(Number(payload.timing)) ? Number(payload.timing) : 0.5,
+              };
+
+          room.pendingMoves[ctx.slot] = sanitizedMove;
+          room.updatedAt = Date.now();
+
+          // Broadcast lock status WITHOUT revealing the opponent's secret choice
+          io.to(room.roomCode).emit('move:locked', {
+            slot: ctx.slot,
+            moveSeq: room.moveSeq,
+            pendingLocks: [Boolean(room.pendingMoves[0]), Boolean(room.pendingMoves[1])],
+          });
+
+          // If both players locked in, resolve delivery authoritatively!
+          if (room.pendingMoves[0] && room.pendingMoves[1]) {
+            const bowlMove = room.pendingMoves[innings.bowlingIdx];
+            const batMove = room.pendingMoves[innings.battingIdx];
+            const ballResult = resolveDelivery(room.match, bowlMove, batMove);
+
+            room.pendingMoves = { 0: null, 1: null };
+            room.moveSeq += 1;
+            room.updatedAt = Date.now();
+
+            if (room.match.status === 'completed') {
+              await this.updateProfilesAfterMatch(room.match);
+            }
+
+            io.to(room.roomCode).emit('ball:resolved', {
+              ball: ballResult,
+              room: this.publicRoomState(room),
+            });
+          }
+
+          ack({ ok: true, locked: true });
+        } catch (err) {
+          ack({ ok: false, error: err.message });
+        }
+      });
+
+      // Lineup selection events (openers, next batter after wicket, bowler per over)
+      socket.on('lineup:openers', (payload = {}, ack = () => {}) => {
+        try {
+          const ctx = this.socketToRoom.get(socket.id);
+          if (!ctx) return ack({ ok: false, error: 'Not in a room.' });
+          const room = this.getRoom(ctx.roomCode);
+          if (!room?.match) return ack({ ok: false, error: 'No active match.' });
+          selectOpeners(room.match, ctx.slot, payload.strikerSlot, payload.nonStrikerSlot);
+          room.updatedAt = Date.now();
+          const state = this.publicRoomState(room);
+          io.to(room.roomCode).emit('room:update', state);
+          ack({ ok: true, room: state });
+        } catch (err) {
+          ack({ ok: false, error: err.message });
+        }
+      });
+
+      socket.on('lineup:nextBatter', (payload = {}, ack = () => {}) => {
+        try {
+          const ctx = this.socketToRoom.get(socket.id);
+          if (!ctx) return ack({ ok: false, error: 'Not in a room.' });
+          const room = this.getRoom(ctx.roomCode);
+          if (!room?.match) return ack({ ok: false, error: 'No active match.' });
+          selectNextBatter(room.match, ctx.slot, payload.batterSlot);
+          room.updatedAt = Date.now();
+          const state = this.publicRoomState(room);
+          io.to(room.roomCode).emit('room:update', state);
+          ack({ ok: true, room: state });
+        } catch (err) {
+          ack({ ok: false, error: err.message });
+        }
+      });
+
+      socket.on('lineup:bowler', (payload = {}, ack = () => {}) => {
+        try {
+          const ctx = this.socketToRoom.get(socket.id);
+          if (!ctx) return ack({ ok: false, error: 'Not in a room.' });
+          const room = this.getRoom(ctx.roomCode);
+          if (!room?.match) return ack({ ok: false, error: 'No active match.' });
+          selectBowler(room.match, ctx.slot, payload.bowlerSlot);
+          room.updatedAt = Date.now();
+          const state = this.publicRoomState(room);
+          io.to(room.roomCode).emit('room:update', state);
+          ack({ ok: true, room: state });
+        } catch (err) {
+          ack({ ok: false, error: err.message });
+        }
+      });
+
+      // Start second innings
+      socket.on('match:nextInnings', (_, ack = () => {}) => {
+        try {
+          const ctx = this.socketToRoom.get(socket.id);
+          if (!ctx) return ack({ ok: false, error: 'Not in a room.' });
+          const room = this.getRoom(ctx.roomCode);
+          if (!room?.match || room.match.status !== 'innings_break') {
+            return ack({ ok: false, error: 'Not at innings break.' });
+          }
+
+          startSecondInnings(room.match);
+          room.pendingMoves = { 0: null, 1: null };
+          room.moveSeq += 1;
+          room.updatedAt = Date.now();
+
+          const state = this.publicRoomState(room);
+          io.to(room.roomCode).emit('room:update', state);
+          ack({ ok: true, room: state });
+        } catch (err) {
+          ack({ ok: false, error: err.message });
+        }
+      });
+
+      // Rematch request
+      socket.on('match:rematch', (_, ack = () => {}) => {
+        const ctx = this.socketToRoom.get(socket.id);
+        if (!ctx) return ack({ ok: false, error: 'Not in a room.' });
+        const room = this.getRoom(ctx.roomCode);
+        if (!room || !room.players[0] || !room.players[1]) return ack({ ok: false, error: 'Room not ready.' });
+
+        room.rematchVotes.add(ctx.slot);
+        if (room.rematchVotes.size >= 2) {
+          room.rematchVotes.clear();
+          room.match = createMatch({
+            mode: 'multiplayer',
+            roomCode: room.roomCode,
+            maxOvers: room.maxOvers || 5,
+            player1: room.players[0],
+            player2: room.players[1],
+          });
+          room.moveSeq = 1;
+          room.pendingMoves = { 0: null, 1: null };
+        }
+        room.updatedAt = Date.now();
+        io.to(room.roomCode).emit('room:update', this.publicRoomState(room));
+        ack({ ok: true });
+      });
+
+      // Fun classroom reactions (chalk clap, drumroll, wow)
+      socket.on('room:reaction', (payload = {}) => {
+        const ctx = this.socketToRoom.get(socket.id);
+        if (!ctx) return;
+        const room = this.getRoom(ctx.roomCode);
+        if (!room) return;
+        const allowed = new Set(['👏', '🔥', '😮', '🏏', '💀', '👑', '🎯', '😂']);
+        const emoji = allowed.has(payload.emoji) ? payload.emoji : '👏';
+        io.to(room.roomCode).emit('room:reaction', {
+          slot: ctx.slot,
+          name: room.players[ctx.slot]?.name || 'Player',
+          emoji,
+          at: Date.now(),
+        });
+      });
+
+      socket.on('room:leave', () => {
+        this.handleDisconnect(io, socket, true);
+      });
+
+      socket.on('disconnect', () => {
+        this.handleDisconnect(io, socket, false);
+      });
+    });
+
+    // Clean up stale rooms older than 2 hours
+    setInterval(() => {
+      const cutoff = Date.now() - 2 * 60 * 60 * 1000;
+      for (const [code, room] of this.rooms.entries()) {
+        if (room.updatedAt < cutoff) {
+          this.rooms.delete(code);
+        }
+      }
+    }, 10 * 60 * 1000).unref();
+  }
+
+  handleReconnect(io, socket, room, slot, ack) {
+    const player = room.players[slot];
+    player.socketId = socket.id;
+    player.connected = true;
+    room.updatedAt = Date.now();
+
+    this.socketToRoom.set(socket.id, { roomCode: room.roomCode, slot });
+    socket.join(room.roomCode);
+
+    const state = this.publicRoomState(room);
+    io.to(room.roomCode).emit('player:reconnected', { slot, name: player.name, room: state });
+    ack({ ok: true, roomCode: room.roomCode, slot, sessionToken: player.sessionToken, room: state });
+  }
+
+  handleDisconnect(io, socket, explicitLeave) {
+    const ctx = this.socketToRoom.get(socket.id);
+    if (!ctx) return;
+    this.socketToRoom.delete(socket.id);
+
+    const room = this.getRoom(ctx.roomCode);
+    if (!room) return;
+    const player = room.players[ctx.slot];
+    if (!player) return;
+
+    player.connected = false;
+    room.updatedAt = Date.now();
+    socket.leave(room.roomCode);
+
+    io.to(room.roomCode).emit('player:disconnected', {
+      slot: ctx.slot,
+      name: player.name,
+      explicitLeave,
+      room: this.publicRoomState(room),
+    });
+
+    if (!room.players.some((p) => p && p.connected) && explicitLeave) {
+      this.rooms.delete(room.roomCode);
+    }
+  }
+}
+
+export const roomManager = new RoomManager();

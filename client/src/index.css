@@ -1,0 +1,95 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    height: 100dvh;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: 'Outfit', system-ui, sans-serif;
+    background: #070d19;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  input,
+  select {
+    touch-action: manipulation;
+  }
+}
+
+.chalk-text {
+  font-family: 'Patrick Hand', cursive;
+  text-shadow: 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+.glass-panel {
+  background: rgba(10, 17, 34, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.glass-dark {
+  background: rgba(7, 11, 22, 0.84);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.godarko-foil {
+  background: linear-gradient(
+    130deg,
+    #2e1065 0%,
+    #581c87 28%,
+    #b45309 55%,
+    #facc15 74%,
+    #4c1d95 100%
+  );
+  background-size: 260% 260%;
+  animation: shimmer 4.5s ease-in-out infinite;
+}
+
+.card-rarity-common {
+  background: linear-gradient(150deg, #334155 0%, #1e293b 65%, #0f172a 100%);
+  border-color: #64748b;
+}
+.card-rarity-rare {
+  background: linear-gradient(150deg, #0369a1 0%, #0f3a60 55%, #0c192c 100%);
+  border-color: #38bdf8;
+}
+.card-rarity-epic {
+  background: linear-gradient(150deg, #7e22ce 0%, #4c1d95 52%, #1e1033 100%);
+  border-color: #e879f9;
+}
+.card-rarity-legendary {
+  background: linear-gradient(150deg, #b45309 0%, #713f12 40%, #2e1065 100%);
+  border-color: #facc15;
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.4);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(250, 204, 21, 0.65);
+}
+
+/* Mobile-safe bottom padding */
+.safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}

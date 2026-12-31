@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+server/node_modules/
+client/node_modules/
+
+# Builds
+client/dist/
+dist/
+
+# Environment
+.env
+.env.local
+server/.env
+client/.env
+
+# Local runtime DB
+server/data/
+*.log
+.DS_Store

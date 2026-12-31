@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: cricket-classroom-edition
+    runtime: node
+    plan: free
+    buildCommand: npm --prefix server install && npm --prefix client install --include=dev && npm --prefix client run build
+    startCommand: npm --prefix server start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CLIENT_ORIGIN
+        value: "*"
+      # Optional: Add Supabase env vars in the Render dashboard for persistent cloud DB
+      # - key: SUPABASE_URL
+      # - key: SUPABASE_SERVICE_ROLE_KEY
+      # Optional: Override secret vault codes from Render Environment tab (never commit plaintext!)
+      # - key: GODARKO_UNLOCK_CODE
+      # - key: SHREYAN_UNLOCK_CODE
+      # - key: INFINITE_COINS_CODE

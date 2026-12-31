@@ -1,0 +1,70 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Target } from 'lucide-react';
+
+/**
+ * Skill-based timing bar for the batsman.
+ * Oscillating marker sweeps across a red -> amber -> green sweet spot (center 0.5).
+ */
+export function TimingMeter({ active = true, value, onChange, locked = false }) {
+  const [cursor, setCursor] = useState(0.5);
+  const dirRef = useRef(1);
+  const posRef = useRef(0.5);
+
+  useEffect(() => {
+    if (!active || locked) return;
+    let raf;
+    let last = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      posRef.current += dirRef.current * dt * 1.18;
+      if (posRef.current >= 1) {
+        posRef.current = 1;
+        dirRef.current = -1;
+      } else if (posRef.current <= 0) {
+        posRef.current = 0;
+        dirRef.current = 1;
+      }
+      setCursor(posRef.current);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [active, locked]);
+
+  const displayed = locked ? value : cursor;
+  const accuracy = 1 - Math.min(1, Math.abs(displayed - 0.5) * 2);
+  const qualityLabel = accuracy >= 0.78 ? 'PERFECT!' : accuracy >= 0.45 ? 'GOOD' : 'EARLY/LATE';
+  const qualityColor = accuracy >= 0.78 ? 'text-emerald-300' : accuracy >= 0.45 ? 'text-amber-300' : 'text-rose-300';
+
+  return (
+    <div className="rounded-xl border border-white/10 bg-black/45 px-3 py-2">
+      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+        <span className="flex items-center gap-1 text-slate-300">
+          <Target className="h-3 w-3 text-amber-300" />
+          Timing Meter {locked ? '(Locked)' : '• Tap to Lock'}
+        </span>
+        <span className={qualityColor}>{qualityLabel}</span>
+      </div>
+
+      <button
+        type="button"
+        disabled={locked}
+        onClick={() => onChange(Number(cursor.toFixed(2)))}
+        className="relative mt-1.5 h-8 w-full overflow-hidden rounded-full border border-white/25 sm:h-6"
+        style={{
+          background:
+            'linear-gradient(90deg, #dc2626 0%, #f59e0b 28%, #22c55e 44%, #4ade80 50%, #22c55e 56%, #f59e0b 72%, #dc2626 100%)',
+        }}
+      >
+        {/* Center sweet-spot notch */}
+        <div className="absolute bottom-0 top-0 left-1/2 w-0.5 -translate-x-1/2 bg-white/90" />
+        {/* Moving marker */}
+        <div
+          className="absolute bottom-0 top-0 w-2.5 -translate-x-1/2 rounded-full border-2 border-slate-950 bg-white shadow-[0_0_10px_#fff]"
+          style={{ left: `${displayed * 100}%` }}
+        />
+      </button>
+    </div>
+  );
+}

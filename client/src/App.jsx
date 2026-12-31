@@ -1,0 +1,933 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ErrorBoundary } from './components/ErrorBoundary.jsx';
+import { ClassroomScene } from './game3d/ClassroomScene.jsx';
+import { IntroSplash } from './components/IntroSplash.jsx';
+import { Navbar } from './components/Navbar.jsx';
+import { HomeScreen } from './components/HomeScreen.jsx';
+import { RegistrationModal } from './components/RegistrationModal.jsx';
+import { TossScreen } from './components/TossScreen.jsx';
+import { LineupPickerModal } from './components/LineupPickerModal.jsx';
+import { MatchHUD } from './components/MatchHUD.jsx';
+import {
+  EventBanner,
+  InningsBreakModal,
+  MatchResultModal,
+  ScorecardModal,
+} from './components/MatchOverlays.jsx';
+import { PlayerCardsView } from './components/PlayerCardsView.jsx';
+import { ShopView } from './components/ShopView.jsx';
+import { LeaderboardView } from './components/LeaderboardView.jsx';
+import { StarterLegendModal } from './components/StarterLegendModal.jsx';
+import { ManOfTheMatchOverlay } from './components/ManOfTheMatchOverlay.jsx';
+import { api, getProfileId } from './services/api.js';
+import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
+import { soundEngine } from './audio/soundEngine.js';
+import { useSwipeNavigation } from './hooks/useSwipeNavigation.js';
+
+const CAMERA_MODES = ['broadcast', 'batting', 'bowler', 'blackboard'];
+
+export default function App() {
+  const [showIntro, setShowIntro] = useState(true);
+  const [screen, setScreen] = useState('home'); // home | cards | shop | leaderboard | match
+  const [profile, setProfile] = useState(null);
+  const [teamName, setTeamName] = useState(() => localStorage.getItem('cricket_team_name') || '');
+  const [cards, setCards] = useState([]);
+  const [shopItems, setShopItems] = useState([]);
+  const [muted, setMuted] = useState(false);
+
+  // Match & Multiplayer state
+  const [match, setMatch] = useState(null);
+  const [isMultiplayer, setIsMultiplayer] = useState(false);
+  const [roomCode, setRoomCode] = useState(null);
+  const [mySlot, setMySlot] = useState(0);
+  const [waitingRoom, setWaitingRoom] = useState(null);
+  const [pendingLocks, setPendingLocks] = useState([false, false]);
+  const [moveSeq, setMoveSeq] = useState(1);
+  const [opponentConnected, setOpponentConnected] = useState(true);
+  const [reactions, setReactions] = useState([]);
+
+  // Registration modal
+  const [showRegister, setShowRegister] = useState(false);
+  const [registerMode, setRegisterMode] = useState('ai');
+  const [busy, setBusy] = useState(false);
+  const [regError, setRegError] = useState('');
+
+  // Visuals & overlays
+  const [cameraMode, setCameraMode] = useState('broadcast');
+  const [animEvent, setAnimEvent] = useState(null);
+  const [bannerEvent, setBannerEvent] = useState(null);
+  const [animationHold, setAnimationHold] = useState(false);
+  const [motmSeen, setMotmSeen] = useState(false);
+  const [showScorecardModal, setShowScorecardModal] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+
+  const bannerTimerRef = useRef(null);
+  const holdTimerRef = useRef(null);
+  const navHistoryRef = useRef([]);
+
+  const navigateTo = useCallback((nextScreen) => {
+    setScreen((prev) => {
+      if (prev === nextScreen) return prev;
+      if (prev !== 'match') {
+        navHistoryRef.current = [...navHistoryRef.current.slice(-8), prev];
+      }
+      return nextScreen;
+    });
+  }, []);
+
+  const showQuickToast = useCallback((text) => {
+    setToastMsg(text);
+    setTimeout(() => setToastMsg(''), 3200);
+  }, []);
+
+  const triggerBallFeedback = useCallback((ball) => {
+    if (!ball) return;
+    const triggerId = `${Date.now()}_${ball.seq}`;
+    const banner = ball.shreyanSlayedGodarko
+      ? 'GODARKO FALLS!'
+      : ball.godarkoEvent
+        ? ball.godarkoEvent === 'bowling'
+          ? 'GODARKO WICKET!'
+          : 'GODARKO SIX!'
+      : ball.isWicket
+        ? `${ball.wicketType.toUpperCase()}!`
+        : ball.missedSix
+          ? 'SWING & MISS!'
+          : ball.runs === 6
+            ? 'MASSIVE SIX!'
+            : ball.runs === 4
+              ? 'CRACKING FOUR!'
+              : ball.isExtra
+                ? ball.extraType.toUpperCase()
+                : null;
+
+    setAnimEvent({ triggerId, ball, banner });
+    setBannerEvent({ triggerId, ball });
+
+    // Hold covering modals (Next Batter, Bowler Picker, Innings Break, Match Result)
+    // so the full 3D run-up, delivery, stump shatter, and celebration animations play unobstructed!
+    const holdMs =
+      ball.shreyanSlayedGodarko || ball.godarkoEvent === 'bowling'
+        ? 3400
+        : ball.isWicket
+          ? 2900
+          : ball.overEnded || ball.runs >= 4
+            ? 2400
+            : 1800;
+
+    setAnimationHold(true);
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = setTimeout(() => {
+      setAnimationHold(false);
+    }, holdMs);
+
+    if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+    bannerTimerRef.current = setTimeout(() => {
+      setBannerEvent(null);
+    }, Math.max(2400, holdMs - 200));
+
+    if (ball.shreyanSlayedGodarko || ball.godarkoEvent) soundEngine.godarkoFanfare();
+    else if (ball.isWicket) soundEngine.wicketShatter();
+    else if (ball.runs === 6) soundEngine.sixCelebration();
+    else if (ball.runs === 4) soundEngine.fourCelebration();
+    else if (ball.runs >= 1) soundEngine.batCrack(0.6);
+    else soundEngine.pitchBounce();
+
+    if (ball.overEnded) {
+      showQuickToast('Over Complete! Strike rotated to the other end.');
+    }
+  }, [showQuickToast]);
+
+  const refreshProfile = useCallback(async (displayName) => {
+    try {
+      const data = await api.initProfile(displayName);
+      setProfile(data.profile);
+      setCards(data.cards || []);
+      setShopItems(data.shopItems || []);
+      if (!teamName && data.profile?.displayName && data.profile.displayName !== 'Challenger') {
+        setTeamName(data.profile.displayName);
+      }
+    } catch (err) {
+      console.warn('Could not connect to backend API yet:', err.message);
+    }
+  }, [teamName]);
+
+  useEffect(() => {
+    refreshProfile();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    };
+  }, []);
+
+  const handleSaveTeamName = useCallback(() => {
+    const clean = teamName.trim().slice(0, 22);
+    if (!clean) return;
+    localStorage.setItem('cricket_team_name', clean);
+    api.updateProfile({ displayName: clean }).then((res) => {
+      if (res.profile) setProfile(res.profile);
+    }).catch(() => {});
+  }, [teamName]);
+
+  // Socket.IO listeners
+  useEffect(() => {
+    const socket = getSocket();
+
+    const onRoomUpdate = (state) => {
+      if (!state) return;
+      setRoomCode(state.roomCode);
+      setMoveSeq(state.moveSeq || 1);
+      setPendingLocks(state.pendingLocks || [false, false]);
+
+      const opp = state.players?.find((p, idx) => p && idx !== mySlot);
+      if (opp) setOpponentConnected(opp.connected !== false);
+
+      if (state.status === 'waiting') {
+        setWaitingRoom(state);
+      } else if (state.match) {
+        setWaitingRoom(null);
+        setShowRegister(false);
+        setIsMultiplayer(true);
+        setMatch(state.match);
+        setScreen('match');
+      }
+    };
+
+    const onTossResult = ({ toss, room }) => {
+      soundEngine.coinFlip();
+      if (room?.match) setMatch(room.match);
+      else setMatch((prev) => (prev ? { ...prev, toss } : prev));
+    };
+
+    const onMoveLocked = ({ pendingLocks: locks }) => {
+      setPendingLocks(locks);
+      soundEngine.lockIn();
+    };
+
+    const onBallResolved = ({ ball, room }) => {
+      if (room?.match) {
+        setMatch(room.match);
+        setMoveSeq(room.moveSeq || 1);
+        if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    setAnimationHold(false);
+    setPendingLocks([false, false]);
+        if (room.match.status === 'completed') {
+          setTimeout(() => soundEngine.victoryFanfare(), 900);
+          refreshProfile();
+        }
+      }
+      triggerBallFeedback(ball);
+    };
+
+    const onReaction = (data) => {
+      setReactions((prev) => [...prev.slice(-4), data]);
+      setTimeout(() => {
+        setReactions((prev) => prev.filter((r) => r.at !== data.at));
+      }, 3200);
+    };
+
+    const onDisconnected = ({ name }) => {
+      setOpponentConnected(false);
+      showQuickToast(`${name} disconnected. Waiting for reconnection...`);
+    };
+
+    const onReconnected = ({ name, room }) => {
+      setOpponentConnected(true);
+      showQuickToast(`${name} reconnected!`);
+      if (room?.match) setMatch(room.match);
+    };
+
+    socket.on('room:update', onRoomUpdate);
+    socket.on('toss:result', onTossResult);
+    socket.on('move:locked', onMoveLocked);
+    socket.on('ball:resolved', onBallResolved);
+    socket.on('room:reaction', onReaction);
+    socket.on('player:disconnected', onDisconnected);
+    socket.on('player:reconnected', onReconnected);
+
+    return () => {
+      socket.off('room:update', onRoomUpdate);
+      socket.off('toss:result', onTossResult);
+      socket.off('move:locked', onMoveLocked);
+      socket.off('ball:resolved', onBallResolved);
+      socket.off('room:reaction', onReaction);
+      socket.off('player:disconnected', onDisconnected);
+      socket.off('player:reconnected', onReconnected);
+    };
+  }, [mySlot, triggerBallFeedback, refreshProfile, showQuickToast]);
+
+  // Auto-reconnect on reload
+  useEffect(() => {
+    const saved = loadRoomSession();
+    if (!saved?.roomCode || !saved?.sessionToken) return;
+    const socket = getSocket();
+    socket.emit('room:reconnect', saved, (res) => {
+      if (res?.ok && res.room) {
+        setMySlot(res.slot);
+        setRoomCode(res.roomCode);
+        setIsMultiplayer(true);
+        setMoveSeq(res.room.moveSeq || 1);
+        setPendingLocks(res.room.pendingLocks || [false, false]);
+        if (res.room.match) {
+          setMatch(res.room.match);
+          setScreen('match');
+          setShowIntro(false);
+        }
+      } else {
+        clearRoomSession();
+      }
+    });
+  }, []);
+
+  const handleToggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    soundEngine.setMuted(next);
+  };
+
+  const handleOpenRegister = (mode) => {
+    soundEngine.click();
+    setRegisterMode(mode);
+    setRegError('');
+    setWaitingRoom(null);
+    setShowRegister(true);
+  };
+
+  const handleStartLocalOrAI = async ({ mode, aiDifficulty, maxOvers = 5, player1Name, player2Name }) => {
+    setBusy(true);
+    setRegError('');
+    try {
+      const res = await api.createMatch({
+        mode,
+        aiDifficulty,
+        maxOvers,
+        player1Name: player1Name || teamName || 'Team 1',
+        player2Name,
+        player1TeamIds: profile?.activeTeamIds,
+      });
+      setIsMultiplayer(false);
+      setRoomCode(null);
+      setMySlot(0);
+      setMatch(res.match);
+      setShowRegister(false);
+      setScreen('match');
+      setMotmSeen(false);
+      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    setAnimationHold(false);
+    setAnimEvent(null);
+      soundEngine.click();
+    } catch (err) {
+      setRegError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateRoom = (playerName, maxOvers = 5) => {
+    setBusy(true);
+    setRegError('');
+    const socket = getSocket();
+    socket.emit(
+      'room:create',
+      {
+        profileId: getProfileId(),
+        playerName: playerName || teamName || 'Team 1',
+        maxOvers,
+        teamCardIds: profile?.activeTeamIds,
+      },
+      (res) => {
+        setBusy(false);
+        if (!res?.ok) return setRegError(res?.error || 'Could not create room.');
+        setMySlot(res.slot);
+        setRoomCode(res.roomCode);
+        setWaitingRoom(res.room);
+        saveRoomSession(res.roomCode, res.sessionToken, res.slot);
+      }
+    );
+  };
+
+  const handleJoinRoom = (code, playerName) => {
+    setBusy(true);
+    setRegError('');
+    const socket = getSocket();
+    socket.emit(
+      'room:join',
+      {
+        roomCode: code,
+        profileId: getProfileId(),
+        playerName: playerName || teamName || 'Team 2',
+        teamCardIds: profile?.activeTeamIds,
+      },
+      (res) => {
+        setBusy(false);
+        if (!res?.ok) return setRegError(res?.error || 'Could not join room.');
+        setMySlot(res.slot);
+        setRoomCode(res.roomCode);
+        setIsMultiplayer(true);
+        setMatch(res.room.match);
+        setMoveSeq(res.room.moveSeq || 1);
+        setShowRegister(false);
+        setScreen('match');
+        saveRoomSession(res.roomCode, res.sessionToken, res.slot);
+      }
+    );
+  };
+
+  const handleFlipToss = async (call) => {
+    soundEngine.coinFlip();
+    if (isMultiplayer) {
+      getSocket().emit('toss:flip', { call });
+      return;
+    }
+    try {
+      const res = await api.flipToss(match.matchId, call);
+      setMatch(res.match);
+      if (res.aiDecision) {
+        setTimeout(async () => {
+          const decided = await api.decideToss(match.matchId, res.aiDecision);
+          setMatch(decided.match);
+        }, 1900);
+      }
+    } catch (err) {
+      showQuickToast(err.message);
+    }
+  };
+
+  const handleDecideToss = async (decision) => {
+    soundEngine.click();
+    if (isMultiplayer) {
+      getSocket().emit('toss:decide', { decision });
+      return;
+    }
+    try {
+      const res = await api.decideToss(match.matchId, decision);
+      setMatch(res.match);
+    } catch (err) {
+      showQuickToast(err.message);
+    }
+  };
+
+  // Lineup picker actions
+  const handleConfirmOpeners = async (strikerSlot, nonStrikerSlot) => {
+    soundEngine.click();
+    if (isMultiplayer) {
+      getSocket().emit('lineup:openers', { strikerSlot, nonStrikerSlot }, (res) => {
+        if (!res?.ok) showQuickToast(res?.error || 'Could not lock openers.');
+      });
+      return;
+    }
+    try {
+      const res = await api.selectOpeners(match.matchId, strikerSlot, nonStrikerSlot);
+      setMatch(res.match);
+    } catch (err) {
+      showQuickToast(err.message);
+    }
+  };
+
+  const handleConfirmNextBatter = async (batterSlot) => {
+    soundEngine.click();
+    if (isMultiplayer) {
+      getSocket().emit('lineup:nextBatter', { batterSlot }, (res) => {
+        if (!res?.ok) showQuickToast(res?.error || 'Could not select batter.');
+      });
+      return;
+    }
+    try {
+      const res = await api.selectNextBatter(match.matchId, batterSlot);
+      setMatch(res.match);
+    } catch (err) {
+      showQuickToast(err.message);
+    }
+  };
+
+  const handleConfirmBowler = async (bowlerSlot) => {
+    soundEngine.click();
+    if (isMultiplayer) {
+      getSocket().emit('lineup:bowler', { bowlerSlot }, (res) => {
+        if (!res?.ok) showQuickToast(res?.error || 'Could not select bowler.');
+      });
+      return;
+    }
+    try {
+      const res = await api.selectBowler(match.matchId, bowlerSlot);
+      setMatch(res.match);
+    } catch (err) {
+      showQuickToast(err.message);
+    }
+  };
+
+  const handleSubmitMove = async (bowlMove, batMove) => {
+    if (isMultiplayer) {
+      const payload = { moveSeq, ...(bowlMove || {}), ...(batMove || {}) };
+      setBusy(true);
+      getSocket().emit('move:submit', payload, (res) => {
+        setBusy(false);
+        if (!res?.ok) showQuickToast(res?.error || 'Move rejected.');
+      });
+      return;
+    }
+
+    setBusy(true);
+    soundEngine.lockIn();
+    try {
+      const res = await api.playBall(match.matchId, bowlMove, batMove);
+      setMatch(res.match);
+      if (res.profile) setProfile(res.profile);
+      triggerBallFeedback(res.ball);
+      if (res.match.status === 'completed') {
+        setTimeout(() => soundEngine.victoryFanfare(), 950);
+      }
+    } catch (err) {
+      showQuickToast(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleNextInnings = async () => {
+    soundEngine.click();
+    if (isMultiplayer) {
+      getSocket().emit('match:nextInnings');
+      return;
+    }
+    const res = await api.nextInnings(match.matchId);
+    setMatch(res.match);
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    setAnimationHold(false);
+    setAnimEvent(null);
+  };
+
+  const handleRematch = () => {
+    if (isMultiplayer) {
+      getSocket().emit('match:rematch');
+      showQuickToast('Rematch vote sent! Waiting for opponent...');
+      return;
+    }
+    handleStartLocalOrAI({
+      mode: match.mode,
+      aiDifficulty: match.aiDifficulty || 'Medium',
+      maxOvers: match.maxOvers || 5,
+      player1Name: match.players[0].name,
+      player2Name: match.players[1].name,
+    });
+  };
+
+  const handleExitMatch = useCallback(() => {
+    if (isMultiplayer) {
+      getSocket().emit('room:leave');
+      clearRoomSession();
+    }
+    setMatch(null);
+    setIsMultiplayer(false);
+    setRoomCode(null);
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    setAnimationHold(false);
+    setPendingLocks([false, false]);
+    setScreen('home');
+    refreshProfile();
+  }, [isMultiplayer, refreshProfile]);
+
+  // Mobile center-origin swipe gestures:
+  // Center -> Left  = Go Back
+  // Center -> Right = Main Menu
+  const handleSwipeBack = useCallback(() => {
+    if (showIntro || screen === 'match') return;
+    if (showScorecardModal) {
+      setShowScorecardModal(false);
+      showQuickToast('← Back');
+      return;
+    }
+    if (showRegister) {
+      if (waitingRoom) getSocket().emit('room:leave');
+      setWaitingRoom(null);
+      setShowRegister(false);
+      showQuickToast('← Back');
+      return;
+    }
+    if (navHistoryRef.current.length > 0) {
+      const prev = navHistoryRef.current.pop();
+      soundEngine.click();
+      setScreen(prev || 'home');
+      showQuickToast('← Back');
+    } else if (screen !== 'home') {
+      soundEngine.click();
+      setScreen('home');
+      showQuickToast('← Back');
+    }
+  }, [showIntro, showScorecardModal, showRegister, waitingRoom, screen, showQuickToast]);
+
+  const handleSwipeHome = useCallback(() => {
+    if (showIntro || screen === 'match') return;
+    setShowScorecardModal(false);
+    if (showRegister) {
+      if (waitingRoom) getSocket().emit('room:leave');
+      setWaitingRoom(null);
+      setShowRegister(false);
+    }
+    if (screen !== 'home') {
+      soundEngine.click();
+      navHistoryRef.current = [];
+      setScreen('home');
+      showQuickToast('Main Menu →');
+    }
+  }, [showIntro, showRegister, waitingRoom, screen, showQuickToast]);
+
+  const swipeHint = useSwipeNavigation({
+    enabled: !showIntro && screen !== 'match',
+    onSwipeLeft: handleSwipeBack,
+    onSwipeRight: handleSwipeHome,
+  });
+
+  const handleSendReaction = (emoji) => {
+    getSocket().emit('room:reaction', { emoji });
+  };
+
+  // Cards / Shop handlers
+  const handleToggleTeamCard = async (cardId) => {
+    if (!profile) return;
+    const cardObj = cards.find((c) => c.id === cardId);
+    const current = new Set(profile.activeTeamIds || []);
+
+    if (current.has(cardId)) {
+      if (current.size <= 2) return showQuickToast('Keep at least 2 players in your XI!');
+      current.delete(cardId);
+    } else {
+      // If adding a Legendary card, automatically remove its Rare/Common version from the XI
+      if (cardObj?.rarity === 'Legendary' && cardObj.playerGroup) {
+        cards.forEach((other) => {
+          if (other.id !== cardObj.id && other.playerGroup === cardObj.playerGroup) {
+            current.delete(other.id);
+          }
+        });
+        showQuickToast(`Swapped in Legendary ${cardObj.name}!`);
+      } else if (cardObj?.playerGroup) {
+        const legendActive = cards.some(
+          (other) => other.rarity === 'Legendary' && other.playerGroup === cardObj.playerGroup && current.has(other.id)
+        );
+        if (legendActive) {
+          return showQuickToast(`Cannot use Rare/Common ${cardObj.name} while their Legendary card is in your XI!`);
+        }
+      }
+      if (current.size >= 11) return showQuickToast('Playing XI limit is 11 players.');
+      current.add(cardId);
+    }
+    const res = await api.updateProfile({ activeTeamIds: [...current] });
+    setProfile(res.profile);
+  };
+
+  const handleBuyCard = async (cardId) => {
+    const res = await api.buyCard(cardId);
+    setProfile(res.profile);
+    if (res.cards) setCards(res.cards);
+    soundEngine.unlockChime();
+    showQuickToast(`Unlocked Legendary ${res.card.name}!`);
+    return res;
+  };
+
+  const handleClaimStarterLegend = async (cardId) => {
+    const res = await api.claimStarterLegend(cardId);
+    setProfile(res.profile);
+    if (res.cards) setCards(res.cards);
+    soundEngine.godarkoFanfare();
+    showQuickToast(`Welcome, Legendary ${res.card.name}! Added to your XI!`);
+    return res;
+  };
+
+  const handleBuyItem = async (itemId) => {
+    const res = await api.buyItem(itemId);
+    setProfile(res.profile);
+    if (res.cards) setCards(res.cards);
+    soundEngine.unlockChime();
+    return res;
+  };
+
+  const handleRedeemCode = async (code) => {
+    const res = await api.redeemCode(code);
+    setProfile(res.profile);
+    if (res.cards) setCards(res.cards);
+    soundEngine.godarkoFanfare();
+    return res;
+  };
+
+  const handleEquipTheme = async (themeKey) => {
+    const res = await api.updateProfile({ selectedTheme: themeKey });
+    setProfile(res.profile);
+    soundEngine.click();
+  };
+
+  const handleEquipCosmetic = async (cosmeticKey, subType = 'bat') => {
+    const payload =
+      subType === 'ball'
+        ? { selectedBallSkin: cosmeticKey, selectedCosmetic: cosmeticKey }
+        : { selectedBatSkin: cosmeticKey, selectedCosmetic: cosmeticKey };
+    const res = await api.updateProfile(payload);
+    setProfile(res.profile);
+    soundEngine.click();
+  };
+
+  const handleEquipAbility = async (kind, effectKey) => {
+    const payload = kind === 'bat' ? { equippedBatAbility: effectKey } : { equippedBowlAbility: effectKey };
+    const res = await api.updateProfile(payload);
+    setProfile(res.profile);
+    soundEngine.click();
+  };
+
+  const godarkoCard = cards.find((c) => c.isGodarko) || null;
+  const shreyanCard = cards.find((c) => c.isShreyanLegend) || null;
+  const activeTheme = profile?.selectedTheme || match?.theme || 'classic_green';
+  const activeBatSkin = profile?.selectedBatSkin || (profile?.selectedCosmetic?.endsWith('_bat') ? profile.selectedCosmetic : 'default_bat');
+  const activeBallSkin = profile?.selectedBallSkin || (profile?.selectedCosmetic?.endsWith('_ball') ? profile.selectedCosmetic : 'default_ball');
+  const hasGoldBat = activeBatSkin === 'gold_bat';
+  const hasNeonBall = activeBallSkin === 'neon_ball';
+
+  // Determine which lineup gate modal to display during an active match
+  // Wait for the current ball's 3D animation to finish before covering the screen!
+  const sb = match?.scoreboard;
+  let lineupPrompt = null;
+  if (screen === 'match' && match?.status === 'active' && sb && !animationHold) {
+    if (sb.needsOpeners) {
+      lineupPrompt = {
+        mode: 'openers',
+        teamName: sb.battingTeamName,
+        candidates: sb.openerCandidates || [],
+        canPick: !isMultiplayer || sb.battingTeamSlot === mySlot,
+      };
+    } else if (sb.needsNextBatter) {
+      lineupPrompt = {
+        mode: 'nextBatter',
+        teamName: sb.battingTeamName,
+        candidates: sb.availableBatters || [],
+        canPick: !isMultiplayer || sb.battingTeamSlot === mySlot,
+      };
+    } else if (sb.needsBowler) {
+      lineupPrompt = {
+        mode: 'bowler',
+        teamName: sb.bowlingTeamName,
+        candidates: sb.bowlerCandidates || [],
+        canPick: !isMultiplayer || sb.bowlingTeamSlot === mySlot,
+      };
+    }
+  }
+
+  return (
+    <div className="relative h-[100dvh] w-full overflow-hidden bg-slate-950 text-white">
+      {/* OPENING INTRO ANIMATION */}
+      {showIntro && <IntroSplash onFinish={() => setShowIntro(false)} />}
+
+      {/* FULL-SCREEN LIVE 3D CLASSROOM ARENA */}
+      <div className="absolute inset-0 z-0">
+        <ErrorBoundary
+          fallback={
+            <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-emerald-950 via-slate-900 to-amber-950">
+              <div className="text-center text-slate-300">
+                <div className="chalk-text text-3xl text-amber-200">CRICKET: Classroom Edition</div>
+                <p className="mt-1 text-xs">WebGL unavailable — gameplay continues normally.</p>
+              </div>
+            </div>
+          }
+        >
+          <ClassroomScene
+            match={match}
+            themeKey={activeTheme}
+            animEvent={animEvent}
+            cameraMode={screen === 'match' ? cameraMode : 'broadcast'}
+            goldBat={hasGoldBat}
+            neonBall={hasNeonBall}
+            batSkin={activeBatSkin}
+            ballSkin={activeBallSkin}
+          />
+        </ErrorBoundary>
+      </div>
+
+      {/* Cinematic vignette */}
+      <div className="pointer-events-none fixed inset-0 z-10 bg-[radial-gradient(circle_at_center,transparent_48%,rgba(5,9,20,0.68)_100%)]" />
+
+      {/* Top Navigation */}
+      {screen !== 'match' && !showIntro && (
+        <Navbar
+          screen={screen}
+          onNavigate={(s) => {
+            soundEngine.click();
+            navigateTo(s);
+          }}
+          profile={profile}
+          muted={muted}
+          onToggleMute={handleToggleMute}
+        />
+      )}
+
+      {/* Screens */}
+      {screen === 'home' && !showIntro && (
+        <HomeScreen
+          profile={profile}
+          teamName={teamName}
+          onTeamNameChange={setTeamName}
+          onSaveTeamName={handleSaveTeamName}
+          onOpenRegister={handleOpenRegister}
+          onNavigate={(s) => {
+            soundEngine.click();
+            navigateTo(s);
+          }}
+        />
+      )}
+
+      {screen === 'cards' && (
+        <PlayerCardsView
+          profile={profile}
+          cards={cards}
+          onToggleTeamCard={handleToggleTeamCard}
+          onBuyCard={handleBuyCard}
+        />
+      )}
+
+      {screen === 'shop' && (
+        <ShopView
+          profile={profile}
+          shopItems={shopItems}
+          cards={cards}
+          godarkoCard={godarkoCard}
+          shreyanCard={shreyanCard}
+          onRedeemCode={handleRedeemCode}
+          onBuyItem={handleBuyItem}
+          onBuyCard={handleBuyCard}
+          onEquipTheme={handleEquipTheme}
+          onEquipCosmetic={handleEquipCosmetic}
+          onEquipAbility={handleEquipAbility}
+        />
+      )}
+
+      {screen === 'leaderboard' && <LeaderboardView />}
+
+      {/* Live Match Interface */}
+      {screen === 'match' && match && (
+        <>
+          {match.status === 'toss' && (
+            <TossScreen
+              match={match}
+              mySlot={mySlot}
+              isMultiplayer={isMultiplayer}
+              onFlip={handleFlipToss}
+              onDecide={handleDecideToss}
+            />
+          )}
+
+          {match.status === 'active' && !lineupPrompt && (
+            <MatchHUD
+              match={match}
+              mySlot={mySlot}
+              isMultiplayer={isMultiplayer}
+              pendingLocks={pendingLocks}
+              cameraMode={cameraMode}
+              onCycleCamera={() =>
+                setCameraMode((prev) => CAMERA_MODES[(CAMERA_MODES.indexOf(prev) + 1) % CAMERA_MODES.length])
+              }
+              onSubmitMove={handleSubmitMove}
+              onOpenScorecard={() => setShowScorecardModal(true)}
+              onExitMatch={handleExitMatch}
+              onSendReaction={handleSendReaction}
+              reactions={reactions}
+              busy={busy || animationHold}
+              opponentConnected={opponentConnected}
+              roomCode={roomCode}
+            />
+          )}
+
+          {lineupPrompt && (
+            <LineupPickerModal
+              mode={lineupPrompt.mode}
+              teamName={lineupPrompt.teamName}
+              candidates={lineupPrompt.candidates}
+              canPick={lineupPrompt.canPick}
+              onConfirmOpeners={handleConfirmOpeners}
+              onConfirmBatter={handleConfirmNextBatter}
+              onConfirmBowler={handleConfirmBowler}
+            />
+          )}
+
+          <EventBanner event={bannerEvent} />
+
+          {match.status === 'innings_break' && !animationHold && (
+            <InningsBreakModal match={match} onNextInnings={handleNextInnings} />
+          )}
+
+          {match.status === 'completed' && !animationHold && !motmSeen && (
+            <ManOfTheMatchOverlay
+              match={match}
+              onContinue={() => setMotmSeen(true)}
+            />
+          )}
+
+          {match.status === 'completed' && !animationHold && motmSeen && (
+            <MatchResultModal
+              match={match}
+              mySlot={mySlot}
+              onRematch={() => {
+                setMotmSeen(false);
+                handleRematch();
+              }}
+              onHome={() => {
+                setMotmSeen(false);
+                handleExitMatch();
+              }}
+            />
+          )}
+
+          {showScorecardModal && (
+            <ScorecardModal match={match} onClose={() => setShowScorecardModal(false)} />
+          )}
+        </>
+      )}
+
+      {/* Team Registration / Multiplayer Lobby */}
+      {showRegister && (
+        <RegistrationModal
+          initialMode={registerMode}
+          defaultName={teamName.trim() || profile?.displayName || 'My Team'}
+          onClose={() => {
+            if (waitingRoom) getSocket().emit('room:leave');
+            setWaitingRoom(null);
+            setShowRegister(false);
+          }}
+          onStartLocalOrAI={handleStartLocalOrAI}
+          onCreateRoom={handleCreateRoom}
+          onJoinRoom={handleJoinRoom}
+          waitingRoom={waitingRoom}
+          busy={busy}
+          error={regError}
+        />
+      )}
+
+      {/* Live swipe navigation feedback pill (mobile center swipes) */}
+      {swipeHint && (
+        <div
+          className="pointer-events-none fixed left-1/2 top-1/2 z-[60] -translate-x-1/2 -translate-y-1/2 rounded-full border border-amber-300/70 bg-slate-950/90 px-5 py-2.5 font-display text-sm font-extrabold text-amber-300 shadow-2xl transition-transform"
+          style={{
+            transform: `translate(-50%, -50%) scale(${0.88 + swipeHint.progress * 0.16})`,
+            opacity: 0.45 + swipeHint.progress * 0.55,
+          }}
+        >
+          {swipeHint.dir === 'left' ? '← Back' : 'Main Menu →'}
+        </div>
+      )}
+
+      {/* First-Time Login: Free Starter Legendary Card Picker */}
+      {!showIntro && screen === 'home' && profile && !profile.starterLegendClaimed && (
+        <StarterLegendModal
+          cards={cards}
+          onClaim={handleClaimStarterLegend}
+        />
+      )}
+
+      {/* Global Toast */}
+      {toastMsg && (
+        <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 animate-pop-in rounded-2xl border border-amber-400/50 bg-slate-950/92 px-4 py-2 text-xs font-bold text-amber-200 shadow-2xl">
+          {toastMsg}
+        </div>
+      )}
+    </div>
+  );
+}

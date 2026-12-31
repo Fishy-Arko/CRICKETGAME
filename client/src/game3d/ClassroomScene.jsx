@@ -1,0 +1,975 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { BALL_SKINS, CLASSROOM_THEMES } from '../data/constants.js';
+import { CharacterRig } from './CharacterRig.jsx';
+import { createBlackboardCanvas, drawBlackboardScoreboard } from './BlackboardTexture.js';
+
+const BATTING_Z = -5.6;
+const BOWLING_Z = 5.6;
+const RELEASE_Z = 5.2;
+
+function CeilingFan({ position }) {
+  const ref = useRef();
+  useFrame((_, delta) => {
+    if (ref.current) ref.current.rotation.y += delta * 3.8;
+  });
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.45, 0]}>
+        <cylinderGeometry args={[0.04, 0.04, 0.9, 8]} />
+        <meshStandardMaterial color="#374151" />
+      </mesh>
+      <group ref={ref}>
+        <mesh>
+          <cylinderGeometry args={[0.22, 0.22, 0.14, 14]} />
+          <meshStandardMaterial color="#e5e7eb" metalness={0.4} roughness={0.35} />
+        </mesh>
+        {[0, 1, 2].map((i) => (
+          <mesh key={i} rotation={[0, (i * Math.PI * 2) / 3, 0]} position={[0, 0, 0]}>
+            <boxGeometry args={[2.1, 0.03, 0.26]} />
+            <meshStandardMaterial color="#d1d5db" roughness={0.4} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  );
+}
+
+function DeskSet({ position, rotation = [0, 0, 0], hasStudent = false, cheer = false, studentColor = '#3b82f6', skin = '#d9a06c', hair = '#1e1b18' }) {
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Wooden Desk */}
+      <mesh position={[0, 0.72, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.65, 0.08, 0.72]} />
+        <meshStandardMaterial color="#9c6638" roughness={0.72} />
+      </mesh>
+      {/* Desk steel legs */}
+      {[-0.7, 0.7].map((x) =>
+        [-0.28, 0.28].map((z) => (
+          <mesh key={`${x}_${z}`} position={[x, 0.36, z]} castShadow>
+            <boxGeometry args={[0.06, 0.72, 0.06]} />
+            <meshStandardMaterial color="#334155" metalness={0.5} roughness={0.5} />
+          </mesh>
+        ))
+      )}
+      {/* Open notebook on desk */}
+      <mesh position={[0.22, 0.78, 0.04]} rotation={[0, 0.14, 0]}>
+        <boxGeometry args={[0.38, 0.03, 0.28]} />
+        <meshStandardMaterial color="#f8fafc" />
+      </mesh>
+      {/* Wooden Bench behind desk */}
+      <mesh position={[0, 0.44, -0.58]} castShadow receiveShadow>
+        <boxGeometry args={[1.55, 0.07, 0.4]} />
+        <meshStandardMaterial color="#854d27" roughness={0.78} />
+      </mesh>
+      {[-0.64, 0.64].map((x) => (
+        <mesh key={x} position={[x, 0.22, -0.58]}>
+          <boxGeometry args={[0.06, 0.44, 0.34]} />
+          <meshStandardMaterial color="#334155" metalness={0.45} />
+        </mesh>
+      ))}
+      {/* Student spectator cheering at bench */}
+      {hasStudent && (
+        <CharacterRig
+          role="spectator"
+          position={[0, 0.08, -0.62]}
+          rotation={[0, 0, 0]}
+          jerseyColor={studentColor}
+          accentColor="#fde047"
+          skinColor={skin}
+          hairColor={hair}
+          scale={0.74}
+          animState={cheer ? 'cheer' : 'idle'}
+        />
+      )}
+    </group>
+  );
+}
+
+function Stumps({ position, shattered = false, shatterTimeRef = null }) {
+  const stumpRefs = useRef([]);
+  const bailRefs = useRef([]);
+
+  useFrame((_, delta) => {
+    const shatterTime = shatterTimeRef?.current ?? 0;
+    stumpRefs.current.forEach((m, i) => {
+      if (!m) return;
+      if (shattered) {
+        const t = Math.min(1.4, shatterTime);
+        const dir = i === 0 ? -1 : i === 2 ? 1 : 0.2;
+        m.position.x = (i - 1) * 0.17 + dir * t * 1.1;
+        m.position.y = 0.45 + Math.max(-0.35, Math.sin(t * 4) * 0.55 - t * 0.42);
+        m.position.z = -t * 1.9 - i * 0.25;
+        m.rotation.x = -t * 4.5;
+        m.rotation.z = dir * t * 3.8;
+      } else {
+        m.position.set((i - 1) * 0.17, 0.45, 0);
+        m.rotation.set(0, 0, 0);
+      }
+    });
+    bailRefs.current.forEach((b, i) => {
+      if (!b) return;
+      if (shattered) {
+        const t = Math.min(1.4, shatterTime);
+        b.position.x = (i === 0 ? -0.09 : 0.09) + (i === 0 ? -1 : 1) * t * 1.8;
+        b.position.y = 0.92 + Math.sin(t * 5) * 1.1 - t * 0.65;
+        b.position.z = -t * 2.4;
+        b.rotation.set(t * 9, t * 7, t * 5);
+      } else {
+        b.position.set(i === 0 ? -0.085 : 0.085, 0.92, 0);
+        b.rotation.set(0, 0, Math.PI / 2);
+      }
+    });
+    void delta;
+  });
+
+  return (
+    <group position={position}>
+      {[-0.17, 0, 0.17].map((x, i) => (
+        <mesh
+          key={i}
+          ref={(el) => (stumpRefs.current[i] = el)}
+          position={[x, 0.45, 0]}
+          castShadow
+        >
+          <cylinderGeometry args={[0.032, 0.032, 0.9, 10]} />
+          <meshStandardMaterial color="#f5d08a" roughness={0.5} />
+        </mesh>
+      ))}
+      {[-0.085, 0.085].map((x, i) => (
+        <mesh
+          key={i}
+          ref={(el) => (bailRefs.current[i] = el)}
+          position={[x, 0.92, 0]}
+          rotation={[0, 0, Math.PI / 2]}
+        >
+          <cylinderGeometry args={[0.02, 0.02, 0.16, 8]} />
+          <meshStandardMaterial color="#ef4444" roughness={0.4} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function BurstParticles({ active, color = '#facc15', secondaryColor = '#a855f7', origin = [0, 1.5, -5.6] }) {
+  const groupRef = useRef();
+  const seeds = useMemo(
+    () =>
+      Array.from({ length: 28 }, (_, i) => {
+        const angle = (i / 28) * Math.PI * 2 + Math.random() * 0.3;
+        const speed = 2.4 + Math.random() * 4.5;
+        return {
+          vx: Math.cos(angle) * speed,
+          vy: 2.2 + Math.random() * 4.2,
+          vz: Math.sin(angle) * speed,
+          color: i % 2 === 0 ? color : secondaryColor,
+          size: 0.1 + Math.random() * 0.14,
+        };
+      }),
+    [color, secondaryColor]
+  );
+  const ageRef = useRef(0);
+
+  useEffect(() => {
+    if (active) ageRef.current = 0;
+  }, [active]);
+
+  useFrame((_, delta) => {
+    if (!active || !groupRef.current) return;
+    ageRef.current += delta;
+    const t = ageRef.current;
+    groupRef.current.children.forEach((child, i) => {
+      const s = seeds[i];
+      if (!s) return;
+      child.position.set(
+        origin[0] + s.vx * t,
+        Math.max(0.1, origin[1] + s.vy * t - 4.8 * t * t),
+        origin[2] + s.vz * t
+      );
+      child.rotation.x += delta * 5;
+      child.rotation.y += delta * 6;
+      const sc = Math.max(0.01, 1 - t * 0.55);
+      child.scale.setScalar(sc);
+    });
+  });
+
+  if (!active) return null;
+
+  return (
+    <group ref={groupRef}>
+      {seeds.map((s, i) => (
+        <mesh key={i} position={origin}>
+          <octahedronGeometry args={[s.size, 0]} />
+          <meshStandardMaterial color={s.color} emissive={s.color} emissiveIntensity={0.85} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', goldBat = false, neonBall = false, batSkin = 'default_bat', ballSkin = 'default_ball' }) {
+  const theme = CLASSROOM_THEMES[themeKey] || CLASSROOM_THEMES.classic_green;
+  const activeBallLook = BALL_SKINS[ballSkin] || (neonBall ? BALL_SKINS.neon_ball : BALL_SKINS.default_ball);
+  const { camera } = useThree();
+
+  // Live Blackboard CanvasTexture
+  const boardObj = useMemo(() => createBlackboardCanvas(), []);
+  useEffect(() => {
+    const banner = animEvent?.banner || null;
+    drawBlackboardScoreboard(boardObj.ctx, boardObj.canvas, boardObj.texture, {
+      match,
+      theme,
+      bannerText: banner,
+    });
+  }, [match, theme, animEvent, boardObj]);
+
+  // Animation playback state
+  const phaseRef = useRef('idle'); // idle | runup | delivery | outcome
+  const phaseTimeRef = useRef(0);
+  const batProgressRef = useRef(0);
+  const bowlProgressRef = useRef(0);
+  const ballRef = useRef();
+  const trailRef = useRef();
+  const ballVfxRef = useRef();
+  const dustRef = useRef();
+  const bowlerGroupRef = useRef();
+
+  const [bowlerState, setBowlerState] = useState('idle');
+  const [batterState, setBatterState] = useState('idle');
+  const [crowdCheer, setCrowdCheer] = useState(false);
+  const [stumpsShattered, setStumpsShattered] = useState(false);
+  const shatterTimeRef = useRef(0);
+  const [burst, setBurst] = useState({ active: false, color: '#facc15', secondary: '#a855f7', origin: [0, 1.8, -5.6] });
+  const [godBeam, setGodBeam] = useState(false);
+  const [umpireState, setUmpireState] = useState('idle');
+
+  const lastSeqRef = useRef(null);
+
+  useEffect(() => {
+    if (!animEvent || animEvent.triggerId === lastSeqRef.current) return;
+    lastSeqRef.current = animEvent.triggerId;
+
+    phaseRef.current = 'runup';
+    phaseTimeRef.current = 0;
+    batProgressRef.current = 0;
+    bowlProgressRef.current = 0;
+    setBowlerState('runup');
+    setBatterState('idle');
+    setStumpsShattered(false);
+    shatterTimeRef.current = 0;
+    setCrowdCheer(false);
+    setUmpireState('idle');
+    setBurst({ active: false, color: '#facc15', secondary: '#a855f7', origin: [0, 1.5, BATTING_Z] });
+    setGodBeam(Boolean(animEvent.ball?.godarkoEvent));
+  }, [animEvent]);
+
+  const lookTarget = useMemo(() => new THREE.Vector3(0, 1.6, -2.5), []);
+  const desiredCam = useMemo(() => new THREE.Vector3(0, 4.8, 12.2), []);
+
+  useFrame((state, rawDelta) => {
+    const delta = Math.min(rawDelta, 0.05);
+    const t = state.clock.getElapsedTime();
+    const ev = animEvent?.ball;
+
+    // Advance delivery animation state machine
+    if (phaseRef.current === 'runup') {
+      phaseTimeRef.current += delta;
+      const p = Math.min(1, phaseTimeRef.current / 0.65);
+      if (bowlerGroupRef.current) {
+        bowlerGroupRef.current.position.z = THREE.MathUtils.lerp(9.6, BOWLING_Z, p);
+      }
+      if (ballRef.current) {
+        ballRef.current.visible = true;
+        ballRef.current.position.set(0.32, 1.35 + Math.sin(t * 14) * 0.08, bowlerGroupRef.current?.position.z ?? BOWLING_Z);
+      }
+      if (p >= 1) {
+        phaseRef.current = 'delivery';
+        phaseTimeRef.current = 0;
+        setBowlerState('bowl');
+      }
+    } else if (phaseRef.current === 'delivery') {
+      phaseTimeRef.current += delta;
+      const duration = ev?.delivery === 'Slower Ball' ? 0.85 : ['Yorker', 'Bouncer', 'Inswing'].includes(ev?.delivery) ? 0.56 : 0.68;
+      const p = Math.min(1, phaseTimeRef.current / duration);
+      bowlProgressRef.current = p;
+
+      // Realistic delivery curves (Pace: Inswing, Outswing, Bouncer, Reverse Swing, Yorker | Spin: Googly, Doosra, Leg Spin, Off Spin)
+      let curveX = 0;
+      if (ev?.delivery === 'Inswing') curveX = Math.sin(p * Math.PI) * 0.58 - p * 0.25;
+      else if (ev?.delivery === 'Outswing') curveX = -Math.sin(p * Math.PI) * 0.6 + p * 0.35;
+      else if (ev?.delivery === 'Reverse Swing') curveX = p < 0.58 ? 0.12 : Math.pow((p - 0.58) / 0.42, 2) * -0.95;
+      else if (ev?.delivery === 'Googly') curveX = p < 0.65 ? -p * 0.35 : -0.22 + (p - 0.65) * 1.45;
+      else if (ev?.delivery === 'Doosra') curveX = p < 0.64 ? p * 0.34 : 0.22 - (p - 0.64) * 1.55;
+      else if (ev?.delivery === 'Leg Spin') curveX = p < 0.68 ? p * 0.32 : 0.22 - (p - 0.68) * 1.3;
+      else if (ev?.delivery === 'Off Spin') curveX = p < 0.68 ? -p * 0.28 : -0.19 + (p - 0.68) * 1.25;
+
+      const bounceP = ev?.delivery === 'Yorker' ? 0.92 : ev?.delivery === 'Bouncer' ? 0.45 : 0.72;
+      let y;
+      if (p < bounceP) {
+        const bp = p / bounceP;
+        y = THREE.MathUtils.lerp(2.0, 0.14, bp * bp);
+      } else {
+        const ap = (p - bounceP) / (1 - bounceP);
+        const bounceHeight = ev?.delivery === 'Bouncer' ? 1.85 : ev?.delivery === 'Yorker' ? 0.25 : 0.95;
+        y = 0.14 + Math.sin(ap * Math.PI * 0.62) * bounceHeight;
+      }
+
+      const z = THREE.MathUtils.lerp(RELEASE_Z, BATTING_Z + 0.15, p);
+
+      if (ballRef.current) {
+        ballRef.current.position.set(curveX, y, z);
+        ballRef.current.rotation.x += delta * 24;
+        ballRef.current.rotation.z += delta * 18;
+      }
+      if (dustRef.current) {
+        dustRef.current.visible = Math.abs(p - bounceP) < 0.15;
+        dustRef.current.position.set(curveX, 0.08, THREE.MathUtils.lerp(RELEASE_Z, BATTING_Z, bounceP));
+        dustRef.current.scale.setScalar(1 + (p - bounceP + 0.15) * 4);
+      }
+
+      // Trigger bat swing shortly before ball arrives
+      if (p > 0.72 && ev && !ev.isWicket) {
+        setBatterState(ev.runs >= 6 ? 'bat_loft' : ev.runs >= 2 ? 'bat_drive' : 'bat_defend');
+      } else if (p > 0.78 && ev?.isWicket) {
+        setBatterState('bat_drive');
+      }
+
+      if (p >= 1) {
+        phaseRef.current = 'outcome';
+        phaseTimeRef.current = 0;
+        if (dustRef.current) dustRef.current.visible = false;
+
+        if (ev?.isWicket) {
+          setStumpsShattered(true);
+          setBowlerState('celebrate');
+          setBatterState('out');
+          setCrowdCheer(true);
+          setUmpireState('out');
+          setBurst({
+            active: true,
+            color: ev.godarkoEvent ? '#facc15' : '#ef4444',
+            secondary: '#a855f7',
+            origin: [0, 0.9, BATTING_Z - 0.5],
+          });
+        } else if (ev?.runs >= 4) {
+          setBatterState('celebrate');
+          setCrowdCheer(true);
+          setUmpireState(ev.runs === 6 ? 'celebrate' : 'idle');
+          setBurst({
+            active: true,
+            color: ev.runs === 6 ? '#facc15' : '#f59e0b',
+            secondary: ev.runs === 6 ? '#d946ef' : '#38bdf8',
+            origin: [0, 1.5, BATTING_Z],
+          });
+        }
+      }
+    } else if (phaseRef.current === 'outcome') {
+      phaseTimeRef.current += delta;
+      batProgressRef.current = Math.min(1, phaseTimeRef.current / 0.55);
+      const tOut = phaseTimeRef.current;
+
+      if (ev?.isWicket) {
+        shatterTimeRef.current = tOut;
+        if (ballRef.current) {
+          ballRef.current.position.set(
+            Math.sin(tOut * 2) * 0.4,
+            Math.max(0.14, 0.75 - tOut * 0.5),
+            BATTING_Z - tOut * 3.5
+          );
+        }
+      } else if (ev?.runs === 6) {
+        const k = Math.min(1, tOut / 1.55);
+        if (ballRef.current) {
+          ballRef.current.position.set(
+            THREE.MathUtils.lerp(0, ev.godarkoEvent ? 1.5 : 4.2, k),
+            1.2 + Math.sin(k * Math.PI) * 6.5,
+            THREE.MathUtils.lerp(BATTING_Z, 12.2, k)
+          );
+        }
+      } else if (ev?.runs === 4) {
+        const k = Math.min(1, tOut / 1.25);
+        if (ballRef.current) {
+          ballRef.current.position.set(
+            THREE.MathUtils.lerp(0, -8.5, k),
+            0.16 + Math.abs(Math.sin(k * Math.PI * 3)) * 0.45 * (1 - k),
+            THREE.MathUtils.lerp(BATTING_Z, 4.0, k)
+          );
+        }
+      } else if (ev?.runs === 2 || ev?.runs === 1) {
+        const k = Math.min(1, tOut / 1.1);
+        if (ballRef.current) {
+          ballRef.current.position.set(
+            THREE.MathUtils.lerp(0, 5.2, k),
+            0.18 + Math.abs(Math.sin(k * Math.PI * 2)) * 0.3,
+            THREE.MathUtils.lerp(BATTING_Z, 0.8, k)
+          );
+        }
+      } else if (ev?.isExtra) {
+        const k = Math.min(1, tOut / 0.9);
+        if (ballRef.current) {
+          ballRef.current.position.set(2.4 * k, 0.5, BATTING_Z - 3.5 * k);
+        }
+      } else {
+        // Dot / defend
+        const k = Math.min(1, tOut / 0.7);
+        if (ballRef.current) {
+          ballRef.current.position.set(0.35 * k, 0.14, BATTING_Z + 1.4 * k);
+        }
+      }
+
+      if (tOut > 2.4) {
+        phaseRef.current = 'idle';
+        setBowlerState('idle');
+        setBatterState('idle');
+        setCrowdCheer(false);
+        setGodBeam(false);
+        setUmpireState('idle');
+        if (bowlerGroupRef.current) bowlerGroupRef.current.position.z = BOWLING_Z;
+        if (ballRef.current) ballRef.current.position.set(0.32, 1.35, BOWLING_Z);
+      }
+    } else {
+      // Idle positioning
+      if (bowlerGroupRef.current) {
+        bowlerGroupRef.current.position.z = BOWLING_Z + Math.sin(t * 1.4) * 0.08;
+      }
+      if (ballRef.current) {
+        ballRef.current.position.set(0.32, 1.3 + Math.sin(t * 2.5) * 0.05, BOWLING_Z);
+      }
+    }
+
+    // Glowing trail orb + animated Legendary Fire / Lightning VFX follow ball
+    if (trailRef.current && ballRef.current) {
+      trailRef.current.position.copy(ballRef.current.position);
+      trailRef.current.visible = phaseRef.current === 'delivery' || phaseRef.current === 'outcome';
+    }
+    if (ballVfxRef.current && ballRef.current) {
+      ballVfxRef.current.position.copy(ballRef.current.position);
+      ballVfxRef.current.rotation.y = t * 9;
+      ballVfxRef.current.rotation.x = t * 6;
+      const flicker = 0.9 + Math.sin(t * 22) * 0.25;
+      ballVfxRef.current.scale.setScalar(flicker);
+    }
+
+    // Smooth dynamic camera movement
+    if (godBeam && phaseRef.current !== 'idle') {
+      desiredCam.set(Math.sin(t * 1.8) * 6.5, 4.4, 9.5);
+      lookTarget.set(0, 1.6, BATTING_Z + 1);
+    } else if (phaseRef.current === 'outcome' && ev?.runs === 6) {
+      desiredCam.set(2.5, 4.8, 10.8);
+      lookTarget.set(ballRef.current?.position.x * 0.35 || 0, Math.max(1.8, (ballRef.current?.position.y || 2) * 0.55), ballRef.current?.position.z * 0.3 || 0);
+    } else if (phaseRef.current === 'outcome' && ev?.isWicket) {
+      desiredCam.set(2.6, 2.4, -1.8);
+      lookTarget.set(0, 0.85, BATTING_Z - 0.5);
+    } else if (cameraMode === 'batting') {
+      desiredCam.set(1.2, 2.55, -8.8);
+      lookTarget.set(0, 1.3, 4.5);
+    } else if (cameraMode === 'bowler') {
+      desiredCam.set(0.9, 3.1, 10.6);
+      lookTarget.set(0, 1.6, BATTING_Z);
+    } else if (cameraMode === 'blackboard') {
+      desiredCam.set(0, 4.2, 5.2);
+      lookTarget.set(0, 3.7, -13.5);
+    } else {
+      // Broadcast cinematic classroom framing showing pitch, players & live blackboard!
+      desiredCam.set(Math.sin(t * 0.16) * 0.9, 4.35, 11.4);
+      lookTarget.set(0, 1.9, -4.5);
+    }
+
+    camera.position.lerp(desiredCam, 0.055);
+    camera.lookAt(lookTarget);
+  });
+
+  const sb = match?.scoreboard;
+  const strikerIsGodarko = Boolean(animEvent?.ball?.godarkoEvent === 'batting' || animEvent?.ball?.godarkoEvent === 'clash' || sb?.striker?.isGodarko);
+  const bowlerIsGodarko = Boolean(animEvent?.ball?.godarkoEvent === 'bowling' || sb?.bowler?.isGodarko);
+  const batTeamColor = match?.players?.[sb?.battingTeamSlot ?? 0]?.teamColor || '#2563eb';
+  const bowlTeamColor = match?.players?.[sb?.bowlingTeamSlot ?? 1]?.teamColor || '#dc2626';
+
+  const studentPalette = ['#f43f5e', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899'];
+  const skinPalette = ['#f5cfa0', '#e6b88a', '#d9a06c', '#c68642', '#a86b38'];
+
+  return (
+    <>
+      <color attach="background" args={[theme.fogColor]} />
+      <fog attach="fog" args={[theme.fogColor, 18, 44]} />
+
+      {/* Lighting */}
+      <ambientLight color={theme.ambient} intensity={theme.ambientIntensity} />
+      <directionalLight
+        position={[-10, 13, 8]}
+        color={theme.sunColor}
+        intensity={theme.sunIntensity}
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-camera-left={-14}
+        shadow-camera-right={14}
+        shadow-camera-top={14}
+        shadow-camera-bottom={-14}
+      />
+      <hemisphereLight args={[theme.skyColor, '#5a4634', 0.45]} />
+
+      {/* Fluorescent classroom ceiling strips */}
+      {[-4.2, 4.2].map((x) =>
+        [-6, 2].map((z) => (
+          <group key={`${x}_${z}`} position={[x, 8.6, z]}>
+            <mesh>
+              <boxGeometry args={[2.8, 0.1, 0.35]} />
+              <meshStandardMaterial color="#f8fafc" emissive="#fefce8" emissiveIntensity={1.1} />
+            </mesh>
+          </group>
+        ))
+      )}
+
+      {/* Spinning Ceiling Fans */}
+      <CeilingFan position={[0, 8.2, -3]} />
+      <CeilingFan position={[0, 8.2, 5.5]} />
+
+      {/* ==================== CLASSROOM SHELL ==================== */}
+      {/* Wooden Classroom Floor */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[28, 34]} />
+        <meshStandardMaterial color={theme.floor} roughness={0.78} />
+      </mesh>
+      {/* Subtle wood plank stripes */}
+      {Array.from({ length: 14 }, (_, i) => (
+        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[-13 + i * 2, 0.004, 0]} receiveShadow>
+          <planeGeometry args={[0.06, 34]} />
+          <meshStandardMaterial color={theme.floorPlank} />
+        </mesh>
+      ))}
+
+      {/* Painted Oval Classroom Boundary Line */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]}>
+        <ringGeometry args={[8.4, 8.62, 64]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.85} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
+        <ringGeometry args={[8.25, 8.4, 64]} />
+        <meshBasicMaterial color="#facc15" transparent opacity={0.55} />
+      </mesh>
+
+      {/* Ceiling */}
+      <mesh position={[0, 8.8, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[28, 34]} />
+        <meshStandardMaterial color="#f1f5f9" roughness={0.9} />
+      </mesh>
+
+      {/* Front Wall (behind batsman & blackboard) */}
+      <mesh position={[0, 4.4, -14.2]} receiveShadow>
+        <boxGeometry args={[28, 8.8, 0.4]} />
+        <meshStandardMaterial color={theme.wall} roughness={0.88} />
+      </mesh>
+      {/* Wainscot lower paneling */}
+      <mesh position={[0, 1.15, -13.98]}>
+        <boxGeometry args={[28, 2.3, 0.08]} />
+        <meshStandardMaterial color={theme.wallAccent} roughness={0.8} />
+      </mesh>
+
+      {/* Back Wall */}
+      <mesh position={[0, 4.4, 15.8]}>
+        <boxGeometry args={[28, 8.8, 0.4]} />
+        <meshStandardMaterial color={theme.wall} roughness={0.88} />
+      </mesh>
+
+      {/* Left Wall with Windows */}
+      <mesh position={[-13.8, 4.4, 0.8]}>
+        <boxGeometry args={[0.4, 8.8, 32]} />
+        <meshStandardMaterial color={theme.wall} roughness={0.88} />
+      </mesh>
+      {[-8, -1, 6].map((z) => (
+        <group key={z} position={[-13.52, 4.5, z]}>
+          {/* Window sky glass */}
+          <mesh>
+            <boxGeometry args={[0.12, 3.6, 4.2]} />
+            <meshStandardMaterial color={theme.skyColor} emissive={theme.skyColor} emissiveIntensity={0.65} />
+          </mesh>
+          {/* Window wooden frames */}
+          <mesh position={[0.08, 0, 0]}>
+            <boxGeometry args={[0.08, 3.8, 0.14]} />
+            <meshStandardMaterial color="#5c3a21" />
+          </mesh>
+          <mesh position={[0.08, 0, 0]}>
+            <boxGeometry args={[0.08, 0.14, 4.3]} />
+            <meshStandardMaterial color="#5c3a21" />
+          </mesh>
+          {/* Sunlight shaft onto floor */}
+          <mesh position={[3.6, -1.6, 0]} rotation={[0, 0, 0.55]}>
+            <planeGeometry args={[5.5, 3.8]} />
+            <meshBasicMaterial color={theme.sunColor} transparent opacity={0.07} side={2} depthWrite={false} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Right Wall with Door & Notice Board */}
+      <mesh position={[13.8, 4.4, 0.8]}>
+        <boxGeometry args={[0.4, 8.8, 32]} />
+        <meshStandardMaterial color={theme.wall} roughness={0.88} />
+      </mesh>
+      {/* Classroom Door */}
+      <group position={[13.52, 2.0, -7]}>
+        <mesh>
+          <boxGeometry args={[0.12, 4.0, 2.1]} />
+          <meshStandardMaterial color="#6b3f22" roughness={0.7} />
+        </mesh>
+        <mesh position={[-0.1, -0.1, 0.72]}>
+          <sphereGeometry args={[0.09, 10, 10]} />
+          <meshStandardMaterial color="#facc15" metalness={0.85} roughness={0.2} />
+        </mesh>
+      </group>
+      {/* Cork Notice Board */}
+      <group position={[13.52, 4.3, 1.5]}>
+        <mesh>
+          <boxGeometry args={[0.1, 2.8, 4.8]} />
+          <meshStandardMaterial color="#b47b44" roughness={0.9} />
+        </mesh>
+        {[-1.5, -0.2, 1.1].map((z, i) => (
+          <mesh key={i} position={[-0.07, i === 1 ? -0.35 : 0.3, z]}>
+            <boxGeometry args={[0.02, 1.0, 0.85]} />
+            <meshStandardMaterial color={['#fef08a', '#bae6fd', '#fecdd3'][i]} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Wall Clock above blackboard */}
+      <group position={[0, 7.25, -13.92]}>
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.62, 0.62, 0.1, 24]} />
+          <meshStandardMaterial color="#1f2937" />
+        </mesh>
+        <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0.06]}>
+          <cylinderGeometry args={[0.52, 0.52, 0.02, 24]} />
+          <meshStandardMaterial color="#f8fafc" />
+        </mesh>
+        <mesh position={[0, 0.16, 0.09]}>
+          <boxGeometry args={[0.05, 0.32, 0.02]} />
+          <meshStandardMaterial color="#0f172a" />
+        </mesh>
+        <mesh position={[0.15, 0, 0.09]} rotation={[0, 0, Math.PI / 2]}>
+          <boxGeometry args={[0.04, 0.28, 0.02]} />
+          <meshStandardMaterial color="#dc2626" />
+        </mesh>
+      </group>
+
+      {/* Classroom Pennant Bunting Decor */}
+      {[-9.5, -2.5].map((z, rowIdx) => (
+        <group key={rowIdx} position={[0, 7.1, z]}>
+          {Array.from({ length: 13 }, (_, i) => {
+            const x = -10.8 + i * 1.8;
+            const droop = Math.cos((i - 6) * 0.24) * -0.55;
+            return (
+              <mesh
+                key={i}
+                position={[x, droop, 0]}
+                rotation={[Math.PI, 0, 0]}
+              >
+                <coneGeometry args={[0.38, 0.68, 3]} />
+                <meshStandardMaterial
+                  color={['#facc15', '#ef4444', '#3b82f6', '#10b981', '#d946ef'][i % 5]}
+                />
+              </mesh>
+            );
+          })}
+        </group>
+      ))}
+
+      {/* ==================== LIVE BLACKBOARD SCOREBOARD ==================== */}
+      <group position={[0, 4.15, -13.9]}>
+        {/* Wooden Blackboard Frame */}
+        <mesh castShadow>
+          <boxGeometry args={[10.4, 5.2, 0.18]} />
+          <meshStandardMaterial color={theme.boardFrame} roughness={0.7} />
+        </mesh>
+        {/* Dynamic Scoreboard Slate */}
+        <mesh position={[0, 0, 0.1]}>
+          <planeGeometry args={[9.8, 4.65]} />
+          <meshStandardMaterial map={boardObj.texture} roughness={0.85} />
+        </mesh>
+        {/* Chalk tray ledge */}
+        <mesh position={[0, -2.65, 0.22]}>
+          <boxGeometry args={[10.4, 0.14, 0.36]} />
+          <meshStandardMaterial color={theme.boardFrame} roughness={0.75} />
+        </mesh>
+        {/* Duster & chalk sticks */}
+        <mesh position={[-2.8, -2.52, 0.24]}>
+          <boxGeometry args={[0.6, 0.14, 0.2]} />
+          <meshStandardMaterial color="#f59e0b" />
+        </mesh>
+        <mesh position={[2.2, -2.54, 0.24]} rotation={[0, 0.3, Math.PI / 2]}>
+          <cylinderGeometry args={[0.04, 0.04, 0.35, 8]} />
+          <meshStandardMaterial color="#f8fafc" />
+        </mesh>
+      </group>
+
+      {/* ==================== CRICKET PITCH ==================== */}
+      <group position={[0, 0.02, 0]}>
+        {/* Coir cricket mat pitch */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <planeGeometry args={[2.9, 13.8]} />
+          <meshStandardMaterial color="#c9b489" roughness={0.92} />
+        </mesh>
+        {/* Pitch inner strip highlight */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]} receiveShadow>
+          <planeGeometry args={[2.2, 11.4]} />
+          <meshStandardMaterial color="#d8c69f" roughness={0.95} />
+        </mesh>
+        {/* Popping creases */}
+        {[BATTING_Z + 0.9, BOWLING_Z - 0.9].map((z, i) => (
+          <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.009, z]}>
+            <planeGeometry args={[3.4, 0.09]} />
+            <meshBasicMaterial color="#ffffff" />
+          </mesh>
+        ))}
+        {/* Bowler & Batsman Stump Creases */}
+        {[BATTING_Z - 0.45, BOWLING_Z + 0.45].map((z, i) => (
+          <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.009, z]}>
+            <planeGeometry args={[2.6, 0.07]} />
+            <meshBasicMaterial color="#ffffff" />
+          </mesh>
+        ))}
+        {/* Return crease side lines */}
+        {[-1.3, 1.3].map((x) =>
+          [BATTING_Z + 0.25, BOWLING_Z - 0.25].map((z) => (
+            <mesh key={`${x}_${z}`} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.009, z]}>
+              <planeGeometry args={[0.07, 1.35]} />
+              <meshBasicMaterial color="#ffffff" />
+            </mesh>
+          ))
+        )}
+      </group>
+
+      {/* Stumps at both ends */}
+      <Stumps position={[0, 0, BATTING_Z - 0.45]} shattered={stumpsShattered} shatterTimeRef={shatterTimeRef} />
+      <Stumps position={[0, 0, BOWLING_Z + 0.45]} shattered={false} shatterTimeRef={null} />
+
+      {/* ==================== DESKS, BENCHES & STUDENT SPECTATORS ==================== */}
+      {/* Left side rows */}
+      {[-8.2, -4.4, -0.6, 3.2, 7.0].map((z, idx) => (
+        <DeskSet
+          key={`L_${idx}`}
+          position={[-10.4, 0, z]}
+          rotation={[0, Math.PI / 2, 0]}
+          hasStudent
+          cheer={crowdCheer}
+          studentColor={studentPalette[idx % studentPalette.length]}
+          skin={skinPalette[idx % skinPalette.length]}
+        />
+      ))}
+      {/* Right side rows */}
+      {[-8.2, -4.4, -0.6, 3.2, 7.0].map((z, idx) => (
+        <DeskSet
+          key={`R_${idx}`}
+          position={[10.4, 0, z]}
+          rotation={[0, -Math.PI / 2, 0]}
+          hasStudent
+          cheer={crowdCheer}
+          studentColor={studentPalette[(idx + 3) % studentPalette.length]}
+          skin={skinPalette[(idx + 2) % skinPalette.length]}
+        />
+      ))}
+      {/* Back wall gallery desks */}
+      {[-6.5, -2.2, 2.2, 6.5].map((x, idx) => (
+        <DeskSet
+          key={`B_${idx}`}
+          position={[x, 0, 12.6]}
+          rotation={[0, Math.PI, 0]}
+          hasStudent
+          cheer={crowdCheer}
+          studentColor={studentPalette[(idx + 5) % studentPalette.length]}
+          skin={skinPalette[(idx + 1) % skinPalette.length]}
+        />
+      ))}
+
+      {/* ==================== ACTIVE CRICKETERS ==================== */}
+      {/* Striker (Batsman) */}
+      <CharacterRig
+        role="batsman"
+        position={[0.38, 0, BATTING_Z + 0.25]}
+        rotation={[0, Math.PI - 0.35, 0]}
+        jerseyColor={batTeamColor}
+        accentColor="#fde047"
+        skinColor={sb?.striker?.avatarConfig?.skin || '#d9a06c'}
+        hairColor={sb?.striker?.avatarConfig?.hair || '#1e1b18'}
+        isGodarko={strikerIsGodarko}
+        goldBat={goldBat}
+        batSkin={batSkin}
+        animState={batterState}
+        animProgressRef={batProgressRef}
+      />
+
+      {/* Non-striker */}
+      <CharacterRig
+        role="batsman"
+        position={[-1.05, 0, BOWLING_Z - 0.45]}
+        rotation={[0, Math.PI + 0.15, 0]}
+        jerseyColor={batTeamColor}
+        accentColor="#fde047"
+        skinColor={sb?.nonStriker?.avatarConfig?.skin || '#c68642'}
+        hairColor={sb?.nonStriker?.avatarConfig?.hair || '#2c1e16'}
+        scale={0.94}
+        animState={crowdCheer && !stumpsShattered ? 'celebrate' : 'idle'}
+      />
+
+      {/* Bowler */}
+      <group ref={bowlerGroupRef} position={[0.1, 0, BOWLING_Z]}>
+        <CharacterRig
+          role="bowler"
+          position={[0, 0, 0]}
+          rotation={[0, Math.PI, 0]}
+          jerseyColor={bowlTeamColor}
+          accentColor="#93c5fd"
+          skinColor={sb?.bowler?.avatarConfig?.skin || '#c68642'}
+          hairColor={sb?.bowler?.avatarConfig?.hair || '#1e1b18'}
+          isGodarko={bowlerIsGodarko}
+          animState={bowlerState}
+          animProgressRef={bowlProgressRef}
+        />
+      </group>
+
+      {/* Wicketkeeper behind stumps */}
+      <CharacterRig
+        role="fielder"
+        position={[0.05, 0, BATTING_Z - 2.3]}
+        rotation={[0, 0, 0]}
+        jerseyColor={bowlTeamColor}
+        accentColor="#f8fafc"
+        skinColor="#e0ac69"
+        animState={crowdCheer && stumpsShattered ? 'cheer' : 'idle'}
+      />
+
+      {/* Fielders placed inside the desk ring */}
+      {[
+        [-5.8, 0, -2.5],
+        [5.9, 0, -2.0],
+        [-5.6, 0, 4.4],
+        [6.1, 0, 4.6],
+      ].map((pos, idx) => (
+        <CharacterRig
+          key={idx}
+          role="fielder"
+          position={pos}
+          rotation={[0, Math.atan2(-pos[0], BATTING_Z - pos[2]), 0]}
+          jerseyColor={bowlTeamColor}
+          accentColor="#cbd5e1"
+          skinColor={skinPalette[idx % skinPalette.length]}
+          scale={0.92}
+          animState={crowdCheer && stumpsShattered ? 'cheer' : 'idle'}
+        />
+      ))}
+
+      {/* Classroom Umpire */}
+      <CharacterRig
+        role="umpire"
+        position={[0.95, 0, BOWLING_Z + 1.85]}
+        rotation={[0, Math.PI, 0]}
+        animState={umpireState}
+        scale={0.98}
+      />
+
+      {/* ==================== CRICKET BALL & EFFECTS ==================== */}
+      <mesh ref={ballRef} position={[0.32, 1.35, BOWLING_Z]} castShadow>
+        <sphereGeometry args={[0.115, 16, 16]} />
+        <meshStandardMaterial
+          color={godBeam ? '#facc15' : activeBallLook.color}
+          roughness={0.28}
+          metalness={godBeam || ballSkin !== 'default_ball' ? 0.65 : 0.15}
+          emissive={godBeam ? '#a855f7' : activeBallLook.emissive}
+          emissiveIntensity={godBeam ? 1.2 : activeBallLook.emissiveIntensity}
+        />
+      </mesh>
+
+      {/* Trail halo */}
+      <mesh ref={trailRef} visible={false}>
+        <sphereGeometry args={[0.24, 12, 12]} />
+        <meshBasicMaterial
+          color={godBeam ? '#facc15' : activeBallLook.trail}
+          transparent
+          opacity={0.38}
+        />
+      </mesh>
+
+      {/* Legendary Animated Ball VFX (Inferno Fire Ball / Thunderstorm Ball) */}
+      {(activeBallLook.vfx === 'fire' || activeBallLook.vfx === 'lightning') && (
+        <group ref={ballVfxRef} position={[0.32, 1.35, BOWLING_Z]}>
+          <pointLight
+            color={activeBallLook.vfx === 'fire' ? '#f97316' : '#38bdf8'}
+            intensity={3.5}
+            distance={6}
+          />
+          {activeBallLook.vfx === 'fire' ? (
+            <>
+              <mesh>
+                <octahedronGeometry args={[0.22, 0]} />
+                <meshBasicMaterial color="#f97316" transparent opacity={0.72} />
+              </mesh>
+              <mesh rotation={[0.8, 0.5, 0]}>
+                <octahedronGeometry args={[0.27, 0]} />
+                <meshBasicMaterial color="#facc15" transparent opacity={0.45} />
+              </mesh>
+            </>
+          ) : (
+            <>
+              <mesh rotation={[Math.PI / 2, 0, 0]}>
+                <torusGeometry args={[0.24, 0.022, 8, 22]} />
+                <meshBasicMaterial color="#7dd3fc" transparent opacity={0.95} />
+              </mesh>
+              <mesh rotation={[0, Math.PI / 3, 0]}>
+                <torusGeometry args={[0.28, 0.018, 8, 22]} />
+                <meshBasicMaterial color="#ffffff" transparent opacity={0.85} />
+              </mesh>
+            </>
+          )}
+        </group>
+      )}
+
+      {/* Pitch bounce chalk-dust ring */}
+      <mesh ref={dustRef} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+        <ringGeometry args={[0.12, 0.34, 16]} />
+        <meshBasicMaterial color="#fef3c7" transparent opacity={0.65} />
+      </mesh>
+
+      {/* GODARKO Royal Spotlight Column */}
+      {godBeam && (
+        <group position={[0, 4.4, BATTING_Z]}>
+          <mesh>
+            <cylinderGeometry args={[1.4, 2.8, 8.8, 24, 1, true]} />
+            <meshBasicMaterial color="#a855f7" transparent opacity={0.22} side={2} depthWrite={false} />
+          </mesh>
+          <pointLight color="#facc15" intensity={5} distance={14} />
+        </group>
+      )}
+
+      {/* Celebratory / Wicket / GODARKO Particle Burst */}
+      <BurstParticles
+        active={burst.active}
+        color={burst.color}
+        secondaryColor={burst.secondary}
+        origin={burst.origin}
+      />
+    </>
+  );
+}
+
+export function ClassroomScene({ match, themeKey = 'classic_green', animEvent = null, cameraMode = 'broadcast', goldBat = false, neonBall = false, batSkin = 'default_bat', ballSkin = 'default_ball' }) {
+  return (
+    <div className="relative h-full w-full overflow-hidden">
+      <Canvas
+        shadows
+        dpr={[1, 2]}
+        camera={{ position: [0, 4.35, 11.4], fov: 50, near: 0.2, far: 80 }}
+        gl={{ antialias: true, powerPreference: 'high-performance' }}
+      >
+        <ClassroomWorld
+          match={match}
+          themeKey={themeKey}
+          animEvent={animEvent}
+          cameraMode={cameraMode}
+          goldBat={goldBat}
+          neonBall={neonBall}
+          batSkin={batSkin}
+          ballSkin={ballSkin}
+        />
+      </Canvas>
+    </div>
+  );
+}
