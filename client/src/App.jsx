@@ -100,7 +100,9 @@ export default function App() {
                 ? ball.godarkoEvent === 'bowling'
                   ? 'DOOMARKO WICKET!'
                   : 'DOOMARKO SIX!'
-                : ball.isWicket
+                  : ball.unexpectedEvent
+                    ? ball.unexpectedEvent.title
+                    : ball.isWicket
                   ? `${ball.wicketType.toUpperCase()}!`
                   : ball.missedSix
                     ? 'SWING & MISS!'
@@ -116,15 +118,22 @@ export default function App() {
     setBannerEvent({ triggerId, ball });
 
     // Hold covering modals & slide bottom controls down so the full 3D animation shines!
-    const holdMs = ball.milestone || ball.chaosEvent?.type === 'WINDOW_BROKEN' || ball.chaosEvent?.type === 'CEILING_FAN_HIT'
-      ? 3800
-      : ball.shreyanSlayedGodarko || ball.godarkoEvent === 'bowling'
-        ? 3400
-        : ball.isWicket
-          ? 2900
-          : ball.overEnded || ball.runs >= 4
-            ? 2400
-            : 1800;
+    const holdMs =
+      ball.milestone ||
+      ball.chaosEvent?.type === 'WINDOW_BROKEN' ||
+      ball.chaosEvent?.type === 'CEILING_FAN_HIT' ||
+      ball.unexpectedEvent?.type === 'TEACHER_SCOLDING' ||
+      ball.unexpectedEvent?.type === 'PRINCIPAL_PATROL'
+        ? 3800
+        : ball.unexpectedEvent
+          ? 3200
+          : ball.shreyanSlayedGodarko || ball.godarkoEvent === 'bowling'
+            ? 3400
+            : ball.isWicket
+              ? 2900
+              : ball.overEnded || ball.runs >= 4
+                ? 2400
+                : 1800;
 
     setAnimationHold(true);
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
@@ -137,7 +146,7 @@ export default function App() {
       setBannerEvent(null);
     }, Math.max(2400, holdMs - 200));
 
-    // Crazy Stadium SFX + Glass Shatter + School Bell!
+    // Crazy Stadium SFX + Glass Shatter + School Bell + Unexpected Classroom Sounds!
     if (ball.chaosEvent?.type === 'WINDOW_BROKEN') {
       soundEngine.batCrack(1.0);
       soundEngine.glassShatter();
@@ -147,6 +156,13 @@ export default function App() {
     } else if (ball.chaosEvent?.type === 'CEILING_FAN_HIT') {
       soundEngine.glassShatter();
       soundEngine.airHorn(0.12);
+    } else if (ball.unexpectedEvent) {
+      const ut = ball.unexpectedEvent.type;
+      if (ut === 'TEACHER_SCOLDING' || ut === 'PRINCIPAL_PATROL' || ut === 'RECESS_BELL') soundEngine.schoolBell();
+      else if (ut === 'POWER_CUT') soundEngine.powerCut();
+      else if (ut === 'WATER_BOTTLE_SAVE') soundEngine.bottleClang();
+      else soundEngine.whistleAlert();
+      if (ball.runs === 6) soundEngine.airHorn(0.25);
     } else if (ball.milestone) {
       soundEngine.milestoneFanfare();
     } else if (ball.shreyanSlayedGodarko || ball.godarkoEvent) {
@@ -165,8 +181,9 @@ export default function App() {
       soundEngine.pitchBounce();
     }
 
-    // Energetic spoken commentary for ALL major moments, streaks, target pressure & chaos!
+    // Energetic spoken commentary for ALL major moments, streaks, target pressure & unexpected comedy!
     if (
+      ball.unexpectedEvent ||
       ball.chaosEvent ||
       ball.milestone ||
       ball.shreyanSlayedGodarko ||

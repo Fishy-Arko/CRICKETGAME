@@ -19,6 +19,13 @@ export function EventBanner({ event }) {
         : b.chaosEvent.type === 'PRINCIPAL_ALERT'
           ? 'from-rose-700 via-red-600 to-amber-500 text-white border-2 border-yellow-300 animate-shake'
           : 'from-amber-400 via-orange-500 to-fuchsia-600 text-white border-2 border-yellow-300';
+  } else if (b.unexpectedEvent) {
+    title = b.unexpectedEvent.title;
+    sub = b.unexpectedEvent.sub;
+    const isDanger = b.unexpectedEvent.type === 'TEACHER_SCOLDING' || b.unexpectedEvent.type === 'PRINCIPAL_PATROL';
+    style = isDanger
+      ? 'from-red-700 via-orange-600 to-yellow-500 text-white border-2 border-yellow-200 animate-shake'
+      : 'from-teal-500 via-cyan-600 to-indigo-700 text-white border-2 border-cyan-200';
   } else if (b.milestone) {
     title = b.milestone.title;
     sub = b.milestone.sub;

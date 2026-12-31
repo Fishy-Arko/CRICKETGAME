@@ -155,12 +155,32 @@ class SoundEngine {
     this.crowdCheer(0.95);
   }
 
-  // Rapid School Bell clang (Principal Alert / Final Over!)
+  // Rapid School Bell clang (Principal Alert / Teacher / Recess!)
   schoolBell() {
     for (let i = 0; i < 6; i++) {
       this.tone(1180, 0.09, 'square', 0.11, i * 0.075, 1140);
       this.tone(2360, 0.07, 'triangle', 0.08, i * 0.075, 2300);
     }
+  }
+
+  // Power cut winding-down drone!
+  powerCut() {
+    this.tone(320, 0.75, 'sawtooth', 0.14, 0, 52);
+    this.tone(160, 0.85, 'triangle', 0.12, 0.05, 38);
+  }
+
+  // Metallic water-bottle clang!
+  bottleClang() {
+    this.tone(920, 0.12, 'triangle', 0.16, 0, 620);
+    this.tone(1480, 0.18, 'sine', 0.12, 0.06, 980);
+    this.tone(860, 0.1, 'triangle', 0.1, 0.18, 520);
+  }
+
+  // Whistle & chaos gasp (Dog on pitch / Chalk storm / Monitor!)
+  whistleAlert() {
+    this.tone(2150, 0.16, 'sine', 0.12, 0, 2600);
+    this.tone(2600, 0.18, 'sine', 0.1, 0.18, 1950);
+    this.crowdCheer(0.65);
   }
 
   // Stadium Air Horn blast!

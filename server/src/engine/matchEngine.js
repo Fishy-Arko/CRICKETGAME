@@ -431,6 +431,95 @@ function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
+const UNEXPECTED_EVENTS = [
+  {
+    type: 'TEACHER_SCOLDING',
+    title: 'TEACHER IS HERE!',
+    sub: 'Everyone is getting scolded! Hide the bat!',
+    lines: [
+      'Freeze! The teacher just walked in! Everyone is getting scolded — hide the bat under the bench right now!',
+      'Busted! The maths teacher caught the whole class playing! Pretend that bat is a ruler and look serious!',
+      'Red alert! Teacher at the door! Half the fielders just dived behind their desks pretending to read!',
+    ],
+  },
+  {
+    type: 'PRINCIPAL_PATROL',
+    title: 'PRINCIPAL ALERT!',
+    sub: 'Footsteps in the corridor! Act normal!',
+    lines: [
+      'Oh no! The Principal is outside the door! Complete silence in the classroom — whisper commentary only!',
+      'Code red! The Principal just walked past the window! Somebody lock the door before we all get detention!',
+      'Hearts stopped! Principal on patrol! Keep your notebooks open while the bowler walks back!',
+    ],
+  },
+  {
+    type: 'CHALK_DUST_STORM',
+    title: 'CHALK STORM!',
+    sub: 'Duster cloud exploded across the pitch!',
+    lines: [
+      'Chaos! Someone slammed the blackboard duster and created a full chalk dust storm across the crease!',
+      'Zero visibility! A giant white cloud of chalk dust just drifted right across the pitch!',
+    ],
+  },
+  {
+    type: 'DOG_ON_GROUND',
+    title: 'DOG ON PITCH!',
+    sub: 'School dog stole the spare ball!',
+    lines: [
+      'Hold everything! A stray dog just trotted through the classroom door and ran off with the spare ball!',
+      'Classic school cricket! Wait a second while the front-benchers chase a puppy past the stumps!',
+    ],
+  },
+  {
+    type: 'RECESS_BELL',
+    title: 'RECESS CROWD!',
+    sub: 'Whole corridor rushed in to watch!',
+    lines: [
+      'The recess bell just rang and thirty students from the next classroom squeezed into the doorway to cheer!',
+      'Stadium vibes! The bell went off and now the whole floor is packed outside the window!',
+    ],
+  },
+  {
+    type: 'POWER_CUT',
+    title: 'POWER CUT!',
+    sub: 'Lights flickered — instant night thriller!',
+    lines: [
+      'Whoa! Power cut! The tube lights flickered and the ceiling fans groaned — instant floodlight thriller!',
+      'Darkness for a second! Classroom lights just blinked right in the middle of the delivery!',
+    ],
+  },
+  {
+    type: 'MONITOR_SNITCH',
+    title: 'NAME ON BOARD!',
+    sub: 'Class monitor grabbed the chalk!',
+    lines: [
+      'Drama! The class monitor started writing names on the blackboard — and nobody cares, play on!',
+      'Uh oh! Monitor warning! Three talkers on the board, zero regrets on the pitch!',
+    ],
+  },
+  {
+    type: 'WATER_BOTTLE_SAVE',
+    title: 'BOTTLE SAVE!',
+    sub: 'Steel bottle rolled onto the pitch!',
+    lines: [
+      'Clang! A steel water bottle rolled off the front bench and nearly turned into an extra fielder!',
+      'What a noise! Someone knocked a metal water bottle down the aisle right as the ball zipped by!',
+    ],
+  },
+];
+
+function maybePickUnexpectedEvent(isGodarkoEvent, hasChaos, hasMilestone) {
+  if (isGodarkoEvent || hasChaos || hasMilestone) return null;
+  if (Math.random() > 0.14) return null; // ~1 in 7 normal deliveries for maximum comedy without spam!
+  const chosen = pickRandom(UNEXPECTED_EVENTS);
+  return {
+    type: chosen.type,
+    title: chosen.title,
+    sub: chosen.sub,
+    line: pickRandom(chosen.lines),
+  };
+}
+
 function pickCommentary({
   delivery,
   shot,
@@ -450,6 +539,7 @@ function pickCommentary({
   missedSix,
   milestone,
   chaosEvent,
+  unexpectedEvent,
   chaseContext,
 }) {
   if (shreyanSlayedGodarko) {
@@ -533,12 +623,16 @@ function pickCommentary({
       `Huge six! ${batterName} launches the ${delivery} over the back benches! ${predictionCorrect ? 'Read like a topper!' : 'Pure muscle!'}`,
       `Outta the room! ${batterName} crushes ${bowlerName} for a colossal six!`,
       `Kaboom! Six runs! That ${delivery} is flying over the school courtyard!`,
+      `Maximum! Textbook power from ${batterName} — the benches are bouncing!`,
+      `Goodbye ball! That ${delivery} just vanished into the afternoon sky for six!`,
     ]);
   } else if (runs === 4) {
     base = pickRandom([
       `Cracking four! ${batterName} smashes the ${delivery} past the front row to the wall!`,
       `Bullet to the boundary! Sweet drive by ${batterName} for four runs!`,
       `Pierced the desks! Glorious classroom four!`,
+      `Crunched! Sounded like pure thunder off the bat — racing away for four!`,
+      `Precision! Right through the aisle gap for a sizzling boundary!`,
     ]);
   } else if (runs === 2) {
     base = pickRandom([
@@ -556,7 +650,14 @@ function pickCommentary({
     base = pickRandom([
       `Solid dot! ${bowlerName} keeps it tight with a disciplined ${delivery}.`,
       `No run! Electric energy in the classroom field!`,
+      `Tight line! ${bowlerName} refuses to give an inch off that ${delivery}.`,
+      `Straight to the desk fielder! Zero run, maximum tension!`,
     ]);
+  }
+
+  // Append unexpected classroom comedy event!
+  if (unexpectedEvent?.line) {
+    base += ` ${unexpectedEvent.line}`;
   }
 
   // Append energetic streak & target/chase context!
@@ -929,6 +1030,12 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     won: match.currentInningsNumber === 2 && innings.target !== null && innings.runs >= innings.target,
   };
 
+  const unexpectedEvent = maybePickUnexpectedEvent(
+    Boolean(godarkoEvent || shreyanSlayedGodarko),
+    Boolean(chaosEvent),
+    Boolean(milestone)
+  );
+
   const label = isExtra
     ? (extraType === 'Wide' ? 'WD' : 'NB')
     : isWicket
@@ -955,6 +1062,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     missedSix,
     milestone,
     chaosEvent,
+    unexpectedEvent,
     brokenWindows: innings.brokenWindows || 0,
     label,
     batterName: batter.name,
@@ -985,6 +1093,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
       missedSix,
       milestone,
       chaosEvent,
+      unexpectedEvent,
       chaseContext,
     }),
   };

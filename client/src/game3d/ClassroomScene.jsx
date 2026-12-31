@@ -243,6 +243,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
   const shatterTimeRef = useRef(0);
   const [burst, setBurst] = useState({ active: false, color: '#facc15', secondary: '#a855f7', origin: [0, 1.8, -5.6] });
   const [godBeam, setGodBeam] = useState(false);
+  const [powerFlicker, setPowerFlicker] = useState(false);
   const [umpireState, setUmpireState] = useState('idle');
 
   const lastSeqRef = useRef(null);
@@ -263,6 +264,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
     setUmpireState('idle');
     setBurst({ active: false, color: '#facc15', secondary: '#a855f7', origin: [0, 1.5, BATTING_Z] });
     setGodBeam(Boolean(animEvent.ball?.godarkoEvent));
+    setPowerFlicker(animEvent.ball?.unexpectedEvent?.type === 'POWER_CUT');
   }, [animEvent]);
 
   const lookTarget = useMemo(() => new THREE.Vector3(0, 1.6, -2.5), []);
@@ -426,6 +428,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         setBatterState('idle');
         setCrowdCheer(false);
         setGodBeam(false);
+        setPowerFlicker(false);
         setUmpireState('idle');
         if (bowlerGroupRef.current) bowlerGroupRef.current.position.z = BOWLING_Z;
         if (ballRef.current) ballRef.current.position.set(0.32, 1.35, BOWLING_Z);
@@ -507,12 +510,12 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       <color attach="background" args={[theme.fogColor]} />
       <fog attach="fog" args={[theme.fogColor, 18, 44]} />
 
-      {/* Lighting */}
-      <ambientLight color={theme.ambient} intensity={theme.ambientIntensity} />
+      {/* Lighting (flickers dramatically during POWER_CUT events!) */}
+      <ambientLight color={theme.ambient} intensity={powerFlicker ? 0.22 : theme.ambientIntensity} />
       <directionalLight
         position={[-10, 13, 8]}
         color={theme.sunColor}
-        intensity={theme.sunIntensity}
+        intensity={powerFlicker ? 0.42 : theme.sunIntensity}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-camera-left={-14}
