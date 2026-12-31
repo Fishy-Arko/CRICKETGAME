@@ -42,7 +42,7 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onBuyCa
           {profile?.godarkoUnlocked && (
             <span className="godarko-foil inline-flex items-center gap-1.5 rounded-full border border-yellow-300 px-3 py-1 text-xs font-black text-yellow-100">
               <Crown className="h-3.5 w-3.5 text-yellow-300" />
-              GODARKO Ready in Squad
+              DOOMARKO Ready in Squad
             </span>
           )}
         </div>

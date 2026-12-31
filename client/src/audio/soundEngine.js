@@ -264,6 +264,16 @@ class SoundEngine {
     this.crowdCheer(1.0);
   }
 
+  // Dramatic entrance voice line when DOOMARKO steps in to bat or bowl!
+  doomEntrance() {
+    // Deep menacing sub-bass + metallic doom chord
+    this.noiseBurst(0.55, 190, 0.28, 0, 'lowpass');
+    this.tone(65.41, 1.35, 'sawtooth', 0.19, 0, 55);
+    this.tone(98.0, 1.25, 'triangle', 0.16, 0.05, 82.41);
+    this.tone(130.81, 0.9, 'square', 0.06, 0.08, 123.47);
+    this.speak('I am Doom.', { urgent: true, rate: 0.78, pitch: 0.45 });
+  }
+
   unlockChime() {
     [440, 554.37, 659.25, 880, 1108.73].forEach((n, i) => this.tone(n, 0.35, 'triangle', 0.14, i * 0.09));
   }

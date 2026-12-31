@@ -27,20 +27,20 @@ export function EventBanner({ event }) {
         ? 'from-rose-600 via-amber-500 to-purple-700 text-white border-2 border-yellow-300'
         : 'from-amber-400 via-yellow-300 to-emerald-400 text-slate-950 border-2 border-white';
   } else if (b.shreyanSlayedGodarko) {
-    title = 'GODARKO FALLS!';
-    sub = `SHREYAN PANDA DISMISSES THE LEGEND (${b.wicketType})!`;
+    title = 'DOOMARKO FALLS!';
+    sub = `SHREYAN PANDA DISMISSES DOOM (${b.wicketType})!`;
     style = 'from-emerald-600 via-teal-600 to-amber-500 text-white border-2 border-yellow-300';
   } else if (b.godarkoEvent === 'clash') {
-    title = 'GODARKO CLASH!';
+    title = 'DOOM CLASH!';
     sub = 'Dual Legend Power • Ball Rocketed for SIX!';
     style = 'godarko-foil text-yellow-100 border-2 border-yellow-300';
   } else if (b.godarkoEvent === 'batting') {
-    title = 'GODARKO SIX!';
-    sub = 'Guaranteed Maximum Unleashed!';
+    title = 'DOOMARKO SIX!';
+    sub = 'I AM DOOM • Guaranteed Maximum!';
     style = 'godarko-foil text-yellow-100 border-2 border-yellow-300';
   } else if (b.godarkoEvent === 'bowling') {
-    title = 'GODARKO WICKET!';
-    sub = 'Stumps Vaporized!';
+    title = 'DOOMARKO WICKET!';
+    sub = 'I AM DOOM • Stumps Vaporized!';
     style = 'godarko-foil text-yellow-100 border-2 border-yellow-300';
   } else if (b.isWicket) {
     title = b.wicketType === 'Run Out' ? 'RUN OUT!' : 'WICKET!';

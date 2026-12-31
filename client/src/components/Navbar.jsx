@@ -58,11 +58,11 @@ export function Navbar({ screen, onNavigate, profile, muted, onToggleMute }) {
           <div className="flex items-center gap-1.5 sm:gap-2">
             {profile?.godarkoUnlocked && (
               <span
-                title="GODARKO Unlocked!"
-                className="hidden items-center gap-1 rounded-full bg-gradient-to-r from-purple-700 to-amber-500 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white shadow md:inline-flex"
+                title="DOOMARKO Unlocked!"
+                className="hidden items-center gap-1 rounded-full bg-gradient-to-r from-emerald-700 via-purple-700 to-amber-500 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white shadow md:inline-flex"
               >
                 <Crown className="h-3 w-3 text-yellow-200" />
-                GODARKO
+                DOOMARKO
               </span>
             )}
 

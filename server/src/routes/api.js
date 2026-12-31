@@ -244,7 +244,7 @@ apiRouter.post('/shop/buy-item', async (req, res) => {
 
     if (!item) return res.status(404).json({ error: 'Shop item not found.' });
     if (item.isSecretLocked) {
-      return res.status(403).json({ error: 'GODARKO can only be unlocked through the secret code vault!' });
+      return res.status(403).json({ error: 'DOOMARKO can only be unlocked through the secret code vault!' });
     }
     if (profile.ownedItemIds.includes(item.id)) {
       return res.status(400).json({ error: 'You already own this item.' });
@@ -336,7 +336,7 @@ apiRouter.post('/shop/redeem-code', async (req, res) => {
       unlockedCard = BASE_PLAYER_CARDS.find((c) => c.id === 'card_shreyan_legend');
       message = alreadyUnlocked
         ? 'Legendary SHREYAN PANDA is already unlocked in your squad!'
-        : 'LEGENDARY UNLOCKED! SHREYAN PANDA (GODARKO Slayer) joins your XI (+400 Chalk Coins)!';
+        : 'LEGENDARY UNLOCKED! SHREYAN PANDA (DOOMARKO Slayer) joins your XI (+400 Chalk Coins)!';
     } else {
       alreadyUnlocked = Boolean(profile.godarkoUnlocked);
       profile.godarkoUnlocked = true;
@@ -351,8 +351,8 @@ apiRouter.post('/shop/redeem-code', async (req, res) => {
       await db.recordCodeRedemption(profile.id, 'GODARKO_LEGENDARY_VAULT');
       unlockedCard = BASE_PLAYER_CARDS.find((c) => c.id === 'card_godarko');
       message = alreadyUnlocked
-        ? 'GODARKO is already unlocked in your roster!'
-        : 'LEGENDARY UNLOCKED! GODARKO joins your squad (+500 Chalk Coins)!';
+        ? 'DOOMARKO is already unlocked in your roster!'
+        : 'LEGENDARY UNLOCKED! DOOMARKO joins your squad (+500 Chalk Coins)!';
     }
 
     const allCards = await db.getAllCardsForProfile(profile.id);

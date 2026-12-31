@@ -65,6 +65,8 @@ export default function App() {
   const bannerTimerRef = useRef(null);
   const holdTimerRef = useRef(null);
   const navHistoryRef = useRef([]);
+  const lastDoomBatKeyRef = useRef('');
+  const lastDoomBowlKeyRef = useRef('');
 
   const navigateTo = useCallback((nextScreen) => {
     setScreen((prev) => {
@@ -93,11 +95,11 @@ export default function App() {
           : ball.milestone
             ? ball.milestone.title
             : ball.shreyanSlayedGodarko
-              ? 'GODARKO FALLS!'
+              ? 'DOOMARKO FALLS!'
               : ball.godarkoEvent
                 ? ball.godarkoEvent === 'bowling'
-                  ? 'GODARKO WICKET!'
-                  : 'GODARKO SIX!'
+                  ? 'DOOMARKO WICKET!'
+                  : 'DOOMARKO SIX!'
                 : ball.isWicket
                   ? `${ball.wicketType.toUpperCase()}!`
                   : ball.missedSix
@@ -787,6 +789,28 @@ export default function App() {
   // Determine which lineup gate modal to display during an active match
   // Wait for the current ball's 3D animation to finish before covering the screen!
   const sb = match?.scoreboard;
+
+  // Dramatic DOOMARKO entrance voice line: "I am Doom." whenever he enters to bat or bowl!
+  useEffect(() => {
+    if (screen !== 'match' || match?.status !== 'active' || !sb || sb.needsOpeners) return;
+    if (sb.striker?.isGodarko && !sb.needsNextBatter) {
+      const key = `${match.matchId}_bat_${sb.inningsNumber}_${sb.strikerSlot}`;
+      if (lastDoomBatKeyRef.current !== key) {
+        lastDoomBatKeyRef.current = key;
+        soundEngine.doomEntrance();
+        showQuickToast('DOOMARKO: "I AM DOOM."');
+      }
+    }
+    if (sb.bowler?.isGodarko && !sb.needsBowler) {
+      const overNum = Math.floor((sb.legalBalls || 0) / 6);
+      const key = `${match.matchId}_bowl_${sb.inningsNumber}_${sb.bowlerSlot}_${overNum}`;
+      if (lastDoomBowlKeyRef.current !== key) {
+        lastDoomBowlKeyRef.current = key;
+        soundEngine.doomEntrance();
+        showQuickToast('DOOMARKO: "I AM DOOM."');
+      }
+    }
+  }, [screen, match?.matchId, match?.status, sb?.inningsNumber, sb?.striker?.isGodarko, sb?.strikerSlot, sb?.bowler?.isGodarko, sb?.bowlerSlot, sb?.needsOpeners, sb?.needsNextBatter, sb?.needsBowler, sb?.legalBalls, showQuickToast]);
   let lineupPrompt = null;
   if (screen === 'match' && match?.status === 'active' && sb && !animationHold) {
     if (sb.needsOpeners) {

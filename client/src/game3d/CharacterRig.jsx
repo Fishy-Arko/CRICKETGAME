@@ -1,30 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import * as THREE from 'three';
 import { BAT_SKINS } from '../data/constants.js';
-
-let cachedGodarkoTex = null;
-function useGodarkoFaceTexture(enabled) {
-  const [tex, setTex] = useState(cachedGodarkoTex);
-  useEffect(() => {
-    if (!enabled || cachedGodarkoTex) {
-      if (enabled && cachedGodarkoTex) setTex(cachedGodarkoTex);
-      return;
-    }
-    const loader = new THREE.TextureLoader();
-    loader.load(
-      '/assets/godarko-face.jpg',
-      (loaded) => {
-        loaded.colorSpace = THREE.SRGBColorSpace;
-        cachedGodarkoTex = loaded;
-        setTex(loaded);
-      },
-      undefined,
-      () => {}
-    );
-  }, [enabled]);
-  return tex;
-}
 
 /**
  * Procedural articulated 3D Cricketer rig rendered inside the 3D classroom.
@@ -54,7 +30,6 @@ export function CharacterRig({
   const batRef = useRef();
   const auraRef = useRef();
   const batVfxRef = useRef();
-  const godFaceTex = useGodarkoFaceTexture(isGodarko);
 
   useFrame((state) => {
     const t = state.clock.getElapsedTime();
@@ -263,27 +238,27 @@ export function CharacterRig({
         {/* Head */}
         <mesh position={[0, 1.72, 0]} castShadow>
           <sphereGeometry args={[0.23, 18, 18]} />
-          <meshStandardMaterial color={skinColor} roughness={0.6} />
+          <meshStandardMaterial
+            color={isGodarko ? '#64748b' : skinColor}
+            metalness={isGodarko ? 0.8 : 0}
+            roughness={isGodarko ? 0.25 : 0.6}
+          />
         </mesh>
 
-        {/* GODARKO Real Portrait Face Medallion on Front & Back of Head so it reads from every camera angle! */}
-        {isGodarko && godFaceTex && (
+        {/* DOOMARKO Hood & Glowing Eyes */}
+        {isGodarko && (
           <group position={[0, 1.72, 0]}>
-            <mesh position={[0, 0, 0.22]}>
-              <circleGeometry args={[0.235, 28]} />
-              <meshBasicMaterial map={godFaceTex} />
+            <mesh position={[0, 0.03, -0.05]}>
+              <sphereGeometry args={[0.27, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.72]} />
+              <meshStandardMaterial color="#065f46" roughness={0.65} />
             </mesh>
-            <mesh position={[0, 0, -0.22]} rotation={[0, Math.PI, 0]}>
-              <circleGeometry args={[0.235, 28]} />
-              <meshBasicMaterial map={godFaceTex} />
+            <mesh position={[-0.08, 0.02, 0.21]}>
+              <boxGeometry args={[0.075, 0.035, 0.02]} />
+              <meshBasicMaterial color="#fde047" />
             </mesh>
-            <mesh position={[0, 0, 0.215]}>
-              <ringGeometry args={[0.23, 0.265, 28]} />
-              <meshBasicMaterial color="#facc15" side={2} />
-            </mesh>
-            <mesh position={[0, 0, -0.215]} rotation={[0, Math.PI, 0]}>
-              <ringGeometry args={[0.23, 0.265, 28]} />
-              <meshBasicMaterial color="#facc15" side={2} />
+            <mesh position={[0.08, 0.02, 0.21]}>
+              <boxGeometry args={[0.075, 0.035, 0.02]} />
+              <meshBasicMaterial color="#fde047" />
             </mesh>
           </group>
         )}

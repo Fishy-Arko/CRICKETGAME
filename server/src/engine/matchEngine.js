@@ -454,9 +454,9 @@ function pickCommentary({
 }) {
   if (shreyanSlayedGodarko) {
     return pickRandom([
-      `Stop everything! History just happened! Legendary Shreyan Panda breaks Godarko and sends him packing (${wicketType})!`,
-      `Unbelievable scene in the classroom! Shreyan Panda just dismissed Godarko! Call the principal right now!`,
-      `The unstoppable has fallen! Shreyan Panda takes down Godarko with a killer ${delivery}!`,
+      `Stop everything! History just happened! Legendary Shreyan Panda breaks Doomarko and sends him packing (${wicketType})!`,
+      `Unbelievable scene in the classroom! Shreyan Panda just dismissed Doomarko! Call the principal right now!`,
+      `The unstoppable has fallen! Shreyan Panda takes down Doomarko with a killer ${delivery}!`,
     ]);
   }
   if (chaosEvent?.type === 'WINDOW_BROKEN') {
@@ -488,21 +488,21 @@ function pickCommentary({
     return `Three wickets already for ${bowlerName}! Unplayable bowling in Period 5!`;
   }
   if (clash) {
-    return `Godarko versus Godarko! A cosmic shockwave rockets the ${delivery} clean out the window for six!`;
+    return `Doomarko versus Doomarko! A cosmic shockwave rockets the ${delivery} clean out the window for six!`;
   }
 
   let base = '';
   if (isGodarkoBat) {
     base = pickRandom([
-      `Godarko strikes again! Launches ${bowlerName}'s ${delivery} straight into orbit for six!`,
-      `No mercy from Godarko! Treats that ${delivery} like a paper plane — massive six!`,
-      `Boom! Six more! Nobody can stop Godarko right now!`,
+      `Doomarko strikes again! Launches ${bowlerName}'s ${delivery} straight into orbit for six!`,
+      `No mercy from Doomarko! Treats that ${delivery} like a paper plane — massive six!`,
+      `Boom! Six more! Nobody can stop Doomarko right now!`,
     ]);
   } else if (isGodarkoBowl) {
     base = pickRandom([
-      `Stumps shattered! Godarko's lethal ${delivery} sends ${batterName} straight back to the bench!`,
-      `Wicket! Purple-gold thunder from Godarko freezes ${batterName}!`,
-      `Timber flies across the classroom! You cannot survive a Godarko ${delivery}!`,
+      `Stumps shattered! Doomarko's lethal ${delivery} sends ${batterName} straight back to the bench!`,
+      `Wicket! Purple-gold thunder from Doomarko freezes ${batterName}!`,
+      `Timber flies across the classroom! You cannot survive a Doomarko ${delivery}!`,
     ]);
   } else if (isExtra) {
     base = pickRandom([
@@ -659,7 +659,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     // GODARKO takes a WICKET on EVERY ball he bowls!
     godarkoEvent = 'bowling';
     isWicket = true;
-    wicketType = 'GODARKO Shatter';
+    wicketType = 'DOOMARKO Shatter';
   } else {
     // Standard outcome engine (also used when Legendary SHREYAN PANDA hunts GODARKO!)
     const statDiff = (batter.batting - bowler.bowling) / 100;

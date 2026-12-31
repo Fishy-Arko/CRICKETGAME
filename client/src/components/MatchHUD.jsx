@@ -419,7 +419,7 @@ export function MatchHUD({
                 }`}
               >
                 {bowlerIsGod ? <Crown className="h-3.5 w-3.5 text-yellow-300" /> : <Lock className="h-3.5 w-3.5" />}
-                {bowlerIsGod ? `GODARKO Bowl (${selectedDelivery})` : `Bowl ${selectedDelivery}`}
+                {bowlerIsGod ? `DOOMARKO Bowl (${selectedDelivery})` : `Bowl ${selectedDelivery}`}
               </button>
             </div>
           ) : (
@@ -507,7 +507,7 @@ export function MatchHUD({
               >
                 {strikerIsGod ? <Crown className="h-4 w-4 text-yellow-300" /> : <Lock className="h-3.5 w-3.5" />}
                 {strikerIsGod
-                  ? 'GODARKO SWING — SIX!'
+                  ? 'DOOMARKO SWING — SIX!'
                   : `Play ${selectedShot} • Guess ${prediction}`}
               </button>
             </div>

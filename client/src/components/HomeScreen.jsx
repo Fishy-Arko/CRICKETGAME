@@ -125,7 +125,7 @@ export function HomeScreen({
             ) : (
               <ShoppingBag className="h-3.5 w-3.5 text-fuchsia-300" />
             )}
-            Classroom Shop {profile?.godarkoUnlocked ? '• GODARKO Unlocked' : '• Secret Vault'}
+            Classroom Shop {profile?.godarkoUnlocked ? '• DOOMARKO Ready' : '• Secret Vault'}
           </button>
         </div>
       </div>

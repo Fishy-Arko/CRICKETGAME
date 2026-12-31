@@ -110,13 +110,13 @@ export function ShopView({
                 Secret Legendary Vault
               </div>
               <h3 className="mt-2 font-display text-3xl font-black text-white drop-shadow sm:text-4xl">
-                GODARKO <span className="text-yellow-300">&amp;</span>{' '}
+                DOOMARKO <span className="text-yellow-300">&amp;</span>{' '}
                 <span className="text-emerald-300">SHREYAN PANDA</span>
               </h3>
               <p className="mt-1 max-w-xl text-sm font-semibold text-purple-100/95">
-                <strong>GODARKO (99 OVR):</strong> Cannot get out, hits every ball for 6, and takes wickets every ball bowling.
+                <strong>DOOMARKO (99 OVR):</strong> Cannot get out, hits every ball for 6, and takes wickets every ball bowling.
                 <br />
-                <strong>SHREYAN PANDA (92 OVR):</strong> Strong balanced Legend (no auto-6) — the <em>ONLY</em> bowler who can dismiss GODARKO!
+                <strong>SHREYAN PANDA (92 OVR):</strong> Strong balanced Legend (no auto-6) — the <em>ONLY</em> bowler who can dismiss DOOMARKO!
               </p>
 
               <div className="mt-3 flex flex-wrap gap-2 text-xs font-extrabold">
@@ -127,7 +127,7 @@ export function ShopView({
                       : 'bg-black/45 text-amber-200 border border-amber-300/30'
                   }`}
                 >
-                  {profile?.godarkoUnlocked ? '✓ GODARKO Unlocked' : '🔒 GODARKO Locked'}
+                  {profile?.godarkoUnlocked ? '✓ DOOMARKO Unlocked' : '🔒 DOOMARKO Locked'}
                 </span>
                 <span
                   className={`rounded-full px-3 py-1 ${
@@ -182,7 +182,7 @@ export function ShopView({
                   card={
                     godarkoCard || {
                       id: 'card_godarko',
-                      name: 'GODARKO',
+                      name: 'DOOMARKO',
                       nickname: 'Invincible Legend',
                       role: 'Legend',
                       rarity: 'Legendary',
@@ -206,7 +206,7 @@ export function ShopView({
                     shreyanCard || {
                       id: 'card_shreyan_legend',
                       name: 'SHREYAN PANDA',
-                      nickname: 'GODARKO Slayer',
+                      nickname: 'DOOMARKO Slayer',
                       role: 'Legend',
                       rarity: 'Legendary',
                       bowlingStyle: 'all',
@@ -214,7 +214,7 @@ export function ShopView({
                       bowling: 93,
                       fielding: 90,
                       overall: 92,
-                      specialAbility: 'Can Out GODARKO',
+                      specialAbility: 'Can Out DOOMARKO',
                       isShreyanLegend: true,
                       avatarConfig: { skin: '#d1925c', hair: '#0f172a', jersey: '#065f46', accent: '#facc15', style: 'fade', accessory: 'crown' },
                     }

@@ -50,7 +50,7 @@ export function LineupPickerModal({
     if (p.isGodarko) {
       return (
         <span className="inline-flex items-center gap-0.5 rounded-full bg-yellow-300 px-1.5 py-0.5 text-[9px] font-black uppercase text-purple-950">
-          <Crown className="h-2.5 w-2.5" /> GOD
+          <Crown className="h-2.5 w-2.5" /> DOOM
         </span>
       );
     }

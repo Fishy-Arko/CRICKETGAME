@@ -1,67 +1,87 @@
-import React, { useState } from 'react';
+import React from 'react';
 
 /**
  * Crisp original SVG avatar portrait generator for official classroom players.
- * For the legendary GODARKO card, renders the real portrait photo inside a royal
- * gold-and-purple crown halo!
+ * For DOOMARKO, renders a menacing hooded royal silhouette with glowing gold/green eyes & crown!
  */
 export function AvatarSvg({ config = {}, isGodarko = false, size = 72, className = '' }) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  if (isGodarko && !imgFailed) {
-    return (
-      <div
-        className={`relative shrink-0 select-none ${className}`}
-        style={{ width: size, height: size }}
-      >
-        {/* Outer gold & purple animated halo */}
-        <div
-          className="absolute inset-0 rounded-full p-[3px] shadow-[0_0_20px_rgba(250,204,21,0.75)]"
-          style={{
-            background: 'linear-gradient(135deg, #fef08a 0%, #f59e0b 45%, #7e22ce 100%)',
-          }}
-        >
-          <img
-            src="/assets/godarko-face.jpg"
-            alt="GODARKO"
-            onError={() => setImgFailed(true)}
-            className="h-full w-full rounded-full object-cover object-top"
-            draggable={false}
-          />
-        </div>
-
-        {/* Royal golden crown resting on top */}
-        <svg
-          viewBox="0 0 60 28"
-          className="pointer-events-none absolute -top-[16%] left-1/2 w-[62%] -translate-x-1/2 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
-          aria-hidden="true"
-        >
-          <defs>
-            <linearGradient id="godCrownTop" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#fef9c3" />
-              <stop offset="50%" stopColor="#facc15" />
-              <stop offset="100%" stopColor="#b45309" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M6 25 L10 8 L22 17 L30 3 L38 17 L50 8 L54 25 Z"
-            fill="url(#godCrownTop)"
-            stroke="#fef08a"
-            strokeWidth="2"
-            strokeLinejoin="round"
-          />
-          <circle cx="30" cy="18" r="2.6" fill="#7e22ce" />
-        </svg>
-      </div>
-    );
-  }
-
   const skin = config.skin || '#d9a06c';
   const hair = config.hair || '#1e1b18';
   const jersey = config.jersey || '#2563eb';
   const accent = config.accent || '#60a5fa';
   const style = config.style || 'spiky';
   const accessory = isGodarko ? 'god_crown' : (config.accessory || 'none');
+
+  if (isGodarko) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 100 100"
+        className={className}
+        aria-hidden="true"
+      >
+        <defs>
+          <radialGradient id="doomBg" cx="50%" cy="35%" r="68%">
+            <stop offset="0%" stopColor="#10b981" stopOpacity="0.6" />
+            <stop offset="55%" stopColor="#3b0764" stopOpacity="0.96" />
+            <stop offset="100%" stopColor="#090412" stopOpacity="1" />
+          </radialGradient>
+          <linearGradient id="doomGold" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#fef08a" />
+            <stop offset="50%" stopColor="#f59e0b" />
+            <stop offset="100%" stopColor="#b45309" />
+          </linearGradient>
+          <linearGradient id="doomMask" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#cbd5e1" />
+            <stop offset="50%" stopColor="#64748b" />
+            <stop offset="100%" stopColor="#334155" />
+          </linearGradient>
+        </defs>
+
+        {/* Outer glowing disc */}
+        <circle cx="50" cy="50" r="47" fill="url(#doomBg)" stroke="#facc15" strokeWidth="3.2" />
+
+        {/* Cloak shoulders */}
+        <path d="M12 94 C15 66, 30 58, 50 58 C70 58, 85 66, 88 94 Z" fill="#065f46" stroke="#10b981" strokeWidth="1.4" />
+        <path d="M26 92 L34 65 L50 78 L66 65 L74 92" stroke="url(#doomGold)" strokeWidth="2.8" fill="none" />
+        <circle cx="33" cy="68" r="4.5" fill="url(#doomGold)" />
+        <circle cx="67" cy="68" r="4.5" fill="url(#doomGold)" />
+
+        {/* Royal Hood */}
+        <path d="M22 64 C18 32, 32 14, 50 14 C68 14, 82 32, 78 64 L68 58 L32 58 Z" fill="#064e3b" stroke="#34d399" strokeWidth="1.2" />
+
+        {/* Shadow inside hood */}
+        <ellipse cx="50" cy="44" rx="19" ry="22" fill="#05080d" />
+
+        {/* Armored Mask */}
+        <path d="M35 32 L50 28 L65 32 L64 56 L50 63 L36 56 Z" fill="url(#doomMask)" stroke="#e2e8f0" strokeWidth="1" />
+        {/* Brow plate */}
+        <path d="M33 36 L50 40 L67 36 L65 30 L50 33 L35 30 Z" fill="#475569" />
+        {/* Mouth grille slits */}
+        <g stroke="#0f172a" strokeWidth="1.8">
+          <line x1="42" y1="53" x2="58" y2="53" />
+          <line x1="44" y1="56.5" x2="56" y2="56.5" />
+          <line x1="50" y1="45" x2="50" y2="50" />
+        </g>
+
+        {/* Glowing menacing eyes */}
+        <path d="M37 41 L46 43 L44 46 L37 45 Z" fill="#fde047" />
+        <path d="M63 41 L54 43 L56 46 L63 45 Z" fill="#fde047" />
+        <circle cx="42" cy="43.5" r="1.4" fill="#ffffff" />
+        <circle cx="58" cy="43.5" r="1.4" fill="#ffffff" />
+
+        {/* Crown resting atop the hood */}
+        <path
+          d="M31 24 L34 11 L43 18 L50 6 L57 18 L66 11 L69 24 Z"
+          fill="url(#doomGold)"
+          stroke="#fef08a"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
 
   return (
     <svg
@@ -72,9 +92,9 @@ export function AvatarSvg({ config = {}, isGodarko = false, size = 72, className
       aria-hidden="true"
     >
       <defs>
-        <radialGradient id={`bg_${isGodarko ? 'god' : jersey.replace('#', '')}`} cx="50%" cy="35%" r="65%">
-          <stop offset="0%" stopColor={isGodarko ? '#facc15' : accent} stopOpacity="0.45" />
-          <stop offset="100%" stopColor={isGodarko ? '#2e1065' : '#0f172a'} stopOpacity="0.95" />
+        <radialGradient id={`bg_${jersey.replace('#', '')}`} cx="50%" cy="35%" r="65%">
+          <stop offset="0%" stopColor={accent} stopOpacity="0.45" />
+          <stop offset="100%" stopColor="#0f172a" stopOpacity="0.95" />
         </radialGradient>
         <linearGradient id="godGold" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#fef08a" />
@@ -87,9 +107,9 @@ export function AvatarSvg({ config = {}, isGodarko = false, size = 72, className
         cx="50"
         cy="50"
         r="48"
-        fill={`url(#bg_${isGodarko ? 'god' : jersey.replace('#', '')})`}
-        stroke={isGodarko ? '#facc15' : accent}
-        strokeWidth={isGodarko ? '3.5' : '2'}
+        fill={`url(#bg_${jersey.replace('#', '')})`}
+        stroke={accent}
+        strokeWidth="2"
       />
 
       <path d="M16 92 C18 70, 32 64, 50 64 C68 64, 82 70, 84 92 Z" fill={jersey} />
