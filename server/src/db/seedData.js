@@ -34,6 +34,7 @@ export const BASE_PLAYER_CARDS = [
   // ============ BOYS (1–13) ============
   {
     id: 'plr_01_shivansh_singh',
+    playerGroup: 'shivansh_singh',
     number: 1,
     gender: 'M',
     isCustom: false,
@@ -54,6 +55,7 @@ export const BASE_PLAYER_CARDS = [
   },
   {
     id: 'plr_02_shivansh_panda',
+    playerGroup: 'shivansh_panda',
     number: 2,
     gender: 'M',
     isCustom: false,
@@ -95,6 +97,7 @@ export const BASE_PLAYER_CARDS = [
   },
   {
     id: 'plr_04_manavendra_singh',
+    playerGroup: 'manavendra_singh',
     number: 4,
     gender: 'M',
     isCustom: false,
@@ -136,6 +139,7 @@ export const BASE_PLAYER_CARDS = [
   },
   {
     id: 'plr_06_v_sheshant',
+    playerGroup: 'v_sheshant',
     number: 6,
     gender: 'M',
     isCustom: false,
@@ -198,6 +202,7 @@ export const BASE_PLAYER_CARDS = [
   },
   {
     id: 'plr_09_jermiya_senju',
+    playerGroup: 'jermiya_senju',
     number: 9,
     gender: 'M',
     isCustom: false,
@@ -218,6 +223,7 @@ export const BASE_PLAYER_CARDS = [
   },
   {
     id: 'plr_10_swayam_prakash',
+    playerGroup: 'swayam_prakash',
     number: 10,
     gender: 'M',
     isCustom: false,
@@ -238,6 +244,7 @@ export const BASE_PLAYER_CARDS = [
   },
   {
     id: 'plr_11_ankan_pramanik',
+    playerGroup: 'ankan_pramanik',
     number: 11,
     gender: 'M',
     isCustom: false,
@@ -258,6 +265,7 @@ export const BASE_PLAYER_CARDS = [
   },
   {
     id: 'plr_12_piyush_kumar',
+    playerGroup: 'piyush_kumar',
     number: 12,
     gender: 'M',
     isCustom: false,
@@ -301,6 +309,7 @@ export const BASE_PLAYER_CARDS = [
   // ============ GIRLS (14–19) ============
   {
     id: 'plr_14_swara',
+    playerGroup: 'swara',
     number: 14,
     gender: 'F',
     isCustom: false,
@@ -321,6 +330,7 @@ export const BASE_PLAYER_CARDS = [
   },
   {
     id: 'plr_15_parishi',
+    playerGroup: 'parishi',
     number: 15,
     gender: 'F',
     isCustom: false,
@@ -341,6 +351,7 @@ export const BASE_PLAYER_CARDS = [
   },
   {
     id: 'plr_16_rupomita',
+    playerGroup: 'rupomita',
     number: 16,
     gender: 'F',
     isCustom: false,
@@ -361,6 +372,7 @@ export const BASE_PLAYER_CARDS = [
   },
   {
     id: 'plr_17_manayataa',
+    playerGroup: 'manayataa',
     number: 17,
     gender: 'F',
     isCustom: false,
@@ -381,6 +393,7 @@ export const BASE_PLAYER_CARDS = [
   },
   {
     id: 'plr_18_anushka',
+    playerGroup: 'anushka',
     number: 18,
     gender: 'F',
     isCustom: false,
@@ -401,6 +414,7 @@ export const BASE_PLAYER_CARDS = [
   },
   {
     id: 'plr_19_aashi',
+    playerGroup: 'aashi',
     number: 19,
     gender: 'F',
     isCustom: false,
@@ -422,6 +436,7 @@ export const BASE_PLAYER_CARDS = [
 
   {
     id: 'plr_20_ravi',
+    playerGroup: 'ravi',
     number: 20,
     gender: 'M',
     isCustom: false,
@@ -442,6 +457,7 @@ export const BASE_PLAYER_CARDS = [
   },
   {
     id: 'plr_21_amit_raj',
+    playerGroup: 'amit_raj',
     number: 21,
     gender: 'M',
     isCustom: false,
@@ -479,9 +495,10 @@ export const BASE_PLAYER_CARDS = [
     overall: 90,
     specialAbility: 'Swing Overlord',
     abilityKey: 'hallway_bounce',
-    shopPrice: 2000,
+    shopPrice: 4500,
     isGodarko: false,
     isStarterLegend: true,
+    isStarterPickerEligible: true,
     avatarConfig: { skin: '#e0ac69', hair: '#0f172a', jersey: '#9f1239', accent: '#facc15', style: 'fade', accessory: 'crown' },
   },
   {
@@ -501,9 +518,10 @@ export const BASE_PLAYER_CARDS = [
     overall: 89,
     specialAbility: 'Relentless Drive',
     abilityKey: 'quick_single',
-    shopPrice: 1800,
+    shopPrice: 4200,
     isGodarko: false,
     isStarterLegend: true,
+    isStarterPickerEligible: true,
     avatarConfig: { skin: '#d89b6a', hair: '#1e1b18', jersey: '#047857', accent: '#facc15', style: 'wave', accessory: 'crown' },
   },
   {
@@ -523,9 +541,10 @@ export const BASE_PLAYER_CARDS = [
     overall: 89,
     specialAbility: 'Sky-Rocket Power',
     abilityKey: 'power_loft',
-    shopPrice: 1900,
+    shopPrice: 4400,
     isGodarko: false,
     isStarterLegend: true,
+    isStarterPickerEligible: true,
     avatarConfig: { skin: '#c68642', hair: '#2e1a12', jersey: '#c2410c', accent: '#facc15', style: 'curly', accessory: 'crown' },
   },
   {
@@ -545,33 +564,36 @@ export const BASE_PLAYER_CARDS = [
     overall: 88,
     specialAbility: 'Boundary Maestro',
     abilityKey: 'boundary_magnet',
-    shopPrice: 1850,
+    shopPrice: 4300,
     isGodarko: false,
     isStarterLegend: true,
+    isStarterPickerEligible: true,
     avatarConfig: { skin: '#e0ac69', hair: '#1c1917', jersey: '#6d28d9', accent: '#facc15', style: 'fade', accessory: 'crown' },
   },
 
-  // ============ SECRET SHREYAN PANDA LEGENDARY CARD ============
+  // ============ STORE + VAULT SHREYAN PANDA LEGENDARY CARD (99 OVR!) ============
   {
     id: 'card_shreyan_legend',
     playerGroup: 'shreyan_panda',
-    number: 7,
+    number: 3,
     gender: 'M',
     isCustom: false,
     name: 'SHREYAN PANDA',
-    nickname: 'The DOOMARKO Slayer',
+    nickname: 'The 99 OVR DOOMARKO Slayer',
     role: 'Legend',
     bowlingStyle: 'all',
     rarity: 'Legendary',
-    batting: 91,
-    bowling: 93,
-    fielding: 90,
-    overall: 92,
+    batting: 99,
+    bowling: 99,
+    fielding: 99,
+    overall: 99,
     specialAbility: 'Only Bowler Who Can Out DOOMARKO',
     abilityKey: 'godarko_slayer',
-    shopPrice: null,
+    shopPrice: 6500,
     isGodarko: false,
     isShreyanLegend: true,
+    isStarterLegend: true,
+    isStarterPickerEligible: false,
     avatarConfig: { skin: '#d1925c', hair: '#0f172a', jersey: '#065f46', accent: '#facc15', style: 'fade', accessory: 'crown' },
   },
 
@@ -964,9 +986,82 @@ export const SHOP_ITEMS = [
   },
 ];
 
+// Auto-ensure EVERY single one of the 21 official classroom players has BOTH a Rare card AND a Legendary card!
+const EXISTING_RARE_GROUPS = new Set(BASE_PLAYER_CARDS.filter((c) => c.rarity === 'Rare' && c.playerGroup).map((c) => c.playerGroup));
+const EXISTING_LEGEND_GROUPS = new Set(BASE_PLAYER_CARDS.filter((c) => c.rarity === 'Legendary' && c.playerGroup).map((c) => c.playerGroup));
+const STARTER_BASE_LIST = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant);
+
+STARTER_BASE_LIST.forEach((p, idx) => {
+  const grp = p.playerGroup;
+  if (!grp) return;
+
+  // Missing Rare card -> add Rare Variant (1400–1650 Chalk Coins)
+  if (!EXISTING_RARE_GROUPS.has(grp)) {
+    const rBat = Math.min(82, p.batting + 11);
+    const rBowl = Math.min(82, p.bowling + 11);
+    const rFld = Math.min(80, p.fielding + 10);
+    const rOvr = Math.min(77, Math.round((rBat + rBowl + rFld) / 3) + 4);
+    BASE_PLAYER_CARDS.push({
+      id: `card_${grp}_rare`,
+      playerGroup: grp,
+      number: p.number,
+      gender: p.gender,
+      isCustom: false,
+      name: p.name,
+      nickname: `Rare ${p.nickname}`,
+      role: p.role,
+      bowlingStyle: p.bowlingStyle,
+      rarity: 'Rare',
+      batting: rBat,
+      bowling: rBowl,
+      fielding: rFld,
+      overall: rOvr,
+      specialAbility: p.specialAbility,
+      abilityKey: p.abilityKey,
+      shopPrice: 1450 + (idx % 4) * 75,
+      isGodarko: false,
+      isRareVariant: true,
+      avatarConfig: { ...p.avatarConfig, accessory: p.avatarConfig?.accessory === 'none' ? 'headband' : p.avatarConfig?.accessory },
+    });
+    EXISTING_RARE_GROUPS.add(grp);
+  }
+
+  // Missing Legendary card -> add Legendary Variant (3400–4100 Chalk Coins, strictly below Shreyan 99!)
+  if (!EXISTING_LEGEND_GROUPS.has(grp)) {
+    const lBat = p.role === 'Bowler' ? 84 : Math.min(91, Math.max(88, p.batting + 13));
+    const lBowl = p.role === 'Batsman' ? 83 : Math.min(91, Math.max(88, p.bowling + 13));
+    const lFld = Math.min(90, Math.max(86, p.fielding + 12));
+    const lOvr = Math.min(90, Math.round((lBat + lBowl + lFld) / 3));
+    BASE_PLAYER_CARDS.push({
+      id: `card_${grp}_legend`,
+      playerGroup: grp,
+      number: p.number,
+      gender: p.gender,
+      isCustom: false,
+      name: p.name.toUpperCase(),
+      nickname: `Legendary ${p.nickname}`,
+      role: p.role,
+      bowlingStyle: p.bowlingStyle,
+      rarity: 'Legendary',
+      batting: lBat,
+      bowling: lBowl,
+      fielding: lFld,
+      overall: lOvr,
+      specialAbility: p.specialAbility,
+      abilityKey: p.abilityKey,
+      shopPrice: 3400 + (lOvr - 86) * 180,
+      isGodarko: false,
+      isStarterLegend: true,
+      isStarterPickerEligible: false,
+      avatarConfig: { ...p.avatarConfig, accent: '#facc15', accessory: 'crown' },
+    });
+    EXISTING_LEGEND_GROUPS.add(grp);
+  }
+});
+
 // All 21 official starter classroom players (15 Boys + 6 Girls) are owned right away!
 export const STARTER_OWNED_CARD_IDS = BASE_PLAYER_CARDS.filter(
-  (c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend
+  (c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant
 ).map((c) => c.id);
 
 export const ACHIEVEMENTS = [
@@ -998,8 +1093,15 @@ export const TEAM_KIT_PRESETS = [
 ];
 
 export const MAX_CARD_LEVEL = 5;
-export function getCardUpgradeCost(currentLevel) {
-  return currentLevel >= MAX_CARD_LEVEL ? 0 : currentLevel * 200;
+export function getCardUpgradeCost(currentLevel, rarity = 'Common') {
+  if (currentLevel >= MAX_CARD_LEVEL) return 0;
+  const tables = {
+    Legendary: [0, 800, 1500, 2400, 3500],
+    Rare:      [0, 550, 1050, 1700, 2500],
+    Common:    [0, 450, 850, 1350, 2000],
+  };
+  const table = tables[rarity] || tables.Common;
+  return table[currentLevel] ?? currentLevel * 500;
 }
 
 export const PITCH_CONDITIONS = [

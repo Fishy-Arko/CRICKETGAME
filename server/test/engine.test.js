@@ -241,10 +241,10 @@ test('Gameplay Depth: Free Hit blocks wickets, Field Presets switch, DRS reviews
   assert.equal(getActiveInnings(match).maxWickets, 2);
 });
 
-test('Official roster has 15 boys (incl. Ravi & Amit Raj) + 6 girls + 4 coin Legends + Shreyan + GODARKO', () => {
-  const boys = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && c.gender === 'M');
-  const girls = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && c.gender === 'F');
-  const coinLegends = BASE_PLAYER_CARDS.filter((c) => c.isStarterLegend);
+test('EVERY player (15 boys + 6 girls) has a Rare AND Legendary card, Shreyan Panda is 99 OVR in store, and higher pricing is applied', () => {
+  const starterPlayers = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant);
+  const boys = starterPlayers.filter((c) => c.gender === 'M');
+  const girls = starterPlayers.filter((c) => c.gender === 'F');
   const godarko = BASE_PLAYER_CARDS.find((c) => c.isGodarko);
   const shreyan = BASE_PLAYER_CARDS.find((c) => c.isShreyanLegend);
 
@@ -252,18 +252,34 @@ test('Official roster has 15 boys (incl. Ravi & Amit Raj) + 6 girls + 4 coin Leg
   assert.equal(girls.length, 6);
   assert.ok(boys.some((b) => b.name === 'Ravi'));
   assert.ok(boys.some((b) => b.name === 'Amit Raj'));
-  assert.equal(coinLegends.length, 4);
   assert.ok(godarko);
   assert.ok(shreyan);
-  assert.equal(shreyan.overall, 92);
+  assert.equal(shreyan.batting, 99);
+  assert.equal(shreyan.bowling, 99);
+  assert.equal(shreyan.fielding, 99);
+  assert.equal(shreyan.overall, 99);
+  assert.equal(shreyan.shopPrice, 6500);
 
-  // Every coin-earnable Legendary must be male and strictly BELOW Shreyan Panda's 92 OVR!
-  for (const leg of coinLegends) {
-    assert.equal(leg.gender, 'M');
-    assert.equal(leg.rarity, 'Legendary');
-    assert.ok(leg.shopPrice > 0);
-    assert.ok(leg.overall < shreyan.overall, `${leg.name} (${leg.overall}) must not exceed Shreyan (${shreyan.overall})`);
+  // EVERY single one of the 21 players must have both a Rare card and a Legendary card linked by playerGroup!
+  for (const p of starterPlayers) {
+    assert.ok(p.playerGroup, `${p.name} must have a playerGroup`);
+    const hasRare = BASE_PLAYER_CARDS.some((c) => c.playerGroup === p.playerGroup && c.rarity === 'Rare');
+    const hasLegend = BASE_PLAYER_CARDS.some((c) => c.playerGroup === p.playerGroup && c.rarity === 'Legendary');
+    assert.ok(hasRare, `${p.name} is missing a Rare card`);
+    assert.ok(hasLegend, `${p.name} is missing a Legendary card`);
   }
+
+  // All non-Shreyan Legendary cards are priced high (3400+) and strictly below Shreyan's 99 OVR
+  const otherLegends = BASE_PLAYER_CARDS.filter((c) => c.rarity === 'Legendary' && !c.isGodarko && !c.isShreyanLegend);
+  assert.equal(otherLegends.length, 20);
+  for (const leg of otherLegends) {
+    assert.ok(leg.shopPrice >= 3400, `${leg.name} shop price (${leg.shopPrice}) should be higher tier`);
+    assert.ok(leg.overall < shreyan.overall, `${leg.name} (${leg.overall}) must not exceed Shreyan (99)`);
+  }
+
+  // Starter login picker stays strictly at the 4 original starter Legends (not giving away 99 Shreyan!)
+  const pickerOptions = BASE_PLAYER_CARDS.filter((c) => c.isStarterPickerEligible);
+  assert.equal(pickerOptions.length, 4);
 });
 
 test('Squad enforces mutual exclusion: choosing a Legendary card removes its Rare/Common card', () => {
@@ -538,9 +554,12 @@ test('Classroom Cup rounds, achievements, team kits, and card upgrade costs are 
   assert.equal(ACHIEVEMENTS.length, 8);
   assert.equal(TOURNAMENT_ROUNDS.length, 3);
   assert.equal(TEAM_KIT_PRESETS.length, 8);
-  assert.equal(getCardUpgradeCost(1), 200);
-  assert.equal(getCardUpgradeCost(4), 800);
-  assert.equal(getCardUpgradeCost(5), 0);
+  assert.equal(getCardUpgradeCost(1, 'Common'), 450);
+  assert.equal(getCardUpgradeCost(4, 'Common'), 2000);
+  assert.equal(getCardUpgradeCost(1, 'Rare'), 550);
+  assert.equal(getCardUpgradeCost(1, 'Legendary'), 800);
+  assert.equal(getCardUpgradeCost(4, 'Legendary'), 3500);
+  assert.equal(getCardUpgradeCost(5, 'Legendary'), 0);
 });
 
 test('Pitch conditions, chaos modifiers, daily quests, streaks, crates & quick chat work', () => {

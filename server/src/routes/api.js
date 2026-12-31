@@ -210,7 +210,7 @@ apiRouter.post('/profile/init', async (req, res) => {
     }
     const cards = await db.getAllCardsForProfile(profile.id);
     const visibleCards = cards
-      .filter((c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked))
+      .filter((c) => !c.isGodarko || profile.godarkoUnlocked)
       .map((c) => applyCardLevelBoost(c, profile.cardLevels));
     res.json({
       profile,
@@ -369,16 +369,16 @@ apiRouter.post('/cards/upgrade', async (req, res) => {
     if (curLevel >= MAX_CARD_LEVEL) {
       return res.status(400).json({ error: 'Card is already MAX LEVEL (Lv 5)!' });
     }
-    const cost = getCardUpgradeCost(curLevel);
+    const cost = getCardUpgradeCost(curLevel, card.rarity);
     if (!profile.infiniteCoins && profile.chalkCoins < cost) {
-      return res.status(400).json({ error: `Need ${cost} Chalk Coins to upgrade to Lv ${curLevel + 1}.` });
+      return res.status(400).json({ error: `Need ${cost} Chalk Coins to upgrade ${card.rarity} card to Lv ${curLevel + 1}.` });
     }
     if (!profile.infiniteCoins) profile.chalkCoins -= cost;
     profile.cardLevels[card.id] = curLevel + 1;
     await db.saveProfile(profile);
 
     const visibleCards = allCards
-      .filter((c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked))
+      .filter((c) => !c.isGodarko || profile.godarkoUnlocked)
       .map((c) => applyCardLevelBoost(c, profile.cardLevels));
     res.json({
       ok: true,
@@ -409,7 +409,7 @@ apiRouter.post('/tournament/start', async (req, res) => {
     await db.saveProfile(profile);
 
     const p1Squad = await buildSquadForProfile(profile, player1TeamIds);
-    const aiSquad = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend)
+    const aiSquad = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant)
       .sort(() => Math.random() - 0.5)
       .slice(0, 11);
 
@@ -449,17 +449,17 @@ apiRouter.post('/tournament/start', async (req, res) => {
   }
 });
 
-// Buy coin-earnable Legendary cards (Prateek MN, Joshua Gomez, Sumojit Sil, Ayan Das Gupta)
+// Buy ANY store-listed Rare or Legendary card (incl. 99 OVR SHREYAN PANDA!)
 apiRouter.post('/shop/buy-card', async (req, res) => {
   try {
     const { profileId, cardId } = req.body || {};
     const profile = await db.getOrCreateProfile(profileId);
-    const card = BASE_PLAYER_CARDS.find((c) => c.id === cardId && c.isStarterLegend && c.shopPrice > 0);
+    const card = BASE_PLAYER_CARDS.find((c) => c.id === cardId && !c.isGodarko && c.shopPrice > 0);
     if (!card) {
       return res.status(400).json({ error: 'This card cannot be purchased with coins.' });
     }
     if (profile.ownedCardIds.includes(card.id)) {
-      return res.status(400).json({ error: 'You already own this Legendary card!' });
+      return res.status(400).json({ error: `You already own this ${card.rarity} card!` });
     }
     if (!profile.infiniteCoins && profile.chalkCoins < card.shopPrice) {
       return res.status(400).json({ error: `Not enough Chalk Coins! Need ${card.shopPrice}.` });
@@ -470,13 +470,14 @@ apiRouter.post('/shop/buy-card', async (req, res) => {
       profile.chalkCoins = 999999999;
     }
     profile.ownedCardIds.push(card.id);
+    if (card.isShreyanLegend) profile.shreyanUnlocked = true;
     const allCards = await db.getAllCardsForProfile(profile.id);
     profile.activeTeamIds = enforceUniquePlayerGroups([card.id, ...(profile.activeTeamIds || [])], allCards);
     await db.saveProfile(profile);
 
-    const visibleCards = allCards.filter(
-      (c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked)
-    );
+    const visibleCards = allCards
+      .filter((c) => !c.isGodarko || profile.godarkoUnlocked)
+      .map((c) => applyCardLevelBoost(c, profile.cardLevels));
     res.json({ ok: true, card, profile, cards: visibleCards });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -604,9 +605,9 @@ apiRouter.post('/shop/redeem-code', async (req, res) => {
     }
 
     const allCards = await db.getAllCardsForProfile(profile.id);
-    const visibleCards = allCards.filter(
-      (c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked)
-    );
+    const visibleCards = allCards
+      .filter((c) => !c.isGodarko || profile.godarkoUnlocked)
+      .map((c) => applyCardLevelBoost(c, profile.cardLevels));
 
     res.json({
       ok: true,
@@ -700,7 +701,7 @@ apiRouter.post('/shop/open-crate', async (req, res) => {
 
     await db.saveProfile(profile);
     const visibleCards = allCards
-      .filter((c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked))
+      .filter((c) => !c.isGodarko || profile.godarkoUnlocked)
       .map((c) => applyCardLevelBoost(c, profile.cardLevels));
     res.json({ ok: true, reward, profile, cards: visibleCards });
   } catch (err) {
@@ -734,7 +735,7 @@ apiRouter.post('/match/create', async (req, res) => {
     const p1Squad = await buildSquadForProfile(profile, player1TeamIds);
 
     // AI picks a balanced 11 from the official 21-player starter roster (or Boss DOOMARKO squad!)
-    const aiSquad = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend)
+    const aiSquad = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant)
       .sort(() => Math.random() - 0.5)
       .slice(0, 11);
 

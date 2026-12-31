@@ -58,7 +58,7 @@ class RoomManager {
     }
     if (squad.length === 0) {
       squad = allCards.filter(
-        (c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked) && (!c.isStarterLegend || profile.ownedCardIds.includes(c.id))
+        (c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked) && (!c.isStarterLegend || profile.ownedCardIds.includes(c.id)) && (!c.isRareVariant || profile.ownedCardIds.includes(c.id))
       );
     }
 

@@ -76,7 +76,12 @@ export function ShopView({
 
   const ownedItems = new Set(profile?.ownedItemIds || []);
   const ownedCards = new Set(profile?.ownedCardIds || []);
-  const coinLegends = cards.filter((c) => c.isStarterLegend);
+  const coinLegends = cards
+    .filter((c) => !c.isGodarko && c.rarity === 'Legendary' && c.shopPrice > 0)
+    .sort((a, b) => (b.isShreyanLegend ? 1 : 0) - (a.isShreyanLegend ? 1 : 0) || b.overall - a.overall);
+  const rareCards = cards
+    .filter((c) => c.isRareVariant && c.shopPrice > 0)
+    .sort((a, b) => b.overall - a.overall);
 
   const categories = [
     { id: 'all', label: 'All Items' },
@@ -161,7 +166,7 @@ export function ShopView({
               <p className="mt-1 max-w-xl text-sm font-semibold text-purple-100/95">
                 <strong>DOOMARKO (99 OVR):</strong> Cannot get out, hits every ball for 6, and takes wickets every ball bowling.
                 <br />
-                <strong>SHREYAN PANDA (92 OVR):</strong> Strong balanced Legend (no auto-6) — the <em>ONLY</em> bowler who can dismiss DOOMARKO!
+                <strong>SHREYAN PANDA (99 OVR):</strong> Now available in the Store (or via Vault Code) — the <em>ONLY</em> bowler who can dismiss DOOMARKO!
               </p>
 
               <div className="mt-3 flex flex-wrap gap-2 text-xs font-extrabold">
@@ -255,16 +260,36 @@ export function ShopView({
                       role: 'Legend',
                       rarity: 'Legendary',
                       bowlingStyle: 'all',
-                      batting: 91,
-                      bowling: 93,
-                      fielding: 90,
-                      overall: 92,
+                      batting: 99,
+                      bowling: 99,
+                      fielding: 99,
+                      overall: 99,
+                      shopPrice: 6500,
                       specialAbility: 'Can Out DOOMARKO',
                       isShreyanLegend: true,
                       avatarConfig: { skin: '#d1925c', hair: '#0f172a', jersey: '#065f46', accent: '#facc15', style: 'fade', accessory: 'crown' },
                     }
                   }
-                  owned={Boolean(profile?.shreyanUnlocked)}
+                  owned={Boolean(profile?.shreyanUnlocked || ownedCards.has('card_shreyan_legend'))}
+                  actionLabel={
+                    profile?.shreyanUnlocked || ownedCards.has('card_shreyan_legend')
+                      ? 'Owned ✓'
+                      : profile?.infiniteCoins
+                        ? 'Claim Free (∞)'
+                        : 'Buy (6500c)'
+                  }
+                  onAction={
+                    profile?.shreyanUnlocked || ownedCards.has('card_shreyan_legend')
+                      ? undefined
+                      : async () => {
+                          try {
+                            await onBuyCard?.('card_shreyan_legend');
+                            showToast('Unlocked 99 OVR SHREYAN PANDA! Added to your XI!', 'godarko');
+                          } catch (err) {
+                            showToast(err.message, 'error');
+                          }
+                        }
+                  }
                 />
               </div>
             </div>
@@ -282,9 +307,9 @@ export function ShopView({
                 Unlock elite Legends with Chalk Coins. Using a player's Legendary card locks their Rare card out of your XI.
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
               {coinLegends.map((card) => {
-                const owned = ownedCards.has(card.id);
+                const owned = ownedCards.has(card.id) || (card.isShreyanLegend && profile?.shreyanUnlocked);
                 return (
                   <PlayerCard
                     key={card.id}
@@ -305,6 +330,52 @@ export function ShopView({
                             try {
                               await onBuyCard?.(card.id);
                               showToast(`Unlocked Legendary ${card.name}! Added to your XI!`, 'godarko');
+                            } catch (err) {
+                              showToast(err.message, 'error');
+                            }
+                          }
+                    }
+                  />
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* ==================== RARE UPGRADE CARDS ==================== */}
+        {rareCards.length > 0 && (
+          <section className="space-y-3">
+            <div>
+              <h3 className="font-display text-2xl font-extrabold text-sky-300">
+                Rare Classroom Cards
+              </h3>
+              <p className="text-xs text-slate-300">
+                Upgrade Common classmates to boosted Rare cards with higher BAT, BOWL & FLD ratings!
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              {rareCards.map((card) => {
+                const owned = ownedCards.has(card.id);
+                return (
+                  <PlayerCard
+                    key={card.id}
+                    card={card}
+                    compact
+                    owned={owned}
+                    actionLabel={
+                      owned
+                        ? 'Owned ✓'
+                        : profile?.infiniteCoins
+                          ? 'Claim Free (∞)'
+                          : `Buy (${card.shopPrice} Coins)`
+                    }
+                    onAction={
+                      owned
+                        ? undefined
+                        : async () => {
+                            try {
+                              await onBuyCard?.(card.id);
+                              showToast(`Unlocked Rare ${card.name}!`, 'success');
                             } catch (err) {
                               showToast(err.message, 'error');
                             }

@@ -11,7 +11,7 @@ export function StarterLegendModal({ cards = [], onClaim }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const starterOptions = cards.filter((c) => c.isStarterLegend);
+  const starterOptions = cards.filter((c) => c.isStarterPickerEligible);
   if (starterOptions.length === 0) return null;
 
   const activeId = selectedId || starterOptions[0].id;

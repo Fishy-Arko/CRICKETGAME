@@ -24,8 +24,8 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApply
     return true;
   });
 
-  const boysCount = cards.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && c.gender === 'M').length;
-  const girlsCount = cards.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && c.gender === 'F').length;
+  const boysCount = cards.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant && c.gender === 'M').length;
+  const girlsCount = cards.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant && c.gender === 'F').length;
   const legendsOwned = cards.filter((c) => c.rarity === 'Legendary' && (ownedSet.has(c.id) || (c.isGodarko && profile?.godarkoUnlocked) || (c.isShreyanLegend && profile?.shreyanUnlocked))).length;
 
   return (
@@ -125,13 +125,18 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApply
                 actionLabel = selected ? 'In XI ✓' : 'Add to XI';
                 onAction = () => onToggleTeamCard(card.id);
               }
-            } else if (card.isStarterLegend && card.shopPrice > 0) {
+            } else if (card.shopPrice > 0) {
               actionLabel = profile?.infiniteCoins ? 'Claim Free (∞)' : `Buy ${card.shopPrice}c`;
               onAction = () => onBuyCard?.(card.id);
             }
 
             const cardLevel = Math.max(1, Math.min(5, Number(card.level || profile?.cardLevels?.[card.id] || 1)));
-            const upgradeCost = cardLevel >= 5 ? 0 : cardLevel * 200;
+            const upgradeTables = {
+              Legendary: [0, 800, 1500, 2400, 3500],
+              Rare: [0, 550, 1050, 1700, 2500],
+              Common: [0, 450, 850, 1350, 2000],
+            };
+            const upgradeCost = cardLevel >= 5 ? 0 : (upgradeTables[card.rarity] || upgradeTables.Common)[cardLevel];
             const upgradeLabel =
               owned && !card.isGodarko && cardLevel < 5
                 ? profile?.infiniteCoins
@@ -159,7 +164,7 @@ export function PlayerCardsView({ profile, cards = [], onToggleTeamCard, onApply
                     Legendary version active in XI
                   </div>
                 )}
-                {!owned && card.isStarterLegend && (
+                {!owned && card.shopPrice > 0 && (
                   <div className="pointer-events-none absolute left-2 top-2 rounded-full bg-slate-950/85 px-2 py-0.5 text-[9px] font-black text-amber-300">
                     <Coins className="mr-0.5 inline h-2.5 w-2.5" />
                     {profile?.infiniteCoins ? 'FREE ∞' : card.shopPrice}

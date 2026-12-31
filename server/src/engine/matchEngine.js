@@ -42,7 +42,7 @@ export const FIELD_PRESETS = {
   boundary:  { id: 'boundary',  label: 'Boundary',  desc: 'Deep near desks • saves 4s', wicketMod: -0.04, fourMod: -0.11 },
 };
 
-const OFFICIAL_NON_LEGEND = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend);
+const OFFICIAL_NON_LEGEND = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant);
 
 function computeTeamChemistry(squad = []) {
   const girlsCount = squad.filter((p) => p.gender === 'F').length;

@@ -193,7 +193,7 @@ class DataStore {
       const p = this.state.profiles[safeId];
       // Migrate old roster IDs cleanly to the official 19-player classroom roster
       const validIds = new Set(STARTER_OWNED_CARD_IDS);
-      const legendIds = new Set(['card_godarko', 'card_shreyan_legend', 'card_prateek_legend', 'card_joshua_legend', 'card_sumojit_legend', 'card_ayan_legend']);
+      const legendIds = new Set(BASE_PLAYER_CARDS.filter((c) => c.isGodarko || c.isShreyanLegend || c.isStarterLegend || c.isRareVariant).map((c) => c.id));
       const keptLegends = (p.ownedCardIds || []).filter((id) => legendIds.has(id));
       const needsSync =
         (p.ownedCardIds || []).some((id) => !legendIds.has(id) && !validIds.has(id)) ||
