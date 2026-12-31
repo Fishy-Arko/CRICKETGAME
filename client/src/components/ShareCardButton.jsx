@@ -28,10 +28,11 @@ export function ShareCardButton({ match }) {
     ctx.strokeRect(24, 24, 1032, 552);
 
     // Title
+    const emblem = localStorage.getItem('cricket_team_emblem') || '🦁';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fde047';
     ctx.font = 'bold 34px Arial, sans-serif';
-    ctx.fillText('CRICKET : CLASSROOM EDITION', 540, 88);
+    ctx.fillText(`${emblem}  CRICKET : CLASSROOM EDITION  ${emblem}`, 540, 88);
 
     // Result summary
     ctx.fillStyle = '#ffffff';

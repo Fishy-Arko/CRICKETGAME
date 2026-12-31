@@ -24,9 +24,11 @@ import { ManOfTheMatchOverlay } from './components/ManOfTheMatchOverlay.jsx';
 import { DailyQuestsModal } from './components/DailyQuestsModal.jsx';
 import { AuctionDraftModal } from './components/AuctionDraftModal.jsx';
 import { CupBracketModal } from './components/CupBracketModal.jsx';
+import { PracticeNetsModal } from './components/PracticeNetsModal.jsx';
 import { api, getProfileId } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
+import { triggerHaptic } from './utils/haptics.js';
 import { useSwipeNavigation } from './hooks/useSwipeNavigation.js';
 
 const CAMERA_MODES = ['broadcast', 'batting', 'bowler', 'blackboard'];
@@ -36,6 +38,9 @@ export default function App() {
   const [screen, setScreen] = useState('home'); // home | cards | shop | leaderboard | match
   const [profile, setProfile] = useState(null);
   const [teamName, setTeamName] = useState(() => localStorage.getItem('cricket_team_name') || '');
+  const [teamEmblem, setTeamEmblem] = useState(() => localStorage.getItem('cricket_team_emblem') || '🦁');
+  const [lowGraphics, setLowGraphics] = useState(() => localStorage.getItem('cricket_low_gfx') === '1');
+  const [showPracticeNets, setShowPracticeNets] = useState(false);
   const [cards, setCards] = useState([]);
   const [shopItems, setShopItems] = useState([]);
   const [achievementsCatalog, setAchievementsCatalog] = useState([]);
@@ -168,16 +173,19 @@ export default function App() {
       setBannerEvent(null);
     }, Math.max(2400, holdMs - 200));
 
-    // Crazy Stadium SFX + Glass Shatter + School Bell + Unexpected Classroom Sounds!
+    // Crazy Stadium SFX + Haptic Vibrations + Glass Shatter + School Bell!
     if (ball.chaosEvent?.type === 'WINDOW_BROKEN') {
       soundEngine.batCrack(1.0);
       soundEngine.glassShatter();
+      triggerHaptic('window');
     } else if (ball.chaosEvent?.type === 'PRINCIPAL_ALERT') {
       soundEngine.schoolBell();
       soundEngine.sixCelebration();
+      triggerHaptic('teacher');
     } else if (ball.chaosEvent?.type === 'CEILING_FAN_HIT') {
       soundEngine.glassShatter();
       soundEngine.airHorn(0.12);
+      triggerHaptic('window');
     } else if (ball.unexpectedEvent) {
       const ut = ball.unexpectedEvent.type;
       if (ut === 'TEACHER_SCOLDING' || ut === 'PRINCIPAL_PATROL' || ut === 'RECESS_BELL') soundEngine.schoolBell();
@@ -185,20 +193,27 @@ export default function App() {
       else if (ut === 'WATER_BOTTLE_SAVE') soundEngine.bottleClang();
       else soundEngine.whistleAlert();
       if (ball.runs === 6) soundEngine.airHorn(0.25);
+      triggerHaptic(ut === 'TEACHER_SCOLDING' || ut === 'PRINCIPAL_PATROL' ? 'teacher' : 'crack');
     } else if (ball.milestone) {
       soundEngine.milestoneFanfare();
+      triggerHaptic('six');
     } else if (ball.shreyanSlayedGodarko || ball.godarkoEvent) {
       soundEngine.godarkoFanfare();
+      triggerHaptic('window');
     } else if (ball.isWicket) {
       soundEngine.wicketShatter();
+      triggerHaptic('wicket');
     } else if (ball.missedSix) {
       soundEngine.swingAndMiss();
     } else if (ball.runs === 6) {
       soundEngine.sixCelebration();
+      triggerHaptic('six');
     } else if (ball.runs === 4) {
       soundEngine.fourCelebration();
+      triggerHaptic('four');
     } else if (ball.runs >= 1) {
       soundEngine.batCrack(0.65);
+      triggerHaptic('crack');
     } else {
       soundEngine.pitchBounce();
     }
@@ -439,6 +454,22 @@ export default function App() {
     setMusicOn(next);
     soundEngine.setMusicEnabled(next);
     if (next) soundEngine.click();
+  };
+
+  const handleToggleLowGraphics = () => {
+    setLowGraphics((prev) => {
+      const next = !prev;
+      localStorage.setItem('cricket_low_gfx', next ? '1' : '0');
+      showQuickToast(next ? 'Battery Saver 3D ON' : 'High-Quality 3D ON');
+      return next;
+    });
+  };
+
+  const handleTeamEmblemChange = (em) => {
+    setTeamEmblem(em);
+    localStorage.setItem('cricket_team_emblem', em);
+    soundEngine.click();
+    showQuickToast(`Team Crest: ${em}`);
   };
 
   const handleReplayLastBall = () => {
@@ -1174,6 +1205,24 @@ export default function App() {
     }
   }, [screen, match?.matchId, match?.status, sb?.isFinalBallThriller, sb?.legalBalls]);
 
+  // Desktop Pro Keyboard Shortcuts during live matches: R = Replay, C = Camera, S = Scorecard!
+  useEffect(() => {
+    if (screen !== 'match') return;
+    const onKey = (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      const k = e.key.toLowerCase();
+      if (k === 'c') {
+        setCameraMode((prev) => CAMERA_MODES[(CAMERA_MODES.indexOf(prev) + 1) % CAMERA_MODES.length]);
+      } else if (k === 's') {
+        setShowScorecardModal((v) => !v);
+      } else if (k === 'r' && lastReplayBall && !animationHold) {
+        handleReplayLastBall();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   // Dramatic DOOMARKO entrance voice line: "I am Doom." whenever he enters to bat or bowl!
   useEffect(() => {
     if (screen !== 'match' || match?.status !== 'active' || !sb || sb.needsOpeners) return;
@@ -1247,6 +1296,7 @@ export default function App() {
             neonBall={hasNeonBall}
             batSkin={activeBatSkin}
             ballSkin={activeBallSkin}
+            lowGraphics={lowGraphics}
           />
         </ErrorBoundary>
       </div>
@@ -1265,6 +1315,8 @@ export default function App() {
           profile={profile}
           muted={muted}
           onToggleMute={handleToggleMute}
+          lowGraphics={lowGraphics}
+          onToggleLowGraphics={handleToggleLowGraphics}
         />
       )}
 
@@ -1275,11 +1327,17 @@ export default function App() {
           kitPresets={kitPresets}
           tournamentRounds={tournamentRounds}
           teamName={teamName}
+          teamEmblem={teamEmblem}
+          onTeamEmblemChange={handleTeamEmblemChange}
           onTeamNameChange={setTeamName}
           onSaveTeamName={handleSaveTeamName}
           onOpenRegister={handleOpenRegister}
           onOpenCupBracket={() => setShowCupBracket(true)}
           onOpenAuctionDraft={() => setShowAuctionDraft(true)}
+          onOpenPracticeNets={() => {
+            soundEngine.click();
+            setShowPracticeNets(true);
+          }}
           onSetTeamKit={handleSetTeamKit}
           onOpenQuests={() => setShowQuestsModal(true)}
           musicOn={musicOn}
@@ -1374,6 +1432,7 @@ export default function App() {
               onToggleCommentary={handleToggleCommentary}
               opponentConnected={opponentConnected}
               roomCode={roomCode}
+              teamEmblem={teamEmblem}
             />
           )}
 
@@ -1503,6 +1562,13 @@ export default function App() {
             handleStartTournament(r);
           }}
           onClose={() => setShowCupBracket(false)}
+        />
+      )}
+
+      {showPracticeNets && (
+        <PracticeNetsModal
+          onTriggerBallAnim={(ev) => setAnimEvent(ev)}
+          onClose={() => setShowPracticeNets(false)}
         />
       )}
 

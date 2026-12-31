@@ -1,16 +1,21 @@
 import React from 'react';
-import { CalendarCheck, Crown, Gavel, Globe, Music, Play, ShoppingBag, Swords, Trophy, Users, ArrowRight } from 'lucide-react';
+import { CalendarCheck, Crown, Gavel, Globe, Music, Play, ShoppingBag, Swords, Target, Trophy, Users, ArrowRight } from 'lucide-react';
+
+const TEAM_EMBLEMS = ['🦁', '⚡', '🔥', '👑', '🦅', '🎯', '🛡️', '🏆'];
 
 export function HomeScreen({
   profile,
   kitPresets = [],
   tournamentRounds = [],
   teamName,
+  teamEmblem = '🦁',
+  onTeamEmblemChange,
   onTeamNameChange,
   onSaveTeamName,
   onOpenRegister,
   onOpenCupBracket,
   onOpenAuctionDraft,
+  onOpenPracticeNets,
   onSetTeamKit,
   onOpenQuests,
   musicOn = false,
@@ -83,6 +88,23 @@ export function HomeScreen({
                   );
                 })}
               </div>
+
+              {onTeamEmblemChange && (
+                <div className="ml-auto flex flex-wrap items-center gap-1">
+                  {TEAM_EMBLEMS.map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => onTeamEmblemChange(em)}
+                      className={`h-6 w-6 rounded-lg text-sm transition ${
+                        teamEmblem === em ? 'bg-amber-400/35 ring-2 ring-amber-300 scale-110' : 'bg-white/5 hover:bg-white/15'
+                      }`}
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -206,6 +228,13 @@ export function HomeScreen({
             <CalendarCheck className="h-3.5 w-3.5 text-amber-300" />
             Daily Quests
             {hasQuestAlert && <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />}
+          </button>
+          <button
+            onClick={onOpenPracticeNets}
+            className="glass-dark inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-emerald-200 transition hover:bg-white/15"
+          >
+            <Target className="h-3.5 w-3.5 text-emerald-300" />
+            Practice Nets
           </button>
           <button
             onClick={() => onNavigate('cards')}

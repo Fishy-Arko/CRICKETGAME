@@ -1,7 +1,7 @@
 import React from 'react';
-import { Coins, Crown, ShoppingBag, Users, Volume2, VolumeX, Home, Trophy } from 'lucide-react';
+import { Coins, Crown, ShoppingBag, Users, Volume2, VolumeX, Home, Trophy, Zap } from 'lucide-react';
 
-export function Navbar({ screen, onNavigate, profile, muted, onToggleMute }) {
+export function Navbar({ screen, onNavigate, profile, muted, onToggleMute, lowGraphics = false, onToggleLowGraphics }) {
   const navItems = [
     { id: 'home', label: 'Play', icon: Home },
     { id: 'cards', label: 'My Team', icon: Users },
@@ -76,6 +76,19 @@ export function Navbar({ screen, onNavigate, profile, muted, onToggleMute }) {
               <Coins className="h-3.5 w-3.5 shrink-0" />
               <span>{profile?.infiniteCoins ? '∞' : (profile?.chalkCoins ?? 1200)}</span>
             </div>
+
+            {onToggleLowGraphics && (
+              <button
+                onClick={onToggleLowGraphics}
+                title={lowGraphics ? 'Battery Saver ON (tap for High Quality 3D)' : 'Battery Saver OFF (tap for smoother performance)'}
+                aria-label="Toggle battery saver graphics"
+                className={`flex h-8 w-8 items-center justify-center rounded-xl transition ${
+                  lowGraphics ? 'bg-emerald-500/30 text-emerald-200 ring-1 ring-emerald-400/50' : 'bg-white/10 text-slate-300 hover:bg-white/20'
+                }`}
+              >
+                <Zap className="h-3.5 w-3.5" />
+              </button>
+            )}
 
             <button
               onClick={onToggleMute}

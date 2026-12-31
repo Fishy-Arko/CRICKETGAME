@@ -1,16 +1,37 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CoinToss3D } from '../game3d/CoinToss3D.jsx';
 import { Shield, Zap } from 'lucide-react';
+import { triggerHaptic } from '../utils/haptics.js';
 
 export function TossScreen({ match, mySlot = 0, isMultiplayer = false, onFlip, onDecide }) {
   const [flipping, setFlipping] = useState(false);
+  const [tossStats, setTossStats] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('cricket_toss_stats') || '{"won":0,"total":0}');
+    } catch {
+      return { won: 0, total: 0 };
+    }
+  });
   const toss = match?.toss || {};
   const p1 = match?.players?.[0];
   const p2 = match?.players?.[1];
   const canCall = !isMultiplayer || mySlot === toss.callerSlot;
   const iWonToss = toss.winnerSlot !== null && (!isMultiplayer || mySlot === toss.winnerSlot);
 
+  useEffect(() => {
+    if (!toss.result || !canCall) return;
+    const key = `toss_counted_${match?.matchId}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+    setTossStats((prev) => {
+      const next = { won: prev.won + (iWonToss ? 1 : 0), total: prev.total + 1 };
+      localStorage.setItem('cricket_toss_stats', JSON.stringify(next));
+      return next;
+    });
+  }, [toss.result, canCall, iWonToss, match?.matchId]);
+
   const handleCall = async (choice) => {
+    triggerHaptic('coin');
     setFlipping(true);
     await onFlip(choice);
     setTimeout(() => setFlipping(false), 1250);
@@ -32,6 +53,11 @@ export function TossScreen({ match, mySlot = 0, isMultiplayer = false, onFlip, o
             ? `${p1?.name} calls Heads or Tails`
             : `Result: ${toss.result.toUpperCase()} — ${toss.winnerName} wins the toss!`}
         </p>
+        {tossStats.total > 0 && (
+          <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300/90">
+            Toss Record: {tossStats.won}/{tossStats.total} Won
+          </div>
+        )}
 
         {/* 3D Coin */}
         <div className="my-2 flex justify-center">

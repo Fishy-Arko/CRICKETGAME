@@ -1592,6 +1592,26 @@ export function buildClientView(match) {
     const crr = activeInn.legalBalls > 0 ? ((activeInn.runs / activeInn.legalBalls) * 6).toFixed(2) : '0.00';
     const rrr = runsNeeded !== null && ballsRemaining > 0 ? ((runsNeeded / ballsRemaining) * 6).toFixed(2) : null;
 
+    // Live Partnership & Projected Final Score (Innings 1)
+    const lastFow = activeInn.fallOfWickets?.[activeInn.fallOfWickets.length - 1];
+    const fowScore = lastFow ? lastFow.score : 0;
+    const fowBalls = lastFow ? activeInn.allBalls.slice(0, activeInn.allBalls.findIndex((b) => b.isWicket)).filter((b) => !b.isExtra).length : 0;
+    const partnershipRuns = Math.max(0, activeInn.runs - fowScore);
+    const lastWktIdx = (() => {
+      for (let i = activeInn.allBalls.length - 1; i >= 0; i--) {
+        if (activeInn.allBalls[i].isWicket) return i;
+      }
+      return -1;
+    })();
+    const partnershipBalls = lastWktIdx >= 0
+      ? activeInn.allBalls.slice(lastWktIdx + 1).filter((b) => !b.isExtra).length
+      : activeInn.legalBalls;
+    const projectedScore =
+      activeInn.target === null && activeInn.legalBalls > 0
+        ? Math.round((activeInn.runs / activeInn.legalBalls) * matchMaxBalls * 1.06)
+        : null;
+    void fowBalls;
+
     const currentBowler = bowlTeam.squad[activeInn.bowlerSlot];
     const openerCandidates = batTeam.squad.map((p, slot) => ({ ...p, slot }));
     const bowlerCandidates = bowlTeam.squad.map((p, slot) => ({
@@ -1618,6 +1638,10 @@ export function buildClientView(match) {
       runsNeeded,
       currentRunRate: crr,
       requiredRunRate: rrr,
+      partnershipRuns,
+      partnershipBalls,
+      projectedScore,
+      fallOfWickets: (activeInn.fallOfWickets || []).slice(-4),
       extras: activeInn.extras,
       striker: batTeam.squad[activeInn.strikerSlot],
       strikerSlot: activeInn.strikerSlot,

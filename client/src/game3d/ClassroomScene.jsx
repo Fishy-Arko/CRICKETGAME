@@ -344,7 +344,59 @@ function BurstParticles({ active, color = '#facc15', secondaryColor = '#a855f7',
   );
 }
 
-function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', goldBat = false, neonBall = false, batSkin = 'default_bat', ballSkin = 'default_ball' }) {
+function AmbientMotes({ pitchId = 'sunny_window', count = 36 }) {
+  const groupRef = useRef();
+  const seeds = useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => ({
+        x: ((i * 7.3) % 22) - 11,
+        y: 0.8 + ((i * 2.9) % 6.8),
+        z: ((i * 5.7) % 22) - 11,
+        spd: 0.18 + (i % 5) * 0.08,
+        drift: 0.35 + (i % 4) * 0.15,
+        size: pitchId === 'chalk_dusty' ? 0.065 : 0.042,
+      })),
+    [count, pitchId]
+  );
+
+  const color =
+    pitchId === 'chalk_dusty'
+      ? '#f1f5f9'
+      : pitchId === 'wet_floor'
+        ? '#7dd3fc'
+        : pitchId === 'exam_tension'
+          ? '#fda4af'
+          : '#fef08a';
+
+  useFrame((state) => {
+    if (!groupRef.current) return;
+    const t = state.clock.elapsedTime;
+    groupRef.current.children.forEach((m, i) => {
+      const s = seeds[i];
+      if (!s) return;
+      m.position.x = s.x + Math.sin(t * s.spd + i) * s.drift;
+      m.position.y = s.y + Math.cos(t * s.spd * 0.8 + i) * 0.28;
+    });
+  });
+
+  return (
+    <group ref={groupRef}>
+      {seeds.map((s, i) => (
+        <mesh key={i} position={[s.x, s.y, s.z]}>
+          <sphereGeometry args={[s.size, 6, 6]} />
+          <meshBasicMaterial
+            color={color}
+            transparent
+            opacity={pitchId === 'chalk_dusty' ? 0.42 : 0.32}
+            depthWrite={false}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', goldBat = false, neonBall = false, batSkin = 'default_bat', ballSkin = 'default_ball', lowGraphics = false }) {
   const theme = CLASSROOM_THEMES[themeKey] || CLASSROOM_THEMES.classic_green;
   const activeBallLook = BALL_SKINS[ballSkin] || (neonBall ? BALL_SKINS.neon_ball : BALL_SKINS.default_ball);
   const { camera, size } = useThree();
@@ -398,6 +450,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
   const [umpireState, setUmpireState] = useState('idle');
 
   const lastSeqRef = useRef(null);
+  const hitstopRef = useRef(0);
 
   useEffect(() => {
     if (!animEvent || animEvent.triggerId === lastSeqRef.current) return;
@@ -430,8 +483,19 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
   const desiredCam = useMemo(() => new THREE.Vector3(0, 4.8, 12.2), []);
 
   useFrame((state, rawDelta) => {
+    const safeRaw = Math.min(rawDelta, 0.05);
+    // Crisp Hitstop micro-freeze on big impacts (Six / Wicket / Window Break)!
+    if (hitstopRef.current > 0) {
+      hitstopRef.current = Math.max(0, hitstopRef.current - safeRaw);
+      if (shakeRef.current > 0.005) {
+        camera.position.x += (Math.random() - 0.5) * shakeRef.current * 0.8;
+        camera.position.y += (Math.random() - 0.5) * shakeRef.current * 0.8;
+      }
+      camera.lookAt(lookTarget);
+      return;
+    }
     const speedScale = animEvent?.slowMo ? 0.38 : 1;
-    const delta = Math.min(rawDelta, 0.05) * speedScale;
+    const delta = safeRaw * speedScale;
     const t = state.clock.getElapsedTime();
     const ev = animEvent?.ball;
 
@@ -522,6 +586,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           setCrowdCheer(true);
           setUmpireState('out');
           shakeRef.current = 0.28;
+          hitstopRef.current = animEvent?.slowMo ? 0 : 0.075;
           setBurst({
             active: true,
             color: ev.godarkoEvent ? '#facc15' : '#ef4444',
@@ -533,6 +598,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           setCrowdCheer(true);
           setUmpireState(ev.runs === 6 ? 'celebrate' : 'idle');
           shakeRef.current = ev.runs === 6 ? 0.24 : 0.1;
+          hitstopRef.current = animEvent?.slowMo ? 0 : (ev.runs === 6 ? 0.085 : 0.04);
           const windowBroke = ev.chaosEvent?.type === 'WINDOW_BROKEN';
           setBurst({
             active: true,
@@ -807,8 +873,16 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       desiredCam.set(Math.sin(t * 1.8) * (isPortrait ? 5.2 : 6.5), isPortrait ? 4.8 : 4.4, isPortrait ? 12.2 : 9.5);
       lookTarget.set(0, isPortrait ? 0.5 : 1.6, BATTING_Z + 1.5);
     } else if (phaseRef.current === 'outcome' && ev?.runs === 6) {
-      desiredCam.set(2.5, isPortrait ? 5.2 : 4.8, isPortrait ? 13.5 : 10.8);
-      lookTarget.set(ballRef.current?.position.x * 0.35 || 0, Math.max(1.2, (ballRef.current?.position.y || 2) * 0.55), ballRef.current?.position.z * 0.3 || 0);
+      // Smooth airborne ball-follow camera tracking towering SIXES across desks & windows!
+      const bx = ballRef.current?.position.x || 0;
+      const by = ballRef.current?.position.y || 2;
+      const bz = ballRef.current?.position.z || 0;
+      desiredCam.set(bx * 0.24 + 2.1, Math.max(isPortrait ? 4.8 : 4.2, by * 0.65 + 2.2), isPortrait ? 13.0 : 10.2);
+      lookTarget.set(bx * 0.48, Math.max(1.4, by * 0.6), bz * 0.35);
+    } else if (phaseRef.current === 'outcome' && ev?.runs === 4) {
+      const bx = ballRef.current?.position.x || 0;
+      desiredCam.set(bx * 0.15 + 1.2, isPortrait ? 4.6 : 3.9, isPortrait ? 12.6 : 10.4);
+      lookTarget.set(bx * 0.35, 1.0, (ballRef.current?.position.z || 0) * 0.25);
     } else if (phaseRef.current === 'outcome' && ev?.isWicket) {
       desiredCam.set(2.6, 2.5, isPortrait ? 1.5 : -1.8);
       lookTarget.set(0, 0.85, BATTING_Z - 0.5);
@@ -834,7 +908,9 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       lookTarget.set(0, 1.9, -4.5);
     }
 
-    camera.position.lerp(desiredCam, 0.055);
+    // Framerate-independent exponential spring camera smoothing!
+    const camLerp = 1 - Math.exp(-4.8 * safeRaw);
+    camera.position.lerp(desiredCam, camLerp);
     // Subtle impact screen shake on Six / Wicket / Run Out / Window Broken
     if (shakeRef.current > 0.005) {
       camera.position.x += (Math.random() - 0.5) * shakeRef.current;
@@ -853,13 +929,26 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
   const studentPalette = ['#f43f5e', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899'];
   const skinPalette = ['#f5cfa0', '#e6b88a', '#d9a06c', '#c68642', '#a86b38'];
 
+  const pitchId = match?.pitchCondition?.id || 'sunny_window';
+  const dynFog =
+    pitchId === 'chalk_dusty'
+      ? '#475569'
+      : pitchId === 'wet_floor'
+        ? '#1e3a5f'
+        : pitchId === 'exam_tension'
+          ? '#2c1420'
+          : theme.fogColor;
+
   return (
     <>
-      <color attach="background" args={[theme.fogColor]} />
-      <fog attach="fog" args={[theme.fogColor, 18, 44]} />
+      <color attach="background" args={[dynFog]} />
+      <fog attach="fog" args={[dynFog, pitchId === 'chalk_dusty' ? 14 : 18, pitchId === 'chalk_dusty' ? 36 : 46]} />
 
-      {/* Lighting (flickers dramatically during POWER_CUT & subtly shifts with Pitch Condition!) */}
-      <ambientLight color={match?.pitchCondition?.tint || theme.ambient} intensity={powerFlicker ? 0.22 : theme.ambientIntensity} />
+      {/* Lighting (flickers dramatically during POWER_CUT & shifts with Pitch Condition!) */}
+      <ambientLight
+        color={match?.pitchCondition?.tint || theme.ambient}
+        intensity={powerFlicker ? 0.22 : pitchId === 'exam_tension' ? theme.ambientIntensity * 0.72 : theme.ambientIntensity}
+      />
       <directionalLight
         position={[-10, 13, 8]}
         color={theme.sunColor}
@@ -890,10 +979,14 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       <CeilingFan position={[0, 8.2, 5.5]} slow={powerFlicker} />
 
       {/* ==================== CLASSROOM SHELL ==================== */}
-      {/* Wooden Classroom Floor */}
+      {/* Wooden Classroom Floor (glossy reflection on Wet Corridor Floor!) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[28, 34]} />
-        <meshStandardMaterial color={theme.floor} roughness={0.78} />
+        <meshStandardMaterial
+          color={pitchId === 'wet_floor' ? '#4a5568' : theme.floor}
+          roughness={pitchId === 'wet_floor' ? 0.28 : 0.78}
+          metalness={pitchId === 'wet_floor' ? 0.18 : 0.0}
+        />
       </mesh>
       {/* Subtle wood plank stripes */}
       {Array.from({ length: 14 }, (_, i) => (
@@ -1405,6 +1498,9 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         origin={burst.origin}
       />
 
+      {/* Ambient Sun-Dust / Chalk Mist / Cool Skylight Motes */}
+      {!lowGraphics && <AmbientMotes pitchId={pitchId} count={pitchId === 'chalk_dusty' ? 48 : 30} />}
+
       {/* 3D Victory Fireworks & Chalk Confetti on Match Win / Century / Hat-Trick! */}
       <VictoryFireworks
         active={
@@ -1422,14 +1518,14 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
   );
 }
 
-export function ClassroomScene({ match, themeKey = 'classic_green', animEvent = null, cameraMode = 'broadcast', goldBat = false, neonBall = false, batSkin = 'default_bat', ballSkin = 'default_ball' }) {
+export function ClassroomScene({ match, themeKey = 'classic_green', animEvent = null, cameraMode = 'broadcast', goldBat = false, neonBall = false, batSkin = 'default_bat', ballSkin = 'default_ball', lowGraphics = false }) {
   return (
     <div className="relative h-full w-full overflow-hidden">
       <Canvas
-        shadows
-        dpr={[1, 2]}
+        shadows={!lowGraphics}
+        dpr={lowGraphics ? 1 : [1, 2]}
         camera={{ position: [0, 4.35, 11.4], fov: 50, near: 0.2, far: 80 }}
-        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        gl={{ antialias: !lowGraphics, powerPreference: 'high-performance' }}
       >
         <ClassroomWorld
           match={match}
@@ -1440,6 +1536,7 @@ export function ClassroomScene({ match, themeKey = 'classic_green', animEvent = 
           neonBall={neonBall}
           batSkin={batSkin}
           ballSkin={ballSkin}
+          lowGraphics={lowGraphics}
         />
       </Canvas>
     </div>

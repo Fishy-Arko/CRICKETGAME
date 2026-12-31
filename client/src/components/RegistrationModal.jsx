@@ -81,17 +81,17 @@ export function RegistrationModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
-      <div className="glass-dark relative w-full max-w-lg animate-pop-in rounded-3xl border border-white/15 p-5 shadow-2xl sm:p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-sm sm:p-4">
+      <div className="glass-dark relative max-h-[92dvh] w-full max-w-lg animate-pop-in overflow-y-auto rounded-3xl border border-white/15 p-4 shadow-2xl sm:p-5">
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 rounded-xl bg-white/10 p-1.5 text-slate-300 hover:bg-white/20 hover:text-white"
+          className="absolute right-3.5 top-3.5 rounded-xl bg-white/10 p-1.5 text-slate-300 hover:bg-white/20 hover:text-white"
         >
           <X className="h-4 w-4" />
         </button>
 
-        <h2 className="font-display text-2xl font-bold text-white">Team Setup</h2>
-        <p className="text-xs text-slate-300">Confirm your team name & match mode before heading to the toss.</p>
+        <h2 className="font-display text-xl font-bold text-white sm:text-2xl">Team Setup</h2>
+        <p className="text-[11px] text-slate-300">Confirm your team name & match mode before heading to the toss.</p>
 
         {/* Mode tabs */}
         <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-black/40 p-1.5">

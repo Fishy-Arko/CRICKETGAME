@@ -52,6 +52,7 @@ export function MatchHUD({
   onToggleCommentary,
   opponentConnected = true,
   roomCode = null,
+  teamEmblem = '🦁',
 }) {
   const sb = match?.scoreboard;
   const isLocal = match?.mode === 'local';
@@ -75,6 +76,24 @@ export function MatchHUD({
     if (!ids.has(selectedDelivery)) setSelectedDelivery(allowedDeliveries[0]?.id || 'Inswing');
     if (!ids.has(prediction)) setPrediction(allowedDeliveries[0]?.id || 'Inswing');
   }, [sb?.bowlerSlot, sb?.bowler?.bowlingStyle, allowedDeliveries, selectedDelivery, prediction]);
+
+  // Desktop Pro Keyboard Controls: 1-5 picks shot (batting) or delivery (bowling)!
+  useEffect(() => {
+    if (isSpectator || animationHold) return;
+    const onKey = (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      const num = parseInt(e.key, 10);
+      if (!(num >= 1 && num <= 5)) return;
+      const roleNow = match?.mode === 'local' ? 'bat' : (sb?.battingTeamSlot === mySlot ? 'bat' : 'bowl');
+      if (roleNow === 'bat' && SHOTS[num - 1]) {
+        setSelectedShot(SHOTS[num - 1].id);
+      } else if (roleNow === 'bowl' && allowedDeliveries[num - 1]) {
+        setSelectedDelivery(allowedDeliveries[num - 1].id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isSpectator, animationHold, match?.mode, sb?.battingTeamSlot, mySlot, allowedDeliveries]);
 
   if (!sb) return null;
 
@@ -148,6 +167,7 @@ export function MatchHUD({
           <div className="min-w-0">
             <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-slate-300 sm:text-[10px]">
               <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-emerald-400" />
+              <span>{teamEmblem}</span>
               <span className="truncate">{sb.battingTeamName}</span>
               <span className="hidden text-slate-500 xs:inline">vs {sb.bowlingTeamName}</span>
               {roomCode && (
@@ -176,6 +196,16 @@ export function MatchHUD({
               <span className="hidden text-[11px] font-semibold text-emerald-300 sm:inline">
                 CRR {sb.currentRunRate}
               </span>
+              {sb.projectedScore !== null && sb.projectedScore !== undefined && (
+                <span className="hidden rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-black text-emerald-200 md:inline">
+                  Proj {sb.projectedScore}
+                </span>
+              )}
+              {sb.partnershipBalls > 0 && (
+                <span className="hidden rounded bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-black text-amber-200 lg:inline">
+                  P&apos;ship {sb.partnershipRuns}({sb.partnershipBalls})
+                </span>
+              )}
               {sb.target !== null && (
                 <span className="rounded bg-fuchsia-500/25 px-1.5 py-0.5 text-[9px] font-black text-fuchsia-200 sm:hidden">
                   Tgt {sb.target} ({sb.runsNeeded}/{sb.ballsRemaining}b)
@@ -334,6 +364,11 @@ export function MatchHUD({
                 {c.label}
               </span>
             ))}
+            {sb.fallOfWickets?.length > 0 && (
+              <span className="hidden text-[9px] font-semibold text-rose-300/90 xl:inline">
+                FoW: {sb.fallOfWickets.slice(-2).map((f) => `${f.score}/${f.wicketNumber}`).join(', ')}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1 lg:hidden">
