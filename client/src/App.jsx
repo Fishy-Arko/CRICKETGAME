@@ -44,6 +44,10 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [teamName, setTeamName] = useState(() => localStorage.getItem('cricket_team_name') || '');
   const [teamEmblem, setTeamEmblem] = useState(() => localStorage.getItem('cricket_team_emblem') || '🦁');
+  const [starterClaimedLocal, setStarterClaimedLocal] = useState(
+    () => localStorage.getItem('arko_starter_legend_claimed_v1') === '1'
+  );
+  const [starterDismissed, setStarterDismissed] = useState(false);
   const [lowGraphics, setLowGraphics] = useState(() => {
     const saved = localStorage.getItem('cricket_low_gfx');
     if (saved === '1') return true;
@@ -315,7 +319,13 @@ export default function App() {
 
   // Auto-save full progression snapshot to localStorage so progress survives Render restarts!
   useEffect(() => {
-    if (profile?.id) saveProfileSnapshot(profile);
+    if (profile?.id) {
+      saveProfileSnapshot(profile);
+      if (profile.starterLegendClaimed || (profile.matchesPlayed || 0) > 0) {
+        localStorage.setItem('arko_starter_legend_claimed_v1', '1');
+        setStarterClaimedLocal(true);
+      }
+    }
   }, [profile]);
 
   useEffect(() => {
@@ -1301,12 +1311,24 @@ export default function App() {
   };
 
   const handleClaimStarterLegend = async (cardId) => {
-    const res = await api.claimStarterLegend(cardId);
-    setProfile(res.profile);
-    if (res.cards) setCards(res.cards);
-    soundEngine.godarkoFanfare();
-    showQuickToast(`Welcome, Legendary ${res.card.name}! Added to your XI!`);
-    return res;
+    try {
+      const res = await api.claimStarterLegend(cardId);
+      localStorage.setItem('arko_starter_legend_claimed_v1', '1');
+      setStarterClaimedLocal(true);
+      setProfile(res.profile);
+      if (res.cards) setCards(res.cards);
+      soundEngine.godarkoFanfare();
+      showQuickToast(`Welcome, Legendary ${res.card.name}! Added to your XI!`);
+      return res;
+    } catch (err) {
+      if (/already claimed/i.test(err?.message || '')) {
+        localStorage.setItem('arko_starter_legend_claimed_v1', '1');
+        setStarterClaimedLocal(true);
+        refreshProfile();
+        return null;
+      }
+      throw err;
+    }
   };
 
   const handleBuyItem = async (itemId) => {
@@ -1785,11 +1807,18 @@ export default function App() {
         </div>
       )}
 
-      {/* First-Time Login: Free Starter Legendary Card Picker */}
-      {!showIntro && screen === 'home' && profile && !profile.starterLegendClaimed && (
+      {/* First-Time Login: Free Starter Legendary Card Picker (strictly once per player!) */}
+      {!showIntro &&
+        screen === 'home' &&
+        profile &&
+        !profile.starterLegendClaimed &&
+        !starterClaimedLocal &&
+        !starterDismissed &&
+        (profile.matchesPlayed || 0) === 0 && (
         <StarterLegendModal
           cards={cards}
           onClaim={handleClaimStarterLegend}
+          onDismiss={() => setStarterDismissed(true)}
         />
       )}
 

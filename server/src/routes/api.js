@@ -215,6 +215,12 @@ apiRouter.get('/meta', (_req, res) => {
 
 function mergeProfileSnapshot(profile, snap) {
   if (!snap || typeof snap !== 'object' || snap.id !== profile.id) return false;
+  // One-way latch: NEVER forget a claimed starter legend or unlocked secret code!
+  let latched = false;
+  if (snap.starterLegendClaimed && !profile.starterLegendClaimed) {
+    profile.starterLegendClaimed = true;
+    latched = true;
+  }
   const serverFresh =
     profile.matchesPlayed === 0 &&
     !profile.starterLegendClaimed &&
@@ -223,7 +229,7 @@ function mergeProfileSnapshot(profile, snap) {
     !profile.infiniteCoins &&
     (profile.ownedCardIds?.length || 0) <= 21;
   const snapNewer = Boolean(snap.updatedAt && profile.updatedAt && new Date(snap.updatedAt).getTime() > new Date(profile.updatedAt).getTime() + 1000);
-  if (!serverFresh && !snapNewer) return false;
+  if (!serverFresh && !snapNewer) return latched;
 
   const validCardIds = new Set(BASE_PLAYER_CARDS.map((c) => c.id));
   const validItemIds = new Set(SHOP_ITEMS.map((i) => i.id));
