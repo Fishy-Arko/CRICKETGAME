@@ -69,9 +69,9 @@ export function HowToPlayModal({ initialTab = 'bat', onClose }) {
               </div>
 
               <div className="rounded-2xl border border-emerald-300/30 bg-emerald-500/10 p-3.5">
-                <div className="font-display text-sm font-black text-emerald-300">Step 3: Lock the Timing Meter</div>
+                <div className="font-display text-sm font-black text-emerald-300">Step 3: Live Run Odds &amp; Rhythm Momentum</div>
                 <p className="mt-1 text-slate-200">
-                  Tap the glowing bar (or press <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px]">Space</kbd>) right when the white marker hits the <strong>GREEN center</strong> for <strong>PERFECT!</strong> timing.
+                  Every shot shows exact live percentages for <strong>0, 1, 2, 4, 6 &amp; OUT</strong>! Fresh batters get high <strong>1 &amp; 2</strong> chances — play balls to build <strong>Rhythm</strong> (Fresh → Red Hot) so <strong>4 &amp; 6</strong> odds soar! Hitting a <strong>Six</strong> resets Rhythm back to normal.
                 </p>
               </div>
 
@@ -118,6 +118,7 @@ export function HowToPlayModal({ initialTab = 'bat', onClose }) {
                 <ul className="mt-1.5 space-y-1 text-slate-200">
                   <li><strong>Mix Your Lines:</strong> Don&apos;t spam one ball — opponents who swing to the right side crush predictable lines!</li>
                   <li><strong>Watch for SIX Hunters:</strong> Hit batters chasing 6s with <em>Yorker</em>, <em>Reverse Swing</em>, or <em>Googly</em>!</li>
+                  <li><strong>Tough Ball (2/over):</strong> Cuts boundary odds and raises wicket threat — at a small Wide/No-Ball risk!</li>
                   <li><strong>Rotate Bowlers:</strong> Overused bowlers show <strong>TIRED</strong> and lose sharpness.</li>
                   <li><strong>Thunder Over (1x/innings):</strong> Boosts wicket chances for 6 straight balls!</li>
                 </ul>

@@ -854,3 +854,64 @@ test('Shot direction selection (Off / Straight / Leg) replaces delivery guessing
   const aiBat = chooseAIMove(m, 'bat');
   assert.ok(['off', 'straight', 'leg'].includes(aiBat.shotDirection));
 });
+
+test('Live Run Odds & Momentum Rhythm: 1/2 start high, 4/6 climb with rhythm, Six resets to normal, Tough Ball enforces 2/over cap', () => {
+  const m = createMatch({ mode: 'local', maxOvers: 3, player1: { name: 'Rhythm XI' }, player2: { name: 'Tough XI' } });
+  performToss(m, 'Heads');
+  m.toss.winnerSlot = 0;
+  applyTossDecision(m, 0, 'BAT');
+  selectOpeners(m, 0, 0, 1);
+  selectBowler(m, 1, 0);
+
+  const inn = getActiveInnings(m);
+  const v0 = buildClientView(m).scoreboard;
+  assert.equal(v0.batterMomentum, 0);
+  assert.equal(v0.toughBallsLeftInOver, 2);
+
+  // At momentum 0: 1 & 2 chances on Single/Double/Four are high, while 4 & 6 are lower
+  const freshFour = v0.shotOdds.straight.Four;
+  const freshSix = v0.shotOdds.straight.Six;
+  const freshSingle = v0.shotOdds.straight.Single;
+  assert.ok(freshSingle.r1 >= 55, `Expected high 1-run chance on Fresh Single, got ${freshSingle.r1}%`);
+  assert.ok(freshFour.r1 + freshFour.r2 >= freshFour.r4, `Expected 1+2 >= 4 on Fresh Four (${freshFour.r1}+${freshFour.r2} vs ${freshFour.r4})`);
+
+  // Raise batter momentum to 4 -> 4 and 6 chances climb dramatically!
+  inn.battingStats[inn.strikerSlot].momentum = 4;
+  const v4 = buildClientView(m).scoreboard;
+  const hotFour = v4.shotOdds.straight.Four;
+  const hotSix = v4.shotOdds.straight.Six;
+  assert.ok(hotSix.r6 >= freshSix.r6 + 20, `Expected Six chance to rise sharply with rhythm (${freshSix.r6}% -> ${hotSix.r6}%)`);
+  assert.ok(hotFour.r4 >= freshFour.r4 + 20, `Expected Four chance to rise sharply with rhythm (${freshFour.r4}% -> ${hotFour.r4}%)`);
+
+  // Verify Tough Ball consumes 2/over limit and ignores 3rd attempt
+  const del = getDeliveriesForStyle(m.players[1].squad[inn.bowlerSlot].bowlingStyle)[0].id;
+  const tb1 = resolveDelivery(m, { delivery: del, toughBall: true }, { shot: 'Defend', shotDirection: 'straight' });
+  assert.equal(tb1.toughBall, true);
+  assert.equal(inn.toughBallsLeftInOver, 1);
+
+  const tb2 = resolveDelivery(m, { delivery: del, toughBall: true }, { shot: 'Defend', shotDirection: 'straight' });
+  assert.equal(tb2.toughBall, true);
+  assert.equal(inn.toughBallsLeftInOver, 0);
+
+  const tb3 = resolveDelivery(m, { delivery: del, toughBall: true }, { shot: 'Defend', shotDirection: 'straight' });
+  assert.equal(tb3.toughBall, false, '3rd Tough Ball in same over must be rejected!');
+
+  // Verify hitting a Six resets batter momentum back to 0!
+  const mGod = createMatch({ mode: 'local', maxOvers: 3, player1: { name: 'Reset XI', godarkoUnlocked: true }, player2: { name: 'Bowlers XI' } });
+  performToss(mGod, 'Heads');
+  mGod.toss.winnerSlot = 0;
+  applyTossDecision(mGod, 0, 'BAT');
+  const godSlot = mGod.players[0].squad.findIndex((p) => p.isGodarko);
+  selectOpeners(mGod, 0, godSlot, godSlot === 0 ? 1 : 0);
+  selectBowler(mGod, 1, 0);
+  const innGod = getActiveInnings(mGod);
+  innGod.battingStats[godSlot].momentum = 4;
+  const bSix = resolveDelivery(mGod, { delivery: 'Yorker' }, { shot: 'Six', shotDirection: 'straight' });
+  assert.equal(bSix.runs, 6);
+  assert.equal(bSix.momentumReset, true);
+  assert.equal(innGod.battingStats[godSlot].momentum, 0);
+
+  // Verify AI bowler returns boolean toughBall
+  const aiBowl = chooseAIMove(m, 'bowl');
+  assert.equal(typeof aiBowl.toughBall, 'boolean');
+});

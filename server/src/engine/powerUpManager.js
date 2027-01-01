@@ -141,7 +141,7 @@ export const POWER_UP_CATALOG = [
   },
   {
     id: 'time_extension',
-    name: 'Time Extension',
+    name: 'Calm Focus',
     category: 'special',
     rarity: 'Common',
     price: 240,
@@ -151,8 +151,8 @@ export const POWER_UP_CATALOG = [
     side: 'bat',
     icon: 'clock',
     color: '#22d3ee',
-    shortDesc: 'Slow timing bar (3b)',
-    desc: 'Slows the batting timing meter by 45% for 3 balls so locking PERFECT! timing is much easier.',
+    shortDesc: '+2 Rhythm & safer odds (3b)',
+    desc: 'Steadies the batter for 3 balls: grants +2 Momentum rhythm (bigger 4/6 odds!) and cuts wicket risk by 6%.',
   },
   {
     id: 'ultimate_power',

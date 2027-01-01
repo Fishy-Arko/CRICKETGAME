@@ -82,7 +82,15 @@ export function chooseAIMove(match, role /* 'bowl' | 'bat' */) {
       weights[lastDel] = Math.max(2, weights[lastDel] * 0.45);
     }
 
-    return { delivery: weightedPick(weights) };
+    // Strategically bowl a Tough Ball when pressure is high or batter has built rhythm!
+    const toughLeft = innings?.toughBallsLeftInOver ?? 0;
+    const batterMom = innings?.battingStats?.[innings.strikerSlot]?.momentum || 0;
+    const toughChance = toughLeft > 0
+      ? Math.min(0.85, (deathOvers || (reqRate !== null && reqRate >= 10) ? 0.55 : batterMom >= 2 ? 0.42 : 0.16) * profile.tacticalAwareness)
+      : 0;
+    const toughBall = Math.random() < toughChance;
+
+    return { delivery: weightedPick(weights), toughBall };
   }
 
   // Batting AI

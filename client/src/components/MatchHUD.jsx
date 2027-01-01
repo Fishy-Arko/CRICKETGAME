@@ -20,8 +20,10 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { getDeliveriesForStyle, REACTION_EMOJIS, SHOT_DIRECTIONS, SHOTS } from '../data/constants.js';
-import { TimingMeter } from './TimingMeter.jsx';
 import { PowerUpDock } from './PowerUpDock.jsx';
+
+const MOMENTUM_LABELS = ['Fresh', 'Warming', 'Settled', 'On Song', 'Red Hot'];
+const MOMENTUM_COLORS = ['bg-slate-400', 'bg-sky-400', 'bg-emerald-400', 'bg-amber-400', 'bg-rose-500'];
 
 export function MatchHUD({
   match,
@@ -73,7 +75,7 @@ export function MatchHUD({
   const [selectedDelivery, setSelectedDelivery] = useState(allowedDeliveries[0]?.id || 'Inswing');
   const [selectedShot, setSelectedShot] = useState('Four');
   const [shotDirection, setShotDirection] = useState('straight');
-  const [lockedTiming, setLockedTiming] = useState(null);
+  const [toughBall, setToughBall] = useState(false);
   const [showEmojiBar, setShowEmojiBar] = useState(false);
 
   useEffect(() => {
@@ -139,8 +141,16 @@ export function MatchHUD({
   const strikerIsGod = isGod && !bowlerIsShreyan;
   const styleLabel = sb.bowler?.bowlingStyle === 'all' ? 'LEGEND' : sb.bowler?.bowlingStyle === 'spin' ? 'SPIN' : 'PACE';
 
+  const toughBallsLeft = sb.toughBallsLeftInOver ?? 2;
+  const maxToughBalls = sb.maxToughBallsPerOver ?? 2;
+  const batterMomentum = sb.batterMomentum ?? 0;
+  const maxMomentum = sb.maxMomentum ?? 4;
+  const currentOdds = sb.shotOdds?.[shotDirection]?.[selectedShot] || { r6: 0, r4: 0, r2: 0, r1: 0, r0: 0, out: 0 };
+
   const handleConfirmBowl = () => {
-    const move = { delivery: selectedDelivery };
+    const useTough = toughBall && toughBallsLeft > 0 && !bowlerIsGod;
+    const move = { delivery: selectedDelivery, toughBall: useTough };
+    setToughBall(false);
     if (isLocal) {
       setLocalBowlMove(move);
       setLocalPhase('handoff');
@@ -150,13 +160,10 @@ export function MatchHUD({
   };
 
   const handleConfirmBat = () => {
-    const finalTiming = lockedTiming ?? 0.5;
     const move = {
       shot: selectedShot,
       shotDirection,
-      timing: finalTiming,
     };
-    setLockedTiming(null);
     if (isLocal) {
       onSubmitMove(localBowlMove, move);
       setLocalBowlMove(null);
@@ -626,26 +633,83 @@ export function MatchHUD({
                 })}
               </div>
 
+              {/* Bowler's tactical Tough Ball weapon! */}
+              {!bowlerIsGod && (
+                <button
+                  type="button"
+                  disabled={toughBallsLeft <= 0}
+                  onClick={() => setToughBall((prev) => !prev)}
+                  className={`mt-1.5 flex w-full items-center justify-between rounded-xl border px-3 py-1.5 text-[10px] font-extrabold transition sm:text-xs ${
+                    toughBallsLeft <= 0
+                      ? 'cursor-not-allowed border-white/10 bg-white/5 text-slate-500'
+                      : toughBall
+                        ? 'border-rose-300 bg-gradient-to-r from-rose-600/80 via-orange-600/80 to-rose-600/80 text-white shadow-[0_0_16px_rgba(244,63,94,0.55)]'
+                        : 'border-rose-400/35 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <span>🔥</span>
+                    <span>
+                      {toughBall ? 'TOUGH BALL ARMED!' : 'Bowl Tough Ball'}
+                      <span className="ml-1.5 hidden text-[9px] font-semibold opacity-80 sm:inline">
+                        (-4/6 odds, +Wicket • slight Wide/NB risk)
+                      </span>
+                    </span>
+                  </span>
+                  <span className="rounded-md bg-black/35 px-1.5 py-0.5 text-[9px] font-black">
+                    {toughBallsLeft}/{maxToughBalls} left
+                  </span>
+                </button>
+              )}
+
               <button
                 disabled={busy}
                 onClick={handleConfirmBowl}
                 className={`mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-xl py-2 font-display text-xs font-extrabold shadow-lg transition hover:brightness-110 disabled:opacity-50 sm:mt-2 sm:rounded-2xl sm:py-2.5 sm:text-sm ${
                   bowlerIsGod
                     ? 'godarko-foil border border-yellow-300 text-yellow-100'
-                    : 'bg-gradient-to-r from-cyan-400 via-sky-500 to-blue-600 text-slate-950'
+                    : toughBall && toughBallsLeft > 0
+                      ? 'bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 text-white'
+                      : 'bg-gradient-to-r from-cyan-400 via-sky-500 to-blue-600 text-slate-950'
                 }`}
               >
                 {bowlerIsGod ? <Crown className="h-3.5 w-3.5 text-yellow-300" /> : <Lock className="h-3.5 w-3.5" />}
-                {bowlerIsGod ? `DOOMARKO Bowl (${selectedDelivery})` : `Bowl ${selectedDelivery}`}
+                {bowlerIsGod
+                  ? `DOOMARKO Bowl (${selectedDelivery})`
+                  : toughBall && toughBallsLeft > 0
+                    ? `Bowl TOUGH ${selectedDelivery}!`
+                    : `Bowl ${selectedDelivery}`}
               </button>
             </div>
           ) : (
             <div className="glass-dark rounded-2xl border border-amber-400/30 p-2 shadow-2xl sm:rounded-3xl sm:p-3.5">
-              {/* Compact header row */}
-              <div className="mb-1.5 flex items-center justify-between gap-1.5">
+              {/* Compact header row with live Rhythm / Momentum meter */}
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
                 <span className="truncate rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-amber-300 sm:text-[10px]">
                   BAT • {sb.striker?.name}
                 </span>
+                {!strikerIsGod && (
+                  <div className="flex items-center gap-1 rounded-full border border-white/15 bg-black/40 px-2 py-0.5">
+                    <span className="text-[8px] font-black uppercase tracking-wider text-slate-300 sm:text-[9px]">
+                      Rhythm
+                    </span>
+                    <div className="flex items-center gap-0.5">
+                      {Array.from({ length: maxMomentum }).map((_, idx) => (
+                        <span
+                          key={idx}
+                          className={`h-2 w-2.5 rounded-sm transition-all ${
+                            idx < batterMomentum ? MOMENTUM_COLORS[batterMomentum] : 'bg-white/15'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span className={`text-[8px] font-black uppercase sm:text-[9px] ${
+                      batterMomentum >= 3 ? 'text-amber-300' : batterMomentum >= 1 ? 'text-emerald-300' : 'text-slate-300'
+                    }`}>
+                      {MOMENTUM_LABELS[batterMomentum] || 'Fresh'}
+                    </span>
+                  </div>
+                )}
                 {strikerIsGod && (
                   <span className="godarko-foil shrink-0 rounded-full border border-yellow-300 px-2 py-0.5 text-[8px] font-black uppercase text-yellow-100 sm:text-[10px]">
                     ALL SIXES • UNBEATABLE
@@ -684,8 +748,8 @@ export function MatchHUD({
                     })}
                   </div>
 
-                  {/* Shot selector + compact timing bar */}
-                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[1fr_220px]">
+                  {/* Shot selector + Live Run Chances Panel (replaces TimingMeter!) */}
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[1fr_250px]">
                     <div className="grid grid-cols-5 gap-1">
                       {SHOTS.map((s) => {
                         const active = selectedShot === s.id;
@@ -707,13 +771,45 @@ export function MatchHUD({
                       })}
                     </div>
 
-                    <TimingMeter
-                      active={!strikerIsGod && !iAmLocked}
-                      value={lockedTiming ?? 0.5}
-                      locked={lockedTiming !== null}
-                      slowMode={(sb.powerUps?.activeBySlot?.[actorSlot] || []).some((p) => p.id === 'time_extension')}
-                      onChange={(val) => setLockedTiming(val)}
-                    />
+                    {/* Live Probability Breakdown */}
+                    <div className="flex flex-col justify-center rounded-xl border border-white/15 bg-black/45 px-2 py-1.5">
+                      <div className="mb-1 flex items-center justify-between text-[8px] font-black uppercase tracking-wider text-slate-300 sm:text-[9px]">
+                        <span>Run Chances • {selectedShot}</span>
+                        <span className="text-amber-300">
+                          {batterMomentum === 0
+                            ? '1s/2s High'
+                            : batterMomentum >= 3
+                              ? '4/6 Hot! (6 resets)'
+                              : 'Building 4/6 ↑'}
+                        </span>
+                      </div>
+                      {/* Stacked probability bar */}
+                      <div className="mb-1 flex h-2 w-full overflow-hidden rounded-full bg-white/10">
+                        {currentOdds.r6 > 0 && <div className="h-full bg-fuchsia-500 transition-all" style={{ width: `${currentOdds.r6}%` }} />}
+                        {currentOdds.r4 > 0 && <div className="h-full bg-amber-400 transition-all" style={{ width: `${currentOdds.r4}%` }} />}
+                        {currentOdds.r2 > 0 && <div className="h-full bg-sky-400 transition-all" style={{ width: `${currentOdds.r2}%` }} />}
+                        {currentOdds.r1 > 0 && <div className="h-full bg-emerald-400 transition-all" style={{ width: `${currentOdds.r1}%` }} />}
+                        {currentOdds.r0 > 0 && <div className="h-full bg-slate-500 transition-all" style={{ width: `${currentOdds.r0}%` }} />}
+                        {currentOdds.out > 0 && <div className="h-full bg-rose-500 transition-all" style={{ width: `${currentOdds.out}%` }} />}
+                      </div>
+                      {/* Exact integer percentages */}
+                      <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 text-[9px] font-extrabold tabular-nums">
+                        {selectedShot === 'Six' && (
+                          <span className="text-fuchsia-300">6: {currentOdds.r6}%</span>
+                        )}
+                        {selectedShot === 'Four' && (
+                          <span className="text-amber-300">4: {currentOdds.r4}%</span>
+                        )}
+                        {selectedShot !== 'Six' && selectedShot !== 'Defend' && (
+                          <span className="text-sky-300">2: {currentOdds.r2}%</span>
+                        )}
+                        {selectedShot !== 'Six' && (
+                          <span className="text-emerald-300">1: {currentOdds.r1}%</span>
+                        )}
+                        <span className="text-slate-300">{selectedShot === 'Six' ? 'Miss' : '0'}: {currentOdds.r0}%</span>
+                        <span className="text-rose-400">OUT: {currentOdds.out}%</span>
+                      </div>
+                    </div>
                   </div>
                 </>
               )}

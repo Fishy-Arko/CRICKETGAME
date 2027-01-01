@@ -335,6 +335,7 @@ class RoomManager {
             ? {
                 role: 'bowl',
                 delivery: String(payload.delivery || ''),
+                toughBall: Boolean(payload.toughBall),
               }
             : {
                 role: 'bat',

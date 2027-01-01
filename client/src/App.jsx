@@ -158,7 +158,9 @@ export default function App() {
                         ? 'CRACKING FOUR!'
                         : ball.isExtra
                           ? ball.extraType.toUpperCase()
-                          : null;
+                          : ball.toughBall
+                            ? 'TOUGH BALL!'
+                            : null;
 
     setAnimEvent({ triggerId, ball, banner, slowMo: false });
     setLastReplayBall(ball);
