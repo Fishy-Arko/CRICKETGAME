@@ -79,14 +79,20 @@ export function CharacterRig({
       batRotX = 0.35 + Math.sin(beat) * 0.4;
       batRotZ = Math.sin(beat * 0.5) * 0.35;
     } else if (role === 'batsman') {
-      // Athletic ready stance
-      bodyTiltX = 0.13;
-      bodyTiltY = -0.1;
-      rArmX = -0.58;
-      lArmX = -0.52;
-      batRotX = 0.34;
-      lLegX = -0.08;
-      rLegX = 0.08;
+      // Authentic side-on athletic cricket batting stance with live pre-delivery bat tap!
+      const tap = Math.sin(t * 4.6) * 0.045;
+      bodyTiltX = 0.17;
+      bodyTiltY = 0.56;
+      bodyTiltZ = -0.05;
+      bob = -0.04 + Math.abs(Math.sin(t * 2.3)) * 0.025;
+      rArmX = -0.78 + tap;
+      rArmZ = -0.1;
+      lArmX = -0.68 + tap * 0.7;
+      lArmZ = 0.24;
+      batRotX = 0.42 + tap * 1.1;
+      batRotZ = 0.14;
+      lLegX = -0.18;
+      rLegX = 0.14;
 
       if (animState === 'bat_defend') {
         const swing = Math.sin(Math.min(1, p) * Math.PI);
@@ -378,17 +384,30 @@ export function CharacterRig({
     }
   });
 
+  const isGirl = gender === 'F' && !isGodarko && role !== 'umpire';
   const shirt = isGodarko ? '#065f46' : role === 'umpire' ? '#f8fafc' : jerseyColor;
   const trim = isGodarko ? '#facc15' : role === 'umpire' ? '#0f172a' : accentColor;
-  const trouser = isGodarko ? '#0f172a' : role === 'umpire' ? '#1e293b' : '#f1f5f9';
+  // Distinct modern dress codes: Boys wear sleek dark slate/navy trousers w/ side stripe;
+  // Girls wear crisp pleated athletic cricket skort/skirt over matching compression shorts!
+  const trouser = isGodarko
+    ? '#0f172a'
+    : role === 'umpire'
+      ? '#1e293b'
+      : isGirl
+        ? '#1e293b'
+        : '#0f172a';
+  const legSkinOrTight = isGirl ? skinColor : trouser;
+  const sleeveCuffColor = isGodarko ? '#facc15' : trim;
+  const shoeMain = isGodarko ? '#facc15' : isGirl ? '#f8fafc' : '#0f172a';
+  const shoeSole = isGodarko ? '#065f46' : isGirl ? jerseyColor : '#e2e8f0';
   const showPads = role === 'batsman';
 
   return (
     <group ref={rootRef} position={position} rotation={rotation} scale={scale}>
       {/* Ground Contact Shadow (grounds players crisply even in Eco Mode!) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <circleGeometry args={[0.42, 18]} />
-        <meshBasicMaterial color="#020617" transparent opacity={0.28} depthWrite={false} />
+        <circleGeometry args={[0.45, 20]} />
+        <meshBasicMaterial color="#020617" transparent opacity={0.3} depthWrite={false} />
       </mesh>
 
       {/* DOOMARKO Golden-Emerald Ground Aura */}
@@ -407,86 +426,179 @@ export function CharacterRig({
       )}
 
       <group ref={bodyRef}>
-        {/* Rounded Athletic Legs + Sculpted Cricket Pads & Sneakers */}
+        {/* Sculpted Two-Part Athletic Legs + Knee Pads + Crew Socks + Cricket Spikes */}
         {[
-          { ref: leftLegRef, x: -0.135 },
-          { ref: rightLegRef, x: 0.135 },
-        ].map(({ ref, x }, legIdx) => (
+          { ref: leftLegRef, x: -0.135, side: -1 },
+          { ref: rightLegRef, x: 0.135, side: 1 },
+        ].map(({ ref, x, side }, legIdx) => (
           <group key={legIdx} ref={ref} position={[x, 0.72, 0]}>
-            <mesh position={[0, -0.32, 0]} castShadow>
-              <cylinderGeometry args={[0.095, 0.088, 0.64, 12]} />
-              <meshStandardMaterial color={trouser} roughness={0.62} />
+            {/* Upper thigh (boys: tailored trouser w/ side piping; girls: compression short) */}
+            <mesh position={[0, -0.16, 0]} castShadow>
+              <cylinderGeometry args={[0.105, 0.092, 0.34, 14]} />
+              <meshStandardMaterial color={trouser} roughness={0.56} />
             </mesh>
-            {/* Sculpted Batting Pads with straps */}
-            {showPads && (
-              <group position={[0, -0.33, 0.075]}>
-                <mesh castShadow>
-                  <boxGeometry args={[0.19, 0.56, 0.11]} />
-                  <meshStandardMaterial color={isGodarko ? '#1e293b' : '#f8fafc'} roughness={0.42} />
+            {/* Boys side trouser piping stripe */}
+            {!isGirl && !isGodarko && role !== 'umpire' && (
+              <mesh position={[side * 0.092, -0.32, 0]}>
+                <boxGeometry args={[0.018, 0.6, 0.032]} />
+                <meshStandardMaterial color={trim} roughness={0.4} />
+              </mesh>
+            )}
+            {/* Lower leg (boys: trouser continuation; girls: bare athletic leg above crew sock!) */}
+            <mesh position={[0, -0.44, 0]} castShadow>
+              <cylinderGeometry args={[0.088, 0.072, 0.32, 14]} />
+              <meshStandardMaterial color={legSkinOrTight} roughness={isGirl ? 0.52 : 0.58} />
+            </mesh>
+            {/* High sporty white crew sock + team accent band */}
+            {role !== 'umpire' && !isGodarko && (
+              <group position={[0, -0.54, 0]}>
+                <mesh>
+                  <cylinderGeometry args={[0.078, 0.072, 0.18, 12]} />
+                  <meshStandardMaterial color="#f8fafc" roughness={0.62} />
                 </mesh>
-                {[-0.14, 0.02, 0.18].map((sy, si) => (
-                  <mesh key={si} position={[0, sy, 0.056]}>
-                    <boxGeometry args={[0.195, 0.032, 0.015]} />
-                    <meshStandardMaterial color={trim} roughness={0.4} />
+                <mesh position={[0, 0.075, 0]}>
+                  <cylinderGeometry args={[0.08, 0.079, 0.032, 12]} />
+                  <meshStandardMaterial color={isGirl ? jerseyColor : trim} roughness={0.42} />
+                </mesh>
+              </group>
+            )}
+
+            {/* Contoured Sculpted Batting Pads with Knee Roll & 3 Straps */}
+            {showPads && (
+              <group position={[0, -0.32, 0.072]}>
+                <mesh castShadow>
+                  <cylinderGeometry args={[0.105, 0.09, 0.56, 12, 1, false, -Math.PI * 0.5, Math.PI]} />
+                  <meshStandardMaterial color={isGodarko ? '#1e293b' : '#f8fafc'} roughness={0.38} />
+                </mesh>
+                {/* Raised knee roll bolster */}
+                <mesh position={[0, 0.12, 0.068]} rotation={[0, 0, Math.PI / 2]}>
+                  <capsuleGeometry args={[0.036, 0.13, 6, 10]} />
+                  <meshStandardMaterial color={isGodarko ? '#0f172a' : '#e2e8f0'} roughness={0.35} />
+                </mesh>
+                {[-0.14, 0.0, 0.22].map((sy, si) => (
+                  <mesh key={si} position={[0, sy, 0.055]}>
+                    <boxGeometry args={[0.195, 0.028, 0.022]} />
+                    <meshStandardMaterial color={trim} roughness={0.38} />
                   </mesh>
                 ))}
               </group>
             )}
-            {/* Sneaker + accent sole */}
-            <mesh position={[0, -0.66, 0.05]} castShadow>
-              <boxGeometry args={[0.19, 0.11, 0.31]} />
-              <meshStandardMaterial color={isGodarko ? '#facc15' : '#0f172a'} roughness={0.45} />
+
+            {/* Sculpted Athletic Cricket Spike Shoe */}
+            <mesh position={[0, -0.655, 0.04]} castShadow>
+              <boxGeometry args={[0.165, 0.095, 0.27]} />
+              <meshStandardMaterial color={shoeMain} roughness={0.42} />
             </mesh>
-            <mesh position={[0, -0.71, 0.05]}>
-              <boxGeometry args={[0.2, 0.035, 0.32]} />
-              <meshStandardMaterial color={isGodarko ? '#065f46' : '#e2e8f0'} roughness={0.6} />
+            {/* Rounded toe box */}
+            <mesh position={[0, -0.665, 0.16]} castShadow>
+              <sphereGeometry args={[0.082, 10, 8]} />
+              <meshStandardMaterial color={shoeMain} roughness={0.38} />
+            </mesh>
+            {/* Contrast lace stripe */}
+            <mesh position={[0, -0.605, 0.08]} rotation={[0.25, 0, 0]}>
+              <boxGeometry args={[0.09, 0.015, 0.11]} />
+              <meshStandardMaterial color={trim} roughness={0.4} />
+            </mesh>
+            {/* Cushion midsole */}
+            <mesh position={[0, -0.705, 0.055]}>
+              <boxGeometry args={[0.18, 0.036, 0.32]} />
+              <meshStandardMaterial color={shoeSole} roughness={0.55} />
             </mesh>
           </group>
         ))}
 
-        {/* Tapered Athletic Torso */}
-        <mesh position={[0, 1.12, 0]} castShadow>
-          <cylinderGeometry args={[0.28, 0.22, 0.72, 14]} />
+        {/* GIRLS Dress Code: Pleated Athletic Cricket Skirt / Skort with Accent Hem! */}
+        {isGirl && (
+          <group position={[0, 0.72, 0]}>
+            <mesh position={[0, -0.04, 0]} castShadow>
+              <cylinderGeometry args={[0.215, 0.34, 0.33, 18]} />
+              <meshStandardMaterial color={jerseyColor} roughness={0.48} />
+            </mesh>
+            <mesh position={[0, -0.19, 0]}>
+              <cylinderGeometry args={[0.332, 0.346, 0.04, 18]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.42} />
+            </mesh>
+            <mesh position={[0, -0.145, 0]}>
+              <cylinderGeometry args={[0.312, 0.322, 0.025, 18]} />
+              <meshStandardMaterial color={trim} roughness={0.4} />
+            </mesh>
+          </group>
+        )}
+
+        {/* Pelvis / Hip block for natural athletic silhouette */}
+        <mesh position={[0, 0.78, 0]} castShadow>
+          <cylinderGeometry args={[isGirl ? 0.21 : 0.225, isGirl ? 0.22 : 0.215, 0.18, 14]} />
+          <meshStandardMaterial color={isGirl ? jerseyColor : trouser} roughness={0.52} />
+        </mesh>
+
+        {/* Sculpted Upper Athletic Torso (broader shoulders for boys, fitted waist for girls) */}
+        <mesh position={[0, 1.15, 0]} castShadow>
+          <cylinderGeometry args={[isGirl ? 0.255 : 0.29, isGirl ? 0.195 : 0.215, 0.62, 16]} />
           <meshStandardMaterial
             color={shirt}
-            roughness={0.48}
-            metalness={isGodarko ? 0.32 : 0.08}
+            roughness={0.46}
+            metalness={isGodarko ? 0.35 : 0.08}
             emissive={isGodarko ? '#064e3b' : '#000000'}
-            emissiveIntensity={isGodarko ? 0.4 : 0}
+            emissiveIntensity={isGodarko ? 0.42 : 0}
           />
         </mesh>
-        {/* Jersey Chest Accent Band */}
-        <mesh position={[0, 1.17, 0.01]}>
-          <cylinderGeometry args={[0.275, 0.26, 0.13, 14]} />
-          <meshStandardMaterial color={trim} roughness={0.38} metalness={isGodarko ? 0.65 : 0.12} />
+
+        {/* Classic Cricket Polo V-Stripe / Chest Band OR Umpire Tie */}
+        {role === 'umpire' ? (
+          <group position={[0, 1.18, 0.24]}>
+            <mesh>
+              <boxGeometry args={[0.055, 0.36, 0.02]} />
+              <meshStandardMaterial color="#0f172a" roughness={0.5} />
+            </mesh>
+            {[-0.08, 0.06, -0.2].map((by, bi) => (
+              <mesh key={bi} position={[0.07, by, 0]}>
+                <sphereGeometry args={[0.016, 8, 8]} />
+                <meshStandardMaterial color="#334155" />
+              </mesh>
+            ))}
+          </group>
+        ) : (
+          <>
+            <mesh position={[0, 1.24, 0.008]}>
+              <cylinderGeometry args={[isGirl ? 0.256 : 0.288, isGirl ? 0.242 : 0.275, 0.11, 16]} />
+              <meshStandardMaterial color={trim} roughness={0.36} metalness={isGodarko ? 0.68 : 0.14} />
+            </mesh>
+            {/* Team crest badge on left chest */}
+            <mesh position={[-0.12, 1.29, 0.248]}>
+              <circleGeometry args={[0.042, 12]} />
+              <meshStandardMaterial color={isGodarko ? '#facc15' : '#f8fafc'} roughness={0.3} />
+            </mesh>
+          </>
+        )}
+
+        {/* Belt / Athletic Waistband */}
+        <mesh position={[0, 0.85, 0]}>
+          <cylinderGeometry args={[isGirl ? 0.205 : 0.222, isGirl ? 0.205 : 0.222, 0.055, 14]} />
+          <meshStandardMaterial color={isGodarko ? '#facc15' : isGirl ? trim : '#0f172a'} roughness={0.42} />
         </mesh>
-        {/* Belt / Waistband */}
-        <mesh position={[0, 0.78, 0]}>
-          <cylinderGeometry args={[0.225, 0.225, 0.06, 12]} />
-          <meshStandardMaterial color={isGodarko ? '#facc15' : '#0f172a'} roughness={0.45} />
-        </mesh>
-        {/* Jersey Collar + Neck */}
+
+        {/* Neck + Crisp Turned Polo Collar */}
         <mesh position={[0, 1.5, 0]}>
-          <cylinderGeometry args={[0.095, 0.115, 0.13, 12]} />
-          <meshStandardMaterial color={isGodarko ? '#475569' : skinColor} roughness={0.55} />
+          <cylinderGeometry args={[0.088, 0.108, 0.15, 12]} />
+          <meshStandardMaterial color={isGodarko ? '#475569' : skinColor} roughness={0.52} />
         </mesh>
-        <mesh position={[0, 1.47, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.13, 0.025, 8, 16]} />
-          <meshStandardMaterial color={trim} roughness={0.4} />
+        <mesh position={[0, 1.465, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.125, 0.028, 8, 18]} />
+          <meshStandardMaterial color={trim} roughness={0.38} />
         </mesh>
 
         {/* Shoulder Pauldrons for DOOMARKO */}
         {isGodarko &&
-          [-0.29, 0.29].map((px, i) => (
+          [-0.31, 0.31].map((px, i) => (
             <mesh key={i} position={[px, 1.4, 0]} castShadow>
-              <sphereGeometry args={[0.125, 12, 10]} />
-              <meshStandardMaterial color="#facc15" metalness={0.85} roughness={0.22} />
+              <sphereGeometry args={[0.135, 14, 10]} />
+              <meshStandardMaterial color="#facc15" metalness={0.88} roughness={0.2} />
             </mesh>
           ))}
 
         {/* Crisp Back Jersey Number Plaque */}
         {jerseyNumber !== null && !isGodarko && role !== 'spectator' && role !== 'umpire' && (
-          <group position={[0, 1.15, -0.245]}>
+          <group position={[0, 1.18, -0.245]}>
             <mesh>
               <boxGeometry args={[0.22, 0.22, 0.015]} />
               <meshStandardMaterial color={trim} roughness={0.4} />
@@ -518,30 +630,62 @@ export function CharacterRig({
           </group>
         )}
 
-        {/* Head */}
-        <mesh position={[0, 1.72, 0]} castShadow>
-          <sphereGeometry args={[0.225, 20, 20]} />
+        {/* Head with subtle jaw proportions & ears */}
+        <mesh position={[0, 1.72, 0]} scale={[0.96, 1.04, 1.0]} castShadow>
+          <sphereGeometry args={[0.215, 22, 22]} />
           <meshStandardMaterial
             color={isGodarko ? '#64748b' : skinColor}
             metalness={isGodarko ? 0.85 : 0}
-            roughness={isGodarko ? 0.22 : 0.56}
+            roughness={isGodarko ? 0.22 : 0.54}
           />
         </mesh>
-
-        {/* Expressive Eyes & Smile for regular classmates */}
         {!isGodarko && role !== 'spectator' && (
-          <group position={[0, 1.71, 0.205]}>
-            <mesh position={[-0.07, 0.02, 0]}>
-              <sphereGeometry args={[0.022, 8, 8]} />
-              <meshBasicMaterial color="#0f172a" />
+          <>
+            <mesh position={[-0.205, 1.71, -0.01]}>
+              <sphereGeometry args={[0.042, 8, 8]} />
+              <meshStandardMaterial color={skinColor} roughness={0.55} />
             </mesh>
-            <mesh position={[0.07, 0.02, 0]}>
-              <sphereGeometry args={[0.022, 8, 8]} />
-              <meshBasicMaterial color="#0f172a" />
+            <mesh position={[0.205, 1.71, -0.01]}>
+              <sphereGeometry args={[0.042, 8, 8]} />
+              <meshStandardMaterial color={skinColor} roughness={0.55} />
             </mesh>
-            <mesh position={[0, -0.06, 0]}>
-              <boxGeometry args={[0.075, 0.016, 0.01]} />
-              <meshBasicMaterial color="#7c2d12" />
+          </>
+        )}
+
+        {/* Realistic Expressive Face: Brows, Sclera+Iris Eyes, Nose Bridge & Smile */}
+        {!isGodarko && role !== 'spectator' && (
+          <group position={[0, 1.715, 0.196]}>
+            {/* Eyebrows */}
+            <mesh position={[-0.068, 0.064, 0.004]} rotation={[0, 0, isGirl ? 0.08 : -0.04]}>
+              <boxGeometry args={[0.062, 0.012, 0.01]} />
+              <meshBasicMaterial color={hairColor} />
+            </mesh>
+            <mesh position={[0.068, 0.064, 0.004]} rotation={[0, 0, isGirl ? -0.08 : 0.04]}>
+              <boxGeometry args={[0.062, 0.012, 0.01]} />
+              <meshBasicMaterial color={hairColor} />
+            </mesh>
+            {/* Left & Right Eyes (white sclera + dark iris) */}
+            {[-0.068, 0.068].map((ex, ei) => (
+              <group key={ei} position={[ex, 0.024, 0]}>
+                <mesh>
+                  <sphereGeometry args={[0.024, 10, 10]} />
+                  <meshBasicMaterial color="#ffffff" />
+                </mesh>
+                <mesh position={[0, 0, 0.016]}>
+                  <sphereGeometry args={[0.013, 8, 8]} />
+                  <meshBasicMaterial color="#0f172a" />
+                </mesh>
+              </group>
+            ))}
+            {/* Subtle nose bridge */}
+            <mesh position={[0, -0.018, 0.018]}>
+              <sphereGeometry args={[0.022, 8, 8]} />
+              <meshStandardMaterial color={skinColor} roughness={0.55} />
+            </mesh>
+            {/* Natural smile */}
+            <mesh position={[0, -0.072, -0.002]}>
+              <boxGeometry args={[0.068, 0.015, 0.01]} />
+              <meshBasicMaterial color={isGirl ? '#be123c' : '#7c2d12'} />
             </mesh>
           </group>
         )}
@@ -568,55 +712,101 @@ export function CharacterRig({
           </group>
         )}
 
-        {/* Cricket Helmet with Brim & Grille (for Batsmen) OR Hair / Cap */}
+        {/* Cricket Helmet with Curved Brim & Multi-Bar Wire Grille (Batsmen) OR Sporty Cap / Hair */}
         {role === 'batsman' && !isGodarko ? (
           <group position={[0, 1.78, 0]}>
             <mesh castShadow>
-              <sphereGeometry args={[0.245, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
-              <meshStandardMaterial color={jerseyColor} roughness={0.26} metalness={0.38} />
+              <sphereGeometry args={[0.24, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
+              <meshStandardMaterial color={jerseyColor} roughness={0.24} metalness={0.4} />
+            </mesh>
+            {/* Helmet center ridge stripe */}
+            <mesh position={[0, 0.14, -0.02]}>
+              <boxGeometry args={[0.055, 0.14, 0.34]} />
+              <meshStandardMaterial color={trim} roughness={0.3} />
             </mesh>
             {/* Helmet brim peak */}
-            <mesh position={[0, -0.02, 0.21]} rotation={[0.15, 0, 0]}>
-              <boxGeometry args={[0.28, 0.03, 0.16]} />
-              <meshStandardMaterial color="#0f172a" roughness={0.35} />
+            <mesh position={[0, -0.022, 0.215]} rotation={[0.16, 0, 0]}>
+              <boxGeometry args={[0.27, 0.026, 0.16]} />
+              <meshStandardMaterial color="#0f172a" roughness={0.32} />
             </mesh>
-            {/* Metallic face grille */}
-            <mesh position={[0, -0.08, 0.24]} rotation={[0.18, 0, 0]}>
-              <boxGeometry args={[0.25, 0.095, 0.04]} />
-              <meshStandardMaterial color="#334155" metalness={0.85} roughness={0.25} />
-            </mesh>
+            {/* Multi-bar metallic wire face grille */}
+            <group position={[0, -0.095, 0.238]} rotation={[0.16, 0, 0]}>
+              <mesh position={[0, 0.03, 0]}>
+                <boxGeometry args={[0.25, 0.012, 0.016]} />
+                <meshStandardMaterial color="#475569" metalness={0.88} roughness={0.22} />
+              </mesh>
+              <mesh position={[0, 0, 0]}>
+                <boxGeometry args={[0.25, 0.012, 0.016]} />
+                <meshStandardMaterial color="#475569" metalness={0.88} roughness={0.22} />
+              </mesh>
+              <mesh position={[0, -0.03, 0]}>
+                <boxGeometry args={[0.24, 0.014, 0.016]} />
+                <meshStandardMaterial color="#475569" metalness={0.88} roughness={0.22} />
+              </mesh>
+              {[-0.09, -0.03, 0.03, 0.09].map((gx, gi) => (
+                <mesh key={gi} position={[gx, 0, 0]}>
+                  <boxGeometry args={[0.01, 0.075, 0.014]} />
+                  <meshStandardMaterial color="#334155" metalness={0.88} roughness={0.22} />
+                </mesh>
+              ))}
+            </group>
           </group>
         ) : (
-          <mesh position={[0, 1.81, -0.02]} castShadow>
-            <sphereGeometry args={[0.238, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
-            <meshStandardMaterial color={isGodarko ? '#064e3b' : hairColor} roughness={0.72} />
-          </mesh>
+          <group position={[0, 1.81, -0.02]}>
+            <mesh castShadow>
+              <sphereGeometry args={[0.232, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
+              <meshStandardMaterial color={isGodarko ? '#064e3b' : hairColor} roughness={0.7} />
+            </mesh>
+            {/* Sporty team cap for boys bowling/fielding; stylish headband for girls! */}
+            {!isGodarko && role !== 'umpire' && role !== 'spectator' && !isGirl && (
+              <group position={[0, 0.025, 0.02]}>
+                <mesh>
+                  <sphereGeometry args={[0.238, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.48]} />
+                  <meshStandardMaterial color={jerseyColor} roughness={0.42} />
+                </mesh>
+                <mesh position={[0, -0.015, 0.22]} rotation={[0.14, 0, 0]}>
+                  <boxGeometry args={[0.23, 0.022, 0.15]} />
+                  <meshStandardMaterial color={trim} roughness={0.4} />
+                </mesh>
+              </group>
+            )}
+            {isGirl && (
+              <mesh position={[0, -0.015, 0.02]} rotation={[Math.PI / 2 - 0.12, 0, 0]}>
+                <torusGeometry args={[0.215, 0.022, 8, 22]} />
+                <meshStandardMaterial color={trim} roughness={0.35} />
+              </mesh>
+            )}
+          </group>
         )}
 
-        {/* Swaying 3D Ponytail / Hair Ribbon for Girls */}
-        {gender === 'F' && !isGodarko && (
-          <group ref={ponytailRef} position={[0, 1.78, -0.25]}>
-            <mesh rotation={[0.48, 0, 0]} castShadow>
-              <coneGeometry args={[0.105, 0.38, 10]} />
-              <meshStandardMaterial color={hairColor} roughness={0.68} />
+        {/* Swaying High 3D Ponytail + Ribbon Scrunchie for Girls */}
+        {isGirl && (
+          <group ref={ponytailRef} position={[0, 1.79, -0.235]}>
+            <mesh rotation={[0.52, 0, 0]} castShadow>
+              <coneGeometry args={[0.11, 0.42, 12]} />
+              <meshStandardMaterial color={hairColor} roughness={0.62} />
             </mesh>
-            <mesh position={[0, 0.11, 0.02]}>
-              <torusGeometry args={[0.068, 0.024, 8, 14]} />
-              <meshStandardMaterial color={accentColor} />
+            <mesh position={[0, 0.11, 0.025]}>
+              <torusGeometry args={[0.072, 0.028, 8, 16]} />
+              <meshStandardMaterial color={trim} roughness={0.35} />
             </mesh>
           </group>
         )}
 
-        {/* Umpire Classic Brim Hat */}
+        {/* Umpire Classic Wide-Brim Hat */}
         {role === 'umpire' && (
           <group position={[0, 1.94, 0]}>
             <mesh>
-              <cylinderGeometry args={[0.35, 0.35, 0.035, 20]} />
-              <meshStandardMaterial color="#0f172a" roughness={0.6} />
+              <cylinderGeometry args={[0.36, 0.36, 0.032, 22]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.55} />
             </mesh>
             <mesh position={[0, 0.06, 0]}>
-              <cylinderGeometry args={[0.18, 0.21, 0.1, 16]} />
-              <meshStandardMaterial color="#0f172a" roughness={0.6} />
+              <cylinderGeometry args={[0.185, 0.21, 0.11, 18]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.55} />
+            </mesh>
+            <mesh position={[0, 0.025, 0]}>
+              <cylinderGeometry args={[0.205, 0.21, 0.028, 18]} />
+              <meshStandardMaterial color="#0f172a" roughness={0.5} />
             </mesh>
           </group>
         )}
@@ -640,52 +830,89 @@ export function CharacterRig({
           </group>
         )}
 
-        {/* Rounded Left Arm + Shoulder Cap + Glove */}
-        <group ref={leftArmRef} position={[-0.33, 1.38, 0]}>
+        {/* Two-Segment Realistic Left Arm: Half-Sleeve + Skin Forearm + Wristband + Glove */}
+        <group ref={leftArmRef} position={[isGirl ? -0.30 : -0.34, 1.38, 0]}>
           <mesh position={[0, -0.02, 0]}>
-            <sphereGeometry args={[0.095, 10, 10]} />
-            <meshStandardMaterial color={shirt} roughness={0.5} />
+            <sphereGeometry args={[0.095, 12, 10]} />
+            <meshStandardMaterial color={shirt} roughness={0.48} />
           </mesh>
-          <mesh position={[0, -0.27, 0]} castShadow>
-            <cylinderGeometry args={[0.072, 0.064, 0.54, 10]} />
-            <meshStandardMaterial color={shirt} roughness={0.5} />
+          {/* Half sleeve */}
+          <mesh position={[0, -0.14, 0]} castShadow>
+            <cylinderGeometry args={[0.078, 0.074, 0.24, 12]} />
+            <meshStandardMaterial color={shirt} roughness={0.48} />
           </mesh>
-          <mesh position={[0, -0.56, 0]}>
-            <sphereGeometry args={[0.088, 12, 12]} />
-            <meshStandardMaterial color={showPads ? '#f8fafc' : isGodarko ? '#facc15' : skinColor} roughness={0.45} />
+          {/* Sleeve cuff trim */}
+          <mesh position={[0, -0.25, 0]}>
+            <cylinderGeometry args={[0.077, 0.076, 0.032, 12]} />
+            <meshStandardMaterial color={sleeveCuffColor} roughness={0.38} />
+          </mesh>
+          {/* Forearm (bare skin for boys/girls cricket kit; coated for Umpire/DOOMARKO) */}
+          <mesh position={[0, -0.39, 0]} castShadow>
+            <cylinderGeometry args={[0.064, 0.056, 0.28, 12]} />
+            <meshStandardMaterial color={role === 'umpire' ? shirt : isGodarko ? '#334155' : skinColor} roughness={0.5} />
+          </mesh>
+          {/* Sporty wristband */}
+          {role !== 'umpire' && !isGodarko && (
+            <mesh position={[0, -0.495, 0]}>
+              <cylinderGeometry args={[0.062, 0.06, 0.045, 10]} />
+              <meshStandardMaterial color={trim} roughness={0.4} />
+            </mesh>
+          )}
+          {/* Shaped glove / hand */}
+          <mesh position={[0, -0.56, 0.015]}>
+            <boxGeometry args={[0.105, 0.12, 0.095]} />
+            <meshStandardMaterial color={showPads ? '#f8fafc' : isGodarko ? '#facc15' : skinColor} roughness={0.42} />
           </mesh>
         </group>
 
-        {/* Rounded Right Arm + Shoulder Cap + Glove + Bat */}
-        <group ref={rightArmRef} position={[0.33, 1.38, 0]}>
+        {/* Two-Segment Realistic Right Arm: Half-Sleeve + Skin Forearm + Wristband + Glove + Classic Willow Bat */}
+        <group ref={rightArmRef} position={[isGirl ? 0.30 : 0.34, 1.38, 0]}>
           <mesh position={[0, -0.02, 0]}>
-            <sphereGeometry args={[0.095, 10, 10]} />
-            <meshStandardMaterial color={shirt} roughness={0.5} />
+            <sphereGeometry args={[0.095, 12, 10]} />
+            <meshStandardMaterial color={shirt} roughness={0.48} />
           </mesh>
-          <mesh position={[0, -0.27, 0]} castShadow>
-            <cylinderGeometry args={[0.072, 0.064, 0.54, 10]} />
-            <meshStandardMaterial color={shirt} roughness={0.5} />
+          <mesh position={[0, -0.14, 0]} castShadow>
+            <cylinderGeometry args={[0.078, 0.074, 0.24, 12]} />
+            <meshStandardMaterial color={shirt} roughness={0.48} />
           </mesh>
-          <mesh position={[0, -0.56, 0]}>
-            <sphereGeometry args={[0.088, 12, 12]} />
-            <meshStandardMaterial color={showPads ? '#f8fafc' : isGodarko ? '#facc15' : skinColor} roughness={0.45} />
+          <mesh position={[0, -0.25, 0]}>
+            <cylinderGeometry args={[0.077, 0.076, 0.032, 12]} />
+            <meshStandardMaterial color={sleeveCuffColor} roughness={0.38} />
+          </mesh>
+          <mesh position={[0, -0.39, 0]} castShadow>
+            <cylinderGeometry args={[0.064, 0.056, 0.28, 12]} />
+            <meshStandardMaterial color={role === 'umpire' ? shirt : isGodarko ? '#334155' : skinColor} roughness={0.5} />
+          </mesh>
+          {role !== 'umpire' && !isGodarko && (
+            <mesh position={[0, -0.495, 0]}>
+              <cylinderGeometry args={[0.062, 0.06, 0.045, 10]} />
+              <meshStandardMaterial color={trim} roughness={0.4} />
+            </mesh>
+          )}
+          <mesh position={[0, -0.56, 0.015]}>
+            <boxGeometry args={[0.105, 0.12, 0.095]} />
+            <meshStandardMaterial color={showPads ? '#f8fafc' : isGodarko ? '#facc15' : skinColor} roughness={0.42} />
           </mesh>
 
           {role === 'batsman' && (
             <group ref={batRef} position={[-0.14, -0.58, 0.18]}>
-              {/* Bat handle */}
+              {/* Bat handle + rubber grip band */}
               <mesh position={[0, -0.18, 0]} castShadow>
-                <cylinderGeometry args={[0.028, 0.028, 0.36, 10]} />
-                <meshStandardMaterial color={isGodarko ? '#facc15' : '#111827'} roughness={0.4} />
+                <cylinderGeometry args={[0.028, 0.028, 0.36, 12]} />
+                <meshStandardMaterial color={isGodarko ? '#facc15' : '#111827'} roughness={0.42} />
+              </mesh>
+              <mesh position={[0, -0.12, 0]}>
+                <cylinderGeometry args={[0.031, 0.031, 0.08, 12]} />
+                <meshStandardMaterial color={trim} roughness={0.4} />
               </mesh>
               {/* Bat shoulder splice */}
               <mesh position={[0, -0.37, 0]}>
-                <boxGeometry args={[0.13, 0.09, 0.05]} />
+                <boxGeometry args={[0.135, 0.09, 0.052]} />
                 <meshStandardMaterial color="#b45309" roughness={0.5} />
               </mesh>
-              {/* Bat blade */}
+              {/* Bat blade + spine ridge + toe guard */}
               <mesh position={[0, -0.74, 0]} castShadow>
-                <boxGeometry args={[0.165, 0.78, 0.058]} />
+                <boxGeometry args={[0.168, 0.78, 0.056]} />
                 {(() => {
                   const sk = isGodarko
                     ? { color: '#facc15', emissive: '#10b981', emissiveIntensity: 0.35, metalness: 0.85, roughness: 0.16 }
@@ -700,6 +927,16 @@ export function CharacterRig({
                     />
                   );
                 })()}
+              </mesh>
+              {/* Sculpted spine ridge down back of blade */}
+              <mesh position={[0, -0.74, -0.032]}>
+                <boxGeometry args={[0.06, 0.72, 0.024]} />
+                <meshStandardMaterial color={isGodarko ? '#eab308' : '#d97706'} roughness={0.42} />
+              </mesh>
+              {/* Rubber toe guard */}
+              <mesh position={[0, -1.125, 0]}>
+                <boxGeometry args={[0.172, 0.038, 0.06]} />
+                <meshStandardMaterial color="#0f172a" roughness={0.65} />
               </mesh>
 
               {/* Dynamic Bat-Swing Motion Arc Trail */}

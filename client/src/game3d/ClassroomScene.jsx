@@ -1746,6 +1746,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
                 jerseyColor={bowlTeamColor}
                 accentColor="#f8fafc"
                 skinColor="#e0ac69"
+                gender={match?.players?.[sb?.bowlingTeamSlot]?.squad?.[1]?.gender || 'M'}
                 animState={
                   bowlDance
                     ? 'dance'
@@ -1769,6 +1770,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
                 jerseyColor={bowlTeamColor}
                 accentColor="#cbd5e1"
                 skinColor={skinPalette[0]}
+                gender={match?.players?.[sb?.bowlingTeamSlot]?.squad?.[2]?.gender || 'F'}
                 scale={0.92}
                 animState={
                   bowlDance
@@ -1795,6 +1797,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
                     jerseyColor={bowlTeamColor}
                     accentColor="#cbd5e1"
                     skinColor={skinPalette[(idx + 1) % skinPalette.length]}
+                    gender={match?.players?.[sb?.bowlingTeamSlot]?.squad?.[(idx + 3) % (match?.players?.[sb?.bowlingTeamSlot]?.squad?.length || 1)]?.gender || (idx % 2 === 0 ? 'M' : 'F')}
                     scale={0.92}
                     animState={
                       bowlDance
