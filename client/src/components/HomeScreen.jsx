@@ -1,5 +1,5 @@
-import React from 'react';
-import { BookOpen, CalendarCheck, Crown, Gavel, Globe, Music, Play, ShoppingBag, Swords, Target, Trophy, Users, ArrowRight } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { BookOpen, CalendarCheck, Crown, Gavel, Globe, Music, Play, RectangleHorizontal, ShoppingBag, Smartphone, Swords, Target, Trophy, Users, ArrowRight } from 'lucide-react';
 
 const TEAM_EMBLEMS = ['🦁', '⚡', '🔥', '👑', '🦅', '🎯', '🛡️', '🏆'];
 
@@ -23,8 +23,22 @@ export function HomeScreen({
   onInstallApp,
   musicOn = false,
   onToggleMusic,
+  onSetOrientation,
   onNavigate,
 }) {
+  const [isLandscape, setIsLandscape] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth > window.innerHeight : false
+  );
+
+  useEffect(() => {
+    const sync = () => setIsLandscape(window.innerWidth > window.innerHeight);
+    window.addEventListener('resize', sync);
+    window.addEventListener('orientationchange', sync);
+    return () => {
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('orientationchange', sync);
+    };
+  }, []);
   const ready = teamName.trim().length > 0;
   const activeCup = profile?.tournament?.active ? profile.tournament : null;
   const nextRoundNum = activeCup ? Math.max(1, Math.min(3, Number(activeCup.round) || 1)) : 1;
@@ -288,6 +302,38 @@ export function HomeScreen({
               <Music className="h-3.5 w-3.5" />
               {musicOn ? 'Music ON' : 'Music'}
             </button>
+          )}
+          {onSetOrientation && (
+            <div
+              role="group"
+              aria-label="Screen orientation"
+              className="glass-dark inline-flex items-center gap-0.5 rounded-xl p-0.5 sm:p-1"
+            >
+              <button
+                type="button"
+                onClick={() => onSetOrientation('portrait')}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold transition sm:px-2.5 sm:py-1 sm:text-xs ${
+                  !isLandscape
+                    ? 'bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 shadow'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                Portrait
+              </button>
+              <button
+                type="button"
+                onClick={() => onSetOrientation('landscape')}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold transition sm:px-2.5 sm:py-1 sm:text-xs ${
+                  isLandscape
+                    ? 'bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 shadow'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <RectangleHorizontal className="h-3.5 w-3.5" />
+                Landscape
+              </button>
+            </div>
           )}
         </div>
       </div>

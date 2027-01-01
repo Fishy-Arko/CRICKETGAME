@@ -8,21 +8,32 @@ import { Maximize2, Smartphone } from 'lucide-react';
  */
 export function RotateOverlay() {
   const [show, setShow] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState(() => localStorage.getItem('cricket_pref_orientation') === 'portrait');
 
   useEffect(() => {
     const check = () => {
       const w = window.innerWidth || 0;
       const h = window.innerHeight || 0;
       const isTouch = window.matchMedia?.('(pointer: coarse)').matches || w < 900;
+      if (localStorage.getItem('cricket_pref_orientation') === 'portrait') {
+        setShow(false);
+        return;
+      }
       setShow(isTouch && w > 0 && w < 820 && h > w);
+    };
+    const onPrefChange = () => {
+      const pref = localStorage.getItem('cricket_pref_orientation');
+      setDismissed(pref === 'portrait');
+      check();
     };
     check();
     window.addEventListener('resize', check);
     window.addEventListener('orientationchange', check);
+    window.addEventListener('cricket-orientation-pref', onPrefChange);
     return () => {
       window.removeEventListener('resize', check);
       window.removeEventListener('orientationchange', check);
+      window.removeEventListener('cricket-orientation-pref', onPrefChange);
     };
   }, []);
 
@@ -64,7 +75,10 @@ export function RotateOverlay() {
         </button>
         <button
           type="button"
-          onClick={() => setDismissed(true)}
+          onClick={() => {
+            localStorage.setItem('cricket_pref_orientation', 'portrait');
+            setDismissed(true);
+          }}
           className="rounded-xl border border-white/15 bg-white/5 py-2 text-xs font-bold text-slate-300 hover:bg-white/10"
         >
           Continue in Portrait

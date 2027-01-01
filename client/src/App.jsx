@@ -347,6 +347,53 @@ export default function App() {
     };
   }, []);
 
+  const handleToggleOrientation = useCallback(async (mode) => {
+    soundEngine.click();
+    localStorage.setItem('cricket_pref_orientation', mode);
+    window.dispatchEvent(new Event('cricket-orientation-pref'));
+
+    if (mode === 'landscape') {
+      try {
+        const el = document.documentElement;
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+          if (el.requestFullscreen) await el.requestFullscreen();
+          else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+        }
+        if (window.screen?.orientation?.lock) {
+          await window.screen.orientation.lock('landscape');
+          showQuickToast('Switched to Landscape Mode!');
+          return;
+        }
+      } catch {
+        // Fallback hint when browser restricts programmatic lock (e.g. iOS Safari or desktop)
+      }
+      showQuickToast('Rotate your phone sideways for Landscape Mode!');
+      return;
+    }
+
+    // Portrait mode
+    try {
+      if (window.screen?.orientation?.lock) {
+        await window.screen.orientation.lock('portrait');
+      } else {
+        window.screen?.orientation?.unlock?.();
+      }
+      if (document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen();
+      } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+        await document.webkitExitFullscreen();
+      }
+      showQuickToast('Switched to Portrait Mode!');
+      return;
+    } catch {
+      try {
+        window.screen?.orientation?.unlock?.();
+        if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();
+      } catch {}
+    }
+    showQuickToast('Rotate your phone upright for Portrait Mode!');
+  }, [showQuickToast]);
+
   const handleSaveTeamName = useCallback(() => {
     const clean = teamName.trim().slice(0, 22);
     if (!clean) return;
@@ -1544,6 +1591,7 @@ export default function App() {
           onInstallApp={handleInstallApp}
           musicOn={musicOn}
           onToggleMusic={handleToggleMusic}
+          onSetOrientation={handleToggleOrientation}
           onNavigate={(s) => {
             soundEngine.click();
             navigateTo(s);
