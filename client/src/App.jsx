@@ -1614,14 +1614,18 @@ export default function App() {
 
           <EventBanner event={bannerEvent} />
 
-          {match.status === 'active' && sb?.canReviewDrs && !drsTracking && (
+          {match.status === 'active' &&
+            sb?.canReviewDrs &&
+            !drsTracking &&
+            !isSpectator &&
+            (match.mode === 'local' || (isMultiplayer ? sb.battingTeamSlot === mySlot : sb.battingTeamSlot === 0)) && (
             <div className="pointer-events-auto fixed inset-x-0 top-16 z-[55] flex justify-center px-4 sm:top-20">
               <button
                 type="button"
                 onClick={handleRequestDrs}
                 className="animate-pulse-glow rounded-2xl border-2 border-yellow-300 bg-emerald-700 px-5 py-2 font-display text-xs font-black uppercase tracking-wider text-white shadow-2xl transition hover:scale-105 sm:text-sm"
               >
-                REVIEW (DRS • {sb.drsReviews} Left)
+                REVIEW LBW (DRS • {sb.drsReviews} Left)
               </button>
             </div>
           )}

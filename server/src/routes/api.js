@@ -1242,7 +1242,9 @@ apiRouter.post('/match/:matchId/drs', async (req, res) => {
   try {
     const match = activeMatches.get(req.params.matchId);
     if (!match) return res.status(404).json({ error: 'Match not found.' });
-    const tracking = reviewLastWicketDRS(match, 0);
+    const inn = getActiveInnings(match);
+    const actorSlot = match.mode === 'local' ? inn?.battingIdx : 0;
+    const tracking = reviewLastWicketDRS(match, actorSlot);
     let badge = null;
     if (tracking.overturned && match.players[0]?.profileId) {
       const prof = await db.getOrCreateProfile(match.players[0].profileId);

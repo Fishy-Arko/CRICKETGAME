@@ -83,7 +83,7 @@ export function HowToPlayModal({ initialTab = 'bat', onClose }) {
                   <li><strong>Free Hit (after No Ball):</strong> You cannot get bowled/caught! Swing for 6!</li>
                   <li><strong>ON FIRE Streak:</strong> Hit 2+ boundaries in a row for a 3D flame aura &amp; batting boost.</li>
                   <li><strong>2× Runs Over (1x/innings):</strong> Doubles every legal run for 6 balls!</li>
-                  <li><strong>DRS Review (1x/innings):</strong> Challenge LBW/Bowled/Caught wickets!</li>
+                  <li><strong>DRS Review (1x/innings):</strong> Batting team only — challenge LBW decisions!</li>
                 </ul>
               </div>
             </>

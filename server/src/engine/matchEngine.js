@@ -570,12 +570,14 @@ export function setFieldPreset(match, actorSlot, preset) {
 export function reviewLastWicketDRS(match, actorSlot) {
   const inn = getActiveInnings(match);
   if (!inn || !inn.lastWicketDrs) throw new Error('No wicket available to review.');
-  if (match.mode === 'multiplayer' && actorSlot !== inn.battingIdx) {
+  const info = inn.lastWicketDrs;
+  if (info.wicketType !== 'LBW') {
+    throw new Error('DRS review is only available for LBW dismissals.');
+  }
+  if (match.mode !== 'local' && actorSlot !== inn.battingIdx) {
     throw new Error('Only the batting team can request a DRS review.');
   }
   if (inn.drsReviews <= 0) throw new Error('No DRS reviews remaining in this innings.');
-
-  const info = inn.lastWicketDrs;
   inn.lastWicketDrs = null;
 
   // Higher overturn odds on LBW / Caught Behind; DOOMARKO wickets are never overturned!
@@ -1614,9 +1616,9 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     innings.freeHit = false;
   }
 
-  // Flag wicket eligibility for Chalkboard DRS Review (1 per innings, non-Run-Out)
+  // Flag wicket eligibility for Chalkboard DRS Review (batting team only, LBW only, 1 per innings!)
   let drsEligible = false;
-  if (isWicket && wicketType !== 'Run Out' && !isGodarkoBowl && innings.drsReviews > 0) {
+  if (isWicket && wicketType === 'LBW' && !isGodarkoBowl && innings.drsReviews > 0) {
     drsEligible = true;
     innings.lastWicketDrs = {
       dismissedSlot: innings.strikerSlot,

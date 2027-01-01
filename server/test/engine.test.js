@@ -228,11 +228,17 @@ test('Gameplay Depth: Free Hit blocks wickets, Field Presets switch, DRS reviews
     assert.equal(b.isWicket, false, 'Should never be dismissed on Free Hit Six swing');
   }
 
-  // DRS Review restores batter on overturn or deducts review on upheld
+  // DRS Review: ONLY batting team, ONLY for LBW!
   inn.wickets = 1;
   inn.battingStats[0].out = true;
   inn.needsNextBatter = true;
+  inn.lastWicketDrs = { dismissedSlot: 0, bowlerSlot: 0, batterName: 'Batter', bowlerName: 'Bowler', wicketType: 'Caught', isDoomWicket: false };
+  assert.throws(() => reviewLastWicketDRS(match, 0), /only available for LBW/);
+
   inn.lastWicketDrs = { dismissedSlot: 0, bowlerSlot: 0, batterName: 'Batter', bowlerName: 'Bowler', wicketType: 'LBW', isDoomWicket: false };
+  match.mode = 'ai';
+  assert.throws(() => reviewLastWicketDRS(match, 1), /Only the batting team/);
+  match.mode = 'local';
   const tracking = reviewLastWicketDRS(match, 0);
   assert.ok(tracking.verdict === 'NOT OUT' || tracking.verdict === 'OUT');
   if (tracking.overturned) {
