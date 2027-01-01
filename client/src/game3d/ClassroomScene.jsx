@@ -859,8 +859,8 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           setCatchFielderState('idle');
         }
         if (strikerGroupRef.current) {
-          strikerGroupRef.current.position.x = THREE.MathUtils.lerp(0.38, -8.8, sk);
-          strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.25, -4.4, sk);
+          strikerGroupRef.current.position.x = THREE.MathUtils.lerp(0.56, -8.8, sk);
+          strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.48, -4.4, sk);
         }
         if (nonStrikerGroupRef.current) {
           nonStrikerGroupRef.current.position.x = THREE.MathUtils.lerp(-1.05, -8.8, sk);
@@ -946,8 +946,8 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           // 3) Bails explode off the stumps RIGHT as keeper arrives!
           const chargeK = Math.min(1, tOut / 0.42);
           if (strikerGroupRef.current) {
-            strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.25, -3.15, chargeK);
-            strikerGroupRef.current.position.x = THREE.MathUtils.lerp(0.38, 0.22, chargeK);
+            strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.48, -3.15, chargeK);
+            strikerGroupRef.current.position.x = THREE.MathUtils.lerp(0.56, 0.22, chargeK);
           }
           if (keeperGroupRef.current) {
             const keepK = Math.min(1, Math.max(0, (tOut - 0.16) / 0.44));
@@ -984,7 +984,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           shatterTimeRef.current = Math.max(0, tOut - 0.52);
           const rk = Math.min(1, tOut / 0.75);
           if (strikerGroupRef.current) {
-            strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.25, 0.2, rk);
+            strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.48, 0.2, rk);
           }
           if (nonStrikerGroupRef.current) {
             nonStrikerGroupRef.current.position.z = THREE.MathUtils.lerp(BOWLING_Z - 0.45, -1.6, rk);
@@ -1051,7 +1051,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         const k = Math.min(1, tOut / 1.65);
         const leg = k <= 0.5 ? k * 2 : (1 - k) * 2;
         if (strikerGroupRef.current) {
-          strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.25, BOWLING_Z - 0.5, leg);
+          strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.48, BOWLING_Z - 0.5, leg);
           strikerGroupRef.current.position.x = 0.65;
         }
         if (nonStrikerGroupRef.current) {
@@ -1071,12 +1071,12 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         const dir = ev.shotDirection || 'straight';
         const k = Math.min(1, tOut / 1.25);
         if (strikerGroupRef.current) {
-          strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.25, BOWLING_Z - 0.45, k);
-          strikerGroupRef.current.position.x = THREE.MathUtils.lerp(0.38, -0.85, k);
+          strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.48, BOWLING_Z - 0.45, k);
+          strikerGroupRef.current.position.x = THREE.MathUtils.lerp(0.56, -0.85, k);
         }
         if (nonStrikerGroupRef.current) {
-          nonStrikerGroupRef.current.position.z = THREE.MathUtils.lerp(BOWLING_Z - 0.45, BATTING_Z + 0.25, k);
-          nonStrikerGroupRef.current.position.x = THREE.MathUtils.lerp(-1.05, 0.38, k);
+          nonStrikerGroupRef.current.position.z = THREE.MathUtils.lerp(BOWLING_Z - 0.45, BATTING_Z + 0.48, k);
+          nonStrikerGroupRef.current.position.x = THREE.MathUtils.lerp(-1.05, 0.56, k);
         }
         if (ballRef.current) {
           const sglX = dir === 'off' ? -4.8 : dir === 'leg' ? 4.8 : 0.8;
@@ -1119,7 +1119,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         if (doorPivotRef.current) doorPivotRef.current.rotation.y = 0;
         if (authorityRef.current) authorityRef.current.position.x = 15.2;
         if (bowlerGroupRef.current) bowlerGroupRef.current.position.set(0.1, 0, BOWLING_Z);
-        if (strikerGroupRef.current) strikerGroupRef.current.position.set(0.38, 0, BATTING_Z + 0.25);
+        if (strikerGroupRef.current) strikerGroupRef.current.position.set(0.56, 0, BATTING_Z + 0.48);
         if (nonStrikerGroupRef.current) nonStrikerGroupRef.current.position.set(-1.05, 0, BOWLING_Z - 0.45);
         if (keeperGroupRef.current) keeperGroupRef.current.position.set(0.05, 0, BATTING_Z - 2.3);
         if (catchFielderRef.current) catchFielderRef.current.position.set(-5.8, 0, -2.5);
@@ -1683,12 +1683,12 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         const bowlDance = matchWon && (winSlot === null || winSlot === sb?.bowlingTeamSlot);
         return (
           <>
-            {/* Striker (Batsman) */}
-            <group ref={strikerGroupRef} position={[0.38, 0, BATTING_Z + 0.25]}>
+            {/* Striker (Batsman) — faces DOWN THE PITCH (+Z) toward the bowler in authentic side-on stance! */}
+            <group ref={strikerGroupRef} position={[0.56, 0, BATTING_Z + 0.48]}>
               <CharacterRig
                 role="batsman"
                 position={[0, 0, 0]}
-                rotation={[0, Math.PI - 0.35, 0]}
+                rotation={[0, -0.42, 0]}
                 jerseyColor={batTeamColor}
                 accentColor="#fde047"
                 jerseyNumber={sb?.striker?.number ?? 7}
@@ -1899,7 +1899,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
 
       {/* ON-FIRE Hot-Streak Aura Ring around Striker! */}
       {sb?.batterOnFire && !godBeam && (
-        <group position={[0.38, 0.06, BATTING_Z + 0.25]}>
+        <group position={[0.56, 0.06, BATTING_Z + 0.48]}>
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
             <ringGeometry args={[0.72, 1.02, 24]} />
             <meshBasicMaterial color="#f97316" transparent opacity={0.88} side={2} />
@@ -1919,7 +1919,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         if (!hasUlt && !hasShield && !hasMult && !hasFreeze) return null;
         const puColor = hasUlt ? '#fde047' : hasShield ? '#38bdf8' : hasFreeze ? '#67e8f9' : '#e879f9';
         return (
-          <group position={[0.38, 0.09, BATTING_Z + 0.25]}>
+          <group position={[0.56, 0.09, BATTING_Z + 0.48]}>
             <mesh rotation={[-Math.PI / 2, 0, 0]}>
               <ringGeometry args={[0.92, 1.18, 28]} />
               <meshBasicMaterial color={puColor} transparent opacity={0.78} side={2} />

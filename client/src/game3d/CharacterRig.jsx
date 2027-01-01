@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BAT_SKINS } from '../data/constants.js';
@@ -79,19 +79,19 @@ export function CharacterRig({
       batRotX = 0.35 + Math.sin(beat) * 0.4;
       batRotZ = Math.sin(beat * 0.5) * 0.35;
     } else if (role === 'batsman') {
-      // Authentic side-on athletic cricket batting stance with live pre-delivery bat tap!
-      const tap = Math.sin(t * 4.6) * 0.045;
-      bodyTiltX = 0.17;
-      bodyTiltY = 0.56;
-      bodyTiltZ = -0.05;
-      bob = -0.04 + Math.abs(Math.sin(t * 2.3)) * 0.025;
-      rArmX = -0.78 + tap;
-      rArmZ = -0.1;
-      lArmX = -0.68 + tap * 0.7;
-      lArmZ = 0.24;
-      batRotX = 0.42 + tap * 1.1;
-      batRotZ = 0.14;
-      lLegX = -0.18;
+      // Authentic side-on athletic cricket batting stance facing bowler (+Z) with live pre-delivery bat tap!
+      const tap = Math.sin(t * 4.4) * 0.04;
+      bodyTiltX = 0.16;
+      bodyTiltY = -0.3;
+      bodyTiltZ = 0.04;
+      bob = -0.04 + Math.abs(Math.sin(t * 2.2)) * 0.022;
+      rArmX = -0.62 + tap;
+      rArmZ = 0.14;
+      lArmX = -0.74 + tap * 0.8;
+      lArmZ = 0.36;
+      batRotX = 0.36 + tap;
+      batRotZ = -0.18;
+      lLegX = -0.16;
       rLegX = 0.14;
 
       if (animState === 'bat_defend') {
@@ -402,6 +402,32 @@ export function CharacterRig({
   const shoeSole = isGodarko ? '#065f46' : isGirl ? jerseyColor : '#e2e8f0';
   const showPads = role === 'batsman';
 
+  // Crisp athletic printed jersey number texture (no chunky yellow sticky-note box!)
+  const numberTex = useMemo(() => {
+    if (jerseyNumber === null || isGodarko || role === 'spectator' || role === 'umpire') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, 128, 128);
+    ctx.font = '900 84px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.75)';
+    ctx.strokeText(String(jerseyNumber), 64, 68);
+    ctx.fillStyle = trim || '#f8fafc';
+    ctx.fillText(String(jerseyNumber), 64, 68);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    return tex;
+  }, [jerseyNumber, isGodarko, role, trim]);
+
+  useEffect(() => () => {
+    if (numberTex) numberTex.dispose();
+  }, [numberTex]);
+
   return (
     <group ref={rootRef} position={position} rotation={rotation} scale={scale}>
       {/* Ground Contact Shadow (grounds players crisply even in Eco Mode!) */}
@@ -507,20 +533,20 @@ export function CharacterRig({
           </group>
         ))}
 
-        {/* GIRLS Dress Code: Pleated Athletic Cricket Skirt / Skort with Accent Hem! */}
+        {/* GIRLS Dress Code: Crisp Pleated Athletic Cricket Skort / Skirt with Accent Hem! */}
         {isGirl && (
-          <group position={[0, 0.72, 0]}>
-            <mesh position={[0, -0.04, 0]} castShadow>
-              <cylinderGeometry args={[0.215, 0.34, 0.33, 18]} />
-              <meshStandardMaterial color={jerseyColor} roughness={0.48} />
+          <group position={[0, 0.75, 0]}>
+            <mesh position={[0, -0.02, 0]} castShadow>
+              <cylinderGeometry args={[0.21, 0.305, 0.25, 20]} />
+              <meshStandardMaterial color={jerseyColor} roughness={0.46} />
             </mesh>
-            <mesh position={[0, -0.19, 0]}>
-              <cylinderGeometry args={[0.332, 0.346, 0.04, 18]} />
-              <meshStandardMaterial color="#f8fafc" roughness={0.42} />
+            <mesh position={[0, -0.135, 0]}>
+              <cylinderGeometry args={[0.298, 0.309, 0.032, 20]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.4} />
             </mesh>
-            <mesh position={[0, -0.145, 0]}>
-              <cylinderGeometry args={[0.312, 0.322, 0.025, 18]} />
-              <meshStandardMaterial color={trim} roughness={0.4} />
+            <mesh position={[0, -0.10, 0]}>
+              <cylinderGeometry args={[0.284, 0.292, 0.02, 20]} />
+              <meshStandardMaterial color={trim} roughness={0.38} />
             </mesh>
           </group>
         )}
@@ -596,24 +622,12 @@ export function CharacterRig({
             </mesh>
           ))}
 
-        {/* Crisp Back Jersey Number Plaque */}
-        {jerseyNumber !== null && !isGodarko && role !== 'spectator' && role !== 'umpire' && (
-          <group position={[0, 1.18, -0.245]}>
-            <mesh>
-              <boxGeometry args={[0.22, 0.22, 0.015]} />
-              <meshStandardMaterial color={trim} roughness={0.4} />
-            </mesh>
-            <mesh position={[Number(jerseyNumber) >= 10 ? -0.04 : 0, 0, -0.01]}>
-              <boxGeometry args={[0.042, 0.145, 0.012]} />
-              <meshStandardMaterial color={shirt} />
-            </mesh>
-            {Number(jerseyNumber) >= 10 && (
-              <mesh position={[0.04, 0, -0.01]}>
-                <boxGeometry args={[0.042, 0.145, 0.012]} />
-                <meshStandardMaterial color={shirt} />
-              </mesh>
-            )}
-          </group>
+        {/* Authentic Printed Back Jersey Number (flush, crisp numerals!) */}
+        {numberTex && (
+          <mesh position={[0, 1.13, -0.256]} rotation={[0, Math.PI, 0]}>
+            <planeGeometry args={[0.31, 0.31]} />
+            <meshBasicMaterial map={numberTex} transparent depthWrite={false} />
+          </mesh>
         )}
 
         {/* Flowing DOOMARKO Royal Cape */}
@@ -719,10 +733,10 @@ export function CharacterRig({
               <sphereGeometry args={[0.24, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
               <meshStandardMaterial color={jerseyColor} roughness={0.24} metalness={0.4} />
             </mesh>
-            {/* Helmet center ridge stripe */}
-            <mesh position={[0, 0.14, -0.02]}>
-              <boxGeometry args={[0.055, 0.14, 0.34]} />
-              <meshStandardMaterial color={trim} roughness={0.3} />
+            {/* Sleek flush curved helmet crest stripe */}
+            <mesh position={[0, 0.01, 0]} rotation={[0, Math.PI / 2, 0]}>
+              <torusGeometry args={[0.241, 0.016, 8, 22, Math.PI * 0.92]} />
+              <meshStandardMaterial color={trim} roughness={0.28} />
             </mesh>
             {/* Helmet brim peak */}
             <mesh position={[0, -0.022, 0.215]} rotation={[0.16, 0, 0]}>
@@ -757,15 +771,15 @@ export function CharacterRig({
               <sphereGeometry args={[0.232, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
               <meshStandardMaterial color={isGodarko ? '#064e3b' : hairColor} roughness={0.7} />
             </mesh>
-            {/* Sporty team cap for boys bowling/fielding; stylish headband for girls! */}
+            {/* Sporty fitted team cap for boys bowling/fielding; stylish headband for girls! */}
             {!isGodarko && role !== 'umpire' && role !== 'spectator' && !isGirl && (
-              <group position={[0, 0.025, 0.02]}>
+              <group position={[0, 0.01, 0.015]}>
                 <mesh>
-                  <sphereGeometry args={[0.238, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.48]} />
-                  <meshStandardMaterial color={jerseyColor} roughness={0.42} />
+                  <sphereGeometry args={[0.233, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.44]} />
+                  <meshStandardMaterial color={jerseyColor} roughness={0.44} />
                 </mesh>
-                <mesh position={[0, -0.015, 0.22]} rotation={[0.14, 0, 0]}>
-                  <boxGeometry args={[0.23, 0.022, 0.15]} />
+                <mesh position={[0, -0.018, 0.205]} rotation={[0.14, 0, 0]}>
+                  <boxGeometry args={[0.21, 0.02, 0.14]} />
                   <meshStandardMaterial color={trim} roughness={0.4} />
                 </mesh>
               </group>
