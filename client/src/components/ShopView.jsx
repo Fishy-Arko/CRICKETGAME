@@ -315,7 +315,7 @@ export function ShopView({
             </div>
 
             <div className="flex flex-wrap justify-center gap-3">
-              <div className="w-44 sm:w-48">
+              <div className="w-52 sm:w-56">
                 <PlayerCard
                   compact
                   card={
@@ -338,7 +338,7 @@ export function ShopView({
                   owned={Boolean(profile?.godarkoUnlocked)}
                 />
               </div>
-              <div className="w-44 sm:w-48">
+              <div className="w-52 sm:w-56">
                 <PlayerCard
                   compact
                   card={

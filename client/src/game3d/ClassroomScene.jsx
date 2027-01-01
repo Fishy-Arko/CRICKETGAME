@@ -1899,10 +1899,11 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
   );
 }
 
-export function ClassroomScene({ match, themeKey = 'classic_green', animEvent = null, cameraMode = 'broadcast', goldBat = false, neonBall = false, batSkin = 'default_bat', ballSkin = 'default_ball', lowGraphics = false }) {
+export function ClassroomScene({ match, themeKey = 'classic_green', animEvent = null, cameraMode = 'broadcast', goldBat = false, neonBall = false, batSkin = 'default_bat', ballSkin = 'default_ball', lowGraphics = false, paused = false }) {
   return (
     <div className="relative h-full w-full overflow-hidden">
       <Canvas
+        frameloop={paused ? 'never' : 'always'}
         shadows={!lowGraphics}
         flat={lowGraphics}
         dpr={lowGraphics ? 1 : [1, 1.5]}

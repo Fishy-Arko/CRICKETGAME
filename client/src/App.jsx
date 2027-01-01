@@ -1466,6 +1466,7 @@ export default function App() {
             batSkin={activeBatSkin}
             ballSkin={activeBallSkin}
             lowGraphics={lowGraphics}
+            paused={screen === 'cards' || screen === 'shop' || screen === 'leaderboard'}
           />
         </ErrorBoundary>
       </div>

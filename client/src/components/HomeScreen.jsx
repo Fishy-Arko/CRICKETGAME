@@ -35,9 +35,9 @@ export function HomeScreen({
     (profile?.dailyQuests?.quests || []).some((q) => q.progress >= q.goal && !q.claimed);
 
   return (
-    <div className="ls-home-wrap pointer-events-none fixed inset-0 z-20 flex flex-col justify-between overflow-y-auto p-3 pt-16 sm:p-8 sm:pt-24">
-      {/* Top hero title floating over live 3D classroom */}
-      <div className="mx-auto mt-0.5 max-w-2xl text-center">
+    <div className="ls-home-wrap pointer-events-none fixed inset-0 z-20 flex flex-col justify-center overflow-y-auto px-3 pb-16 pt-16 sm:justify-between sm:p-8 sm:pt-24">
+      {/* Top hero title floating over live 3D classroom (hidden on short landscape phones where Navbar already shows the brand!) */}
+      <div className="ls-hide mx-auto mt-1 max-w-2xl text-center">
         <h1 className="ls-title font-display text-3xl font-black tracking-tight text-white drop-shadow-[0_8px_28px_rgba(0,0,0,0.85)] xs:text-4xl sm:text-6xl">
           CRICKET
           <span className="chalk-text ls-title ml-2 block bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 bg-clip-text text-2xl font-bold text-transparent sm:inline sm:text-5xl">
@@ -222,62 +222,62 @@ export function HomeScreen({
           </button>
         </div>
 
-        {/* Quick nav pills */}
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+        {/* Quick nav pills (tight single row on landscape phones!) */}
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 sm:mt-3 sm:gap-2">
           <button
             onClick={onOpenQuests}
-            className="glass-dark relative inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold text-amber-200 transition hover:bg-white/15"
+            className="glass-dark relative inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-amber-200 transition hover:bg-white/15 sm:px-4 sm:py-2 sm:text-xs"
           >
             <CalendarCheck className="h-3.5 w-3.5 text-amber-300" />
-            Daily Quests
+            Quests
             {hasQuestAlert && <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />}
           </button>
           <button
             onClick={onOpenPracticeNets}
-            className="glass-dark inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-emerald-200 transition hover:bg-white/15"
+            className="glass-dark inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-emerald-200 transition hover:bg-white/15 sm:px-3 sm:py-2 sm:text-xs"
           >
             <Target className="h-3.5 w-3.5 text-emerald-300" />
-            Practice Nets
+            Nets
           </button>
           {onOpenGuide && (
             <button
               onClick={onOpenGuide}
-              className="glass-dark inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-sky-200 transition hover:bg-white/15"
+              className="glass-dark inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-sky-200 transition hover:bg-white/15 sm:px-3 sm:py-2 sm:text-xs"
             >
               <BookOpen className="h-3.5 w-3.5 text-sky-300" />
-              How to Play
+              Guide
             </button>
           )}
           <button
             onClick={() => onNavigate('cards')}
-            className="glass-dark inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold text-slate-100 transition hover:bg-white/15"
+            className="glass-dark inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-slate-100 transition hover:bg-white/15 sm:px-4 sm:py-2 sm:text-xs"
           >
             <Users className="h-3.5 w-3.5 text-sky-300" />
-            My Team ({profile?.ownedCardIds?.length ?? 21})
+            Team ({profile?.ownedCardIds?.length ?? 21})
           </button>
           <button
             onClick={() => onNavigate('shop')}
-            className="glass-dark inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold text-purple-200 transition hover:bg-white/15"
+            className="glass-dark inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-purple-200 transition hover:bg-white/15 sm:px-4 sm:py-2 sm:text-xs"
           >
             {profile?.godarkoUnlocked ? (
               <Crown className="h-3.5 w-3.5 text-yellow-300" />
             ) : (
               <ShoppingBag className="h-3.5 w-3.5 text-fuchsia-300" />
             )}
-            Shop {profile?.godarkoUnlocked ? '• DOOMARKO' : '• Vault'}
+            Shop
           </button>
           {canInstallApp && onInstallApp && (
             <button
               onClick={onInstallApp}
-              className="animate-pulse-glow inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-400 px-3.5 py-2 text-xs font-black text-slate-950 shadow-lg transition hover:brightness-110"
+              className="animate-pulse-glow inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-400 px-2.5 py-1.5 text-[11px] font-black text-slate-950 shadow-lg transition hover:brightness-110 sm:px-3.5 sm:py-2 sm:text-xs"
             >
-              📲 Install App
+              📲 Install
             </button>
           )}
           {onToggleMusic && (
             <button
               onClick={onToggleMusic}
-              className={`glass-dark inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition hover:bg-white/15 ${
+              className={`glass-dark inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition hover:bg-white/15 sm:px-3 sm:py-2 sm:text-xs ${
                 musicOn ? 'text-amber-300' : 'text-slate-300'
               }`}
             >

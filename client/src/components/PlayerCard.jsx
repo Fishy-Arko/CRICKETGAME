@@ -40,36 +40,36 @@ export function PlayerCard({
       {/* Subtle top specular glass rim */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
 
-      {/* Top row: Overall + Rarity badge */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex flex-col items-center rounded-xl bg-black/45 px-2.5 py-1 backdrop-blur-sm">
-          <span className={`font-display text-2xl font-bold leading-none ${isGod ? 'text-yellow-300' : 'text-white'}`}>
+      {/* Top row: Overall + Rarity badge (strict min-w-0 so badges never overflow card edges!) */}
+      <div className="flex items-start justify-between gap-1.5">
+        <div className="flex shrink-0 flex-col items-center rounded-xl bg-black/45 px-2 py-1 backdrop-blur-sm">
+          <span className={`font-display text-xl font-bold leading-none sm:text-2xl ${isGod ? 'text-yellow-300' : 'text-white'}`}>
             {card.overall}
           </span>
-          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-300">OVR</span>
+          <span className="text-[8px] font-bold uppercase tracking-wider text-slate-300">OVR</span>
           {owned && !isGod && (
-            <span className="mt-0.5 rounded bg-emerald-400/25 px-1.5 py-0.2 text-[8px] font-black uppercase text-emerald-200">
+            <span className="mt-0.5 rounded bg-emerald-400/25 px-1 py-0.2 text-[7px] font-black uppercase text-emerald-200">
               Lv {level}{level >= 5 ? ' MAX' : ''}
             </span>
           )}
           {isCaptain && (
-            <span className="mt-0.5 rounded bg-amber-300 px-1.5 py-0.2 text-[8px] font-black uppercase text-slate-950">
+            <span className="mt-0.5 rounded bg-amber-300 px-1 py-0.2 text-[7px] font-black uppercase text-slate-950">
               ★ C
             </span>
           )}
         </div>
 
-        <div className="flex flex-col items-end gap-1">
-          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+        <div className="flex min-w-0 flex-1 flex-col items-end gap-0.5">
+          <span className={`inline-flex max-w-full items-center gap-0.5 truncate rounded-full px-1.5 py-0.5 text-[8.5px] font-bold uppercase tracking-wide ${
             isGod ? 'bg-yellow-300 text-purple-950' : rarityStyle.badge
           }`}>
-            {isGod && <Crown className="h-3 w-3" />}
-            {card.rarity}
+            {isGod && <Crown className="h-2.5 w-2.5 shrink-0" />}
+            <span className="truncate">{card.rarity}</span>
           </span>
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-200/80">
+          <span className="max-w-full truncate text-[9px] font-semibold uppercase tracking-wide text-slate-200/80">
             {card.role}
           </span>
-          <span className={`rounded px-1.5 py-0.5 text-[9px] font-black uppercase ${
+          <span className={`rounded px-1.5 py-0.5 text-[8px] font-black uppercase ${
             isGod
               ? 'bg-yellow-300/90 text-purple-950'
               : card.bowlingStyle === 'spin'
