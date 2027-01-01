@@ -197,3 +197,16 @@ alter table public.player_cards add constraint player_cards_batting_check check 
 alter table public.player_cards add constraint player_cards_bowling_check check (bowling between 1 and 105);
 alter table public.player_cards add constraint player_cards_fielding_check check (fielding between 1 and 105);
 alter table public.player_cards add constraint player_cards_overall_check check (overall between 1 and 105);
+
+-- 8. Private Player Reviews / Requests / Bug Reports (strictly admin-only via backend password!)
+create table if not exists public.player_reviews (
+  id text primary key,
+  profile_id text,
+  original_name text not null,
+  team_name text not null default '',
+  category text not null default 'Feature Request',
+  message text not null,
+  resolved boolean not null default false,
+  created_at timestamptz not null default now()
+);
+alter table public.player_reviews enable row level security;

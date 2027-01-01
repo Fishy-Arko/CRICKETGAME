@@ -213,4 +213,28 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ profileId: getProfileId(), powerUpId, teamSlot }),
     }),
+
+  submitReview: ({ originalName, teamName, category, message }) =>
+    request('/api/reviews', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), originalName, teamName, category, message }),
+    }),
+
+  getAdminReviews: (password) =>
+    request('/api/reviews/admin', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
+
+  resolveAdminReview: (password, reviewId, resolved) =>
+    request('/api/reviews/admin/resolve', {
+      method: 'POST',
+      body: JSON.stringify({ password, reviewId, resolved }),
+    }),
+
+  deleteAdminReview: (password, reviewId) =>
+    request('/api/reviews/admin/delete', {
+      method: 'POST',
+      body: JSON.stringify({ password, reviewId }),
+    }),
 };

@@ -1361,3 +1361,86 @@ apiRouter.post('/match/:matchId/power-up', async (req, res) => {
     res.status(400).json({ error: err.message });
   }
 });
+
+// ==================== PLAYER REVIEWS / REQUESTS / ISSUES (ADMIN PASSWORD PROTECTED!) ====================
+const reviewAdminLimiter = new RateLimiter(10, 60_000);
+const reviewSubmitLimiter = new RateLimiter(6, 60_000);
+const ALLOWED_REVIEW_CATEGORIES = new Set(['Feature Request', 'Bug / Issue', 'Card Idea', 'Other']);
+
+apiRouter.post('/reviews', async (req, res) => {
+  try {
+    const rateKey = req.ip || req.body?.profileId || 'review';
+    if (!reviewSubmitLimiter.check(rateKey).allowed) {
+      return res.status(429).json({ error: 'Too many submissions. Please wait a minute.' });
+    }
+    const { profileId, originalName, teamName, category, message } = req.body || {};
+    const cleanName = String(originalName || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 60);
+    const cleanMsg = String(message || '').trim().slice(0, 600);
+    if (cleanName.length < 2) {
+      return res.status(400).json({ error: 'Please enter your original name (at least 2 characters).' });
+    }
+    if (cleanMsg.length < 4) {
+      return res.status(400).json({ error: 'Please write your request or issue (at least 4 characters).' });
+    }
+    const safeCat = ALLOWED_REVIEW_CATEGORIES.has(category) ? category : 'Feature Request';
+    const saved = await db.addReview({
+      profileId: profileId || null,
+      originalName: cleanName,
+      teamName: sanitizeName(teamName, ''),
+      category: safeCat,
+      message: cleanMsg,
+    });
+    res.json({
+      ok: true,
+      reviewId: saved.id,
+      message: 'Sent! Thank you — your request or issue will be reviewed and resolved soon.',
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/reviews/admin', async (req, res) => {
+  try {
+    const rateKey = req.ip || 'review_admin';
+    if (!reviewAdminLimiter.check(rateKey).allowed) {
+      return res.status(429).json({ error: 'Too many password attempts. Please wait a moment.' });
+    }
+    const { password } = req.body || {};
+    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+      return res.status(403).json({ ok: false, error: 'Wrong admin password. Access denied.' });
+    }
+    const reviews = await db.getReviews();
+    res.json({ ok: true, reviews });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/reviews/admin/resolve', async (req, res) => {
+  try {
+    const { password, reviewId, resolved } = req.body || {};
+    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+      return res.status(403).json({ ok: false, error: 'Wrong admin password.' });
+    }
+    await db.updateReviewResolved(reviewId, Boolean(resolved));
+    const reviews = await db.getReviews();
+    res.json({ ok: true, reviews });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/reviews/admin/delete', async (req, res) => {
+  try {
+    const { password, reviewId } = req.body || {};
+    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+      return res.status(403).json({ ok: false, error: 'Wrong admin password.' });
+    }
+    await db.deleteReview(reviewId);
+    const reviews = await db.getReviews();
+    res.json({ ok: true, reviews });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});

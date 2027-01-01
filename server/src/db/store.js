@@ -21,6 +21,7 @@ class DataStore {
       customCards: {},
       matches: {},
       codeRedemptions: {},
+      reviews: [],
     };
   }
 
@@ -60,6 +61,7 @@ class DataStore {
           customCards: parsed.customCards || {},
           matches: parsed.matches || {},
           codeRedemptions: parsed.codeRedemptions || {},
+          reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
         };
       } else {
         this.saveLocal();
@@ -592,6 +594,97 @@ class DataStore {
       .map((p) => this.computeRankEntry(p))
       .sort((a, b) => (b.rankPoints - a.rankPoints) || (b.wins - a.wins) || (b.totalRuns - a.totalRuns))
       .slice(0, 30);
+  }
+
+  async addReview({ profileId = null, originalName, teamName = '', category = 'Feature Request', message }) {
+    const entry = {
+      id: generateId('rev'),
+      profileId: profileId || null,
+      originalName: String(originalName || '').trim().slice(0, 60),
+      teamName: String(teamName || '').trim().slice(0, 40),
+      category: String(category || 'Feature Request').trim().slice(0, 32),
+      message: String(message || '').trim().slice(0, 600),
+      resolved: false,
+      createdAt: new Date().toISOString(),
+    };
+    if (this.mode === 'supabase' && this.supabase) {
+      const { error } = await this.supabase.from('player_reviews').insert({
+        id: entry.id,
+        profile_id: entry.profileId,
+        original_name: entry.originalName,
+        team_name: entry.teamName,
+        category: entry.category,
+        message: entry.message,
+        resolved: false,
+        created_at: entry.createdAt,
+      });
+      if (!error) return entry;
+      console.warn('[DB] player_reviews insert fallback (run schema.sql to persist in Supabase):', error.message);
+    }
+    if (!Array.isArray(this.state.reviews)) this.state.reviews = [];
+    this.state.reviews.unshift(entry);
+    if (this.state.reviews.length > 500) this.state.reviews = this.state.reviews.slice(0, 500);
+    this.saveLocal();
+    return entry;
+  }
+
+  async getReviews() {
+    if (this.mode === 'supabase' && this.supabase) {
+      const { data, error } = await this.supabase
+        .from('player_reviews')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (!error) {
+        return (data || []).map((r) => ({
+          id: r.id,
+          profileId: r.profile_id,
+          originalName: r.original_name,
+          teamName: r.team_name || '',
+          category: r.category || 'Feature Request',
+          message: r.message,
+          resolved: Boolean(r.resolved),
+          createdAt: r.created_at,
+        }));
+      }
+      console.warn('[DB] player_reviews select fallback:', error.message);
+    }
+    return Array.isArray(this.state.reviews) ? [...this.state.reviews] : [];
+  }
+
+  async updateReviewResolved(reviewId, resolved) {
+    const id = String(reviewId || '').trim();
+    if (!id) return false;
+    const flag = Boolean(resolved);
+    if (this.mode === 'supabase' && this.supabase) {
+      const { error } = await this.supabase.from('player_reviews').update({ resolved: flag }).eq('id', id);
+      if (!error) return true;
+    }
+    const found = (this.state.reviews || []).find((r) => r.id === id);
+    if (found) {
+      found.resolved = flag;
+      this.saveLocal();
+      return true;
+    }
+    return false;
+  }
+
+  async deleteReview(reviewId) {
+    const id = String(reviewId || '').trim();
+    if (!id) return false;
+    if (this.mode === 'supabase' && this.supabase) {
+      const { error } = await this.supabase.from('player_reviews').delete().eq('id', id);
+      if (!error) return true;
+    }
+    if (Array.isArray(this.state.reviews)) {
+      const before = this.state.reviews.length;
+      this.state.reviews = this.state.reviews.filter((r) => r.id !== id);
+      if (this.state.reviews.length !== before) {
+        this.saveLocal();
+        return true;
+      }
+    }
+    return false;
   }
 
   getShopCatalog() {

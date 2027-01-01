@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, CalendarCheck, Crown, Gavel, Globe, Music, Play, RectangleHorizontal, ShoppingBag, Smartphone, Swords, Target, Trophy, Users, ArrowRight } from 'lucide-react';
+import { BookOpen, CalendarCheck, Crown, Gavel, Globe, MessageSquarePlus, Music, Play, RectangleHorizontal, ShoppingBag, Smartphone, Swords, Target, Trophy, Users, ArrowRight } from 'lucide-react';
 
 const TEAM_EMBLEMS = ['🦁', '⚡', '🔥', '👑', '🦅', '🎯', '🛡️', '🏆'];
 
@@ -17,6 +17,7 @@ export function HomeScreen({
   onOpenAuctionDraft,
   onOpenPracticeNets,
   onOpenGuide,
+  onOpenReview,
   onSetTeamKit,
   onOpenQuests,
   canInstallApp = false,
@@ -264,6 +265,15 @@ export function HomeScreen({
             >
               <BookOpen className="h-3.5 w-3.5 text-sky-300" />
               Guide
+            </button>
+          )}
+          {onOpenReview && (
+            <button
+              onClick={onOpenReview}
+              className="glass-dark inline-flex items-center gap-1.5 rounded-xl border border-amber-300/35 px-2.5 py-1.5 text-[11px] font-bold text-amber-200 transition hover:bg-white/15 sm:px-3 sm:py-2 sm:text-xs"
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5 text-amber-300" />
+              Review
             </button>
           )}
           <button

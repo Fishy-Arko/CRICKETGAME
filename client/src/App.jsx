@@ -31,6 +31,7 @@ import { HowToPlayModal } from './components/HowToPlayModal.jsx';
 import { PowerUpBanner } from './components/PowerUpBanner.jsx';
 import { RotateOverlay } from './components/RotateOverlay.jsx';
 import { NewYearPopupModal } from './components/NewYearPopupModal.jsx';
+import { ReviewModal } from './components/ReviewModal.jsx';
 import { api, getProfileId, saveProfileSnapshot } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
@@ -60,6 +61,7 @@ export default function App() {
     return typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 900);
   });
   const [showPracticeNets, setShowPracticeNets] = useState(false);
+  const [showReviewModal, setShowReviewModal] = useState(false);
   const [guideTab, setGuideTab] = useState(null); // null | 'bat' | 'bowl' | 'tips'
   const [installPromptEvent, setInstallPromptEvent] = useState(null);
   const [cards, setCards] = useState([]);
@@ -1589,6 +1591,10 @@ export default function App() {
             soundEngine.click();
             setGuideTab('bat');
           }}
+          onOpenReview={() => {
+            soundEngine.click();
+            setShowReviewModal(true);
+          }}
           onSetTeamKit={handleSetTeamKit}
           onOpenQuests={() => setShowQuestsModal(true)}
           canInstallApp={Boolean(installPromptEvent)}
@@ -1847,6 +1853,13 @@ export default function App() {
         <HowToPlayModal
           initialTab={guideTab}
           onClose={() => setGuideTab(null)}
+        />
+      )}
+
+      {showReviewModal && (
+        <ReviewModal
+          defaultTeamName={teamName}
+          onClose={() => setShowReviewModal(false)}
         />
       )}
 
