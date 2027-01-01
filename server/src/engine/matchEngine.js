@@ -847,9 +847,20 @@ function computeShotOddsSingle({
   const toughPenalty = toughBall ? 0.14 : 0;
   const toughWktBoost = toughBall ? 0.09 : 0;
 
-  const statDiff = clamp((batter.batting - bowler.bowling) / 160 + captainChaseBonus + (bowlFreeze ? 0 : chemBatBonus), -0.18, 0.18);
+  // Strong skill & rarity-tier scaling so better stats unmistakably play better!
+  const rawSkillGap = (batter.batting - bowler.bowling) / 100;
+  const statDiff = clamp(rawSkillGap + captainChaseBonus + (bowlFreeze ? 0 : chemBatBonus), -0.45, 0.45);
+  const rarityTier = (r) => (r === 'Legendary' ? 3 : r === 'Rare' ? 2 : 1);
+  const batTier = batter.isGodarko ? 4 : rarityTier(batter.rarity);
+  const bowlTier = bowler.isGodarko ? 4 : rarityTier(bowler.rarity);
+  const tierGap = batTier - bowlTier;
+  // Slightly harder for a lower-tier bowler to dismiss a higher-tier / Legendary batter (and vice versa!)
+  const legendBatResistance = tierGap > 0 && !isGodarkoSlayerDuel ? tierGap * 0.045 : 0;
+  const legendBowlPressure = tierGap < 0 ? Math.abs(tierGap) * 0.035 : 0;
+  const tierBoundaryEdge = tierGap > 0 ? tierGap * 0.035 : tierGap * 0.025;
+
   const slayerWicketBoost = isGodarkoSlayerDuel ? 0.14 : 0;
-  const fieldFactor = (fielder.fielding - 60) / 140 + fieldChemBonus;
+  const fieldFactor = clamp((fielder.fielding - 60) / 100 + fieldChemBonus, -0.25, 0.45);
   const matchup = MATCHUP_MATRIX[delivery]?.[shot] ?? 0;
   const dirMatch = directionQuality || (DIRECTION_MATCHUP[delivery]?.[shotDirection] || 'good');
   const predictionCorrect = dirMatch === 'sweet';
@@ -893,20 +904,23 @@ function computeShotOddsSingle({
         totalBowlEdge * 0.70 +
         toughWktBoost +
         postSixWktBoost +
+        legendBowlPressure +
         Math.max(0, -matchup) * 0.45 -
-        statDiff * 0.22 -
+        statDiff * 0.45 -
+        legendBatResistance -
         batSafetyBonus -
         momOutDrop +
         (sixesFrenzy ? -0.10 : 0) +
         (dirMatch === 'sweet' ? -0.08 : dirMatch === 'mismatch' ? 0.05 : 0) +
         (0.5 - timingAccuracy) * 0.18,
-      0.08,
-      0.48
+      0.05,
+      0.58
     );
     const sixChanceRaw = clamp(
       0.16 +
         momSixBoost +
-        statDiff * 0.22 +
+        statDiff * 0.52 +
+        tierBoundaryEdge +
         matchup * 0.50 +
         batAbilityBonus +
         onFireBonus * 0.65 +
@@ -919,8 +933,8 @@ function computeShotOddsSingle({
         totalBowlEdge * 0.40 -
         toughPenalty -
         postSixPenalty,
-      0.06,
-      0.72
+      0.05,
+      0.78
     );
     const sixChance = Math.min(sixChanceRaw, Math.max(0, 1 - outChance));
     const missChance = Math.max(0, 1 - outChance - sixChance);
@@ -937,14 +951,16 @@ function computeShotOddsSingle({
       totalBowlEdge * 0.65 +
       toughWktBoost +
       postSixWktBoost +
+      legendBowlPressure +
       Math.max(0, -matchup) * 0.40 -
-      statDiff * 0.18 -
+      statDiff * 0.34 -
+      legendBatResistance * 0.85 -
       batSafetyBonus -
       (shot === 'Four' ? momOutDrop * 0.8 : momOutDrop * 0.4) +
       dirWktMod +
       timingWktMod,
-    0.015,
-    0.46
+    0.01,
+    0.55
   );
   // Free Hit prevents non-Run-Out dismissals (only tiny run-out risk on 1/2)
   const outChance = wasFreeHit ? ((shot === 'Single' || shot === 'Double') ? rawOut * 0.2 : 0) : rawOut;
@@ -952,19 +968,20 @@ function computeShotOddsSingle({
 
   const scorePower = clamp(
     0.58 +
-      statDiff * 0.26 +
+      statDiff * 0.62 +
+      tierBoundaryEdge +
       matchup * 0.65 +
       batAbilityBonus +
       onFireBonus * 0.60 +
       fatiguePenalty * 0.55 +
-      (shot === 'Four' ? fieldCfg.fourMod * 0.75 + (pitchCfg.fourMod || 0) : 0) +
+      (shot === 'Four' ? fieldCfg.fourMod * 0.75 + (pitchCfg.fourMod || 0) - Math.max(0, fieldFactor) * 0.12 : 0) +
       (sixesFrenzy ? 0.14 : 0) -
       totalBowlEdge * 0.40 -
       toughPenalty +
       (dirMatch === 'sweet' ? 0.14 : dirMatch === 'mismatch' ? -0.05 : 0) +
       (timingAccuracy - 0.5) * 0.22,
-    0.22,
-    0.95
+    0.16,
+    0.96
   );
 
   let r4 = 0, r2 = 0, r1 = 0, r0 = 0;
@@ -984,8 +1001,8 @@ function computeShotOddsSingle({
     r1 = safe * Math.min(p1, 1 - p2);
     r0 = Math.max(0, safe - r2 - r1);
   } else if (shot === 'Four') {
-    // At mom=0: 4 is modest (~28%), 1 & 2 are HIGH (~56% combined!). As mom climbs -> 4 climbs strongly up to ~66%!
-    const p4 = clamp(0.28 + momFourBoost + (scorePower - 0.58) * 0.45 - (toughBall ? 0.10 : 0) - postSixPenalty, 0.10, 0.76);
+    // At mom=0: 4 is modest (~28%), 1 & 2 are HIGH (~56% combined!). As mom or stats climb -> 4 climbs strongly!
+    const p4 = clamp(0.28 + momFourBoost + (scorePower - 0.58) * 0.55 - (toughBall ? 0.10 : 0) - postSixPenalty, 0.08, 0.84);
     const rem = Math.max(0, 1 - p4);
     const p2 = rem * 0.44;
     const p1 = rem * 0.38;

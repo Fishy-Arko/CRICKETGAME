@@ -1063,3 +1063,48 @@ test('Match squad strictly honors custom Playing XI and does NOT auto-inject DOO
   assert.equal(m3.players[0].squad.some((p) => p.isGodarko), false, 'Locked DOOMARKO must be blocked');
   assert.equal(m3.players[0].squad.some((p) => p.isShreyanLegend), false, 'Locked Shreyan Legend must be blocked');
 });
+
+test('Player stats & rarity tier materially affect boundary chances and wicket difficulty', () => {
+  const commonBat = BASE_PLAYER_CARDS.find((c) => c.id === 'plr_01_shivansh_singh'); // Common ~68 BAT
+  const commonBowl = BASE_PLAYER_CARDS.find((c) => c.id === 'plr_04_manavendra_singh'); // Common ~69 BOWL
+  const rishikaLeg = BASE_PLAYER_CARDS.find((c) => c.id === 'card_rishika_legend'); // Legendary 100/100/100
+  const shreyanLeg = BASE_PLAYER_CARDS.find((c) => c.id === 'card_shreyan_legend'); // Legendary 99/99/99
+  const filler = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant);
+
+  // Neutralize random form arrows for deterministic comparison
+  const makeMatch = (batCard, bowlCard) => {
+    const m = createMatch({
+      mode: 'local',
+      pitchCondition: 'sunny_window',
+      player1: { name: 'Bat XI', squad: [batCard, ...filler.filter((c) => c.id !== batCard.id).slice(0, 10)] },
+      player2: { name: 'Bowl XI', squad: [bowlCard, ...filler.filter((c) => c.id !== bowlCard.id).slice(0, 10)] },
+    });
+    m.players[0].squad[0].batting = batCard.batting;
+    m.players[0].squad[0].bowling = batCard.bowling;
+    m.players[0].squad[0].rarity = batCard.rarity;
+    m.players[1].squad[0].batting = bowlCard.batting;
+    m.players[1].squad[0].bowling = bowlCard.bowling;
+    m.players[1].squad[0].rarity = bowlCard.rarity;
+    performToss(m, 'Heads');
+    m.toss.winnerSlot = 0;
+    applyTossDecision(m, 0, 'BAT');
+    selectOpeners(m, 0, 0, 1);
+    selectBowler(m, 1, 0);
+    return buildClientView(m).scoreboard.shotOdds.straight;
+  };
+
+  const evenOdds = makeMatch(commonBat, commonBowl);
+  const legVsCommon = makeMatch(rishikaLeg, commonBowl);
+  const commonVsLeg = makeMatch(commonBat, shreyanLeg);
+
+  // Better / Legendary batter hits Four & Six MUCH more easily AND is significantly harder to dismiss!
+  assert.ok(legVsCommon.Six.r6 >= evenOdds.Six.r6 + 18, `Legend Six% (${legVsCommon.Six.r6}) should crush Common (${evenOdds.Six.r6})`);
+  assert.ok(legVsCommon.Four.r4 >= evenOdds.Four.r4 + 15, `Legend Four% (${legVsCommon.Four.r4}) should crush Common (${evenOdds.Four.r4})`);
+  assert.ok(legVsCommon.Six.out <= evenOdds.Six.out - 12, `Legend Six OUT% (${legVsCommon.Six.out}) should be much lower than Common (${evenOdds.Six.out})`);
+  assert.ok(legVsCommon.Four.out <= evenOdds.Four.out - 6, `Legend Four OUT% (${legVsCommon.Four.out}) should be lower than Common (${evenOdds.Four.out})`);
+
+  // Better / Legendary bowler makes it MUCH harder for a Common batter to score boundaries or survive!
+  assert.ok(commonVsLeg.Six.out >= evenOdds.Six.out + 12, `Common vs Legend OUT% (${commonVsLeg.Six.out}) should be much higher than even (${evenOdds.Six.out})`);
+  assert.ok(commonVsLeg.Four.out >= evenOdds.Four.out + 10, `Common vs Legend Four OUT% (${commonVsLeg.Four.out}) should be much higher than even (${evenOdds.Four.out})`);
+  assert.ok(commonVsLeg.Four.r4 <= evenOdds.Four.r4 - 10, `Common vs Legend Four% (${commonVsLeg.Four.r4}) should drop sharply vs even (${evenOdds.Four.r4})`);
+});
