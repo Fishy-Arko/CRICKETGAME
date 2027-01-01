@@ -35,9 +35,9 @@ export function HomeScreen({
     (profile?.dailyQuests?.quests || []).some((q) => q.progress >= q.goal && !q.claimed);
 
   return (
-    <div className="ls-home-wrap pointer-events-none fixed inset-0 z-20 flex flex-col justify-center overflow-y-auto px-3 pb-16 pt-16 sm:justify-between sm:p-8 sm:pt-24">
+    <div className="ls-home-wrap pointer-events-auto fixed inset-0 z-20 flex flex-col justify-start overflow-y-auto overscroll-contain px-3 pb-24 pt-[4.75rem] sm:pointer-events-none sm:justify-between sm:p-8 sm:pt-24">
       {/* Top hero title floating over live 3D classroom (hidden on short landscape phones where Navbar already shows the brand!) */}
-      <div className="ls-hide mx-auto mt-1 max-w-2xl text-center">
+      <div className="ls-hide mx-auto mb-3 mt-1 max-w-2xl text-center sm:mb-0">
         <h1 className="ls-title font-display text-3xl font-black tracking-tight text-white drop-shadow-[0_8px_28px_rgba(0,0,0,0.85)] xs:text-4xl sm:text-6xl">
           CRICKET
           <span className="chalk-text ls-title ml-2 block bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 bg-clip-text text-2xl font-bold text-transparent sm:inline sm:text-5xl">
@@ -50,21 +50,25 @@ export function HomeScreen({
       </div>
 
       {/* Fluid Team Name + Mode Selector */}
-      <div className="pointer-events-auto mx-auto w-full max-w-3xl pb-20 sm:pb-0">
+      <div className="pointer-events-auto mx-auto w-full max-w-3xl pb-4 sm:pb-0">
         {/* Step 1: Enter Team Name + Team Kit Colors */}
-        <div className="ls-home-card glass-dark mb-2 rounded-2xl border border-amber-300/35 p-3 shadow-2xl sm:mb-3 sm:p-4">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <label className="shrink-0 text-[11px] font-black uppercase tracking-[0.18em] text-amber-300">
+        <div className="ls-home-card glass-dark mb-2.5 rounded-2xl border border-amber-300/35 p-3 shadow-2xl sm:mb-3 sm:p-4">
+          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+            <label
+              htmlFor="home-team-name-input"
+              className="shrink-0 text-[11px] font-black uppercase tracking-[0.18em] text-amber-300"
+            >
               Your Team Name
             </label>
             <input
+              id="home-team-name-input"
               type="text"
               maxLength={22}
               value={teamName}
               onChange={(e) => onTeamNameChange(e.target.value)}
               onBlur={onSaveTeamName}
               placeholder="e.g. Backbench Titans"
-              className="w-full rounded-xl border border-white/15 bg-slate-900/90 px-4 py-2 font-display text-base font-bold text-white outline-none transition focus:border-amber-400"
+              className="w-full scroll-mt-24 rounded-xl border border-white/15 bg-slate-900/90 px-3.5 py-2 font-display text-base font-bold text-white outline-none transition focus:border-amber-400"
             />
           </div>
 
@@ -120,7 +124,7 @@ export function HomeScreen({
               onSaveTeamName();
               onOpenRegister('ai');
             }}
-            className="ls-home-btn group relative overflow-hidden rounded-2xl border-2 border-amber-300/80 bg-gradient-to-br from-amber-400 via-amber-500 to-orange-600 p-4 text-left text-slate-950 shadow-[0_12px_36px_rgba(245,158,11,0.45)] transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50"
+            className="ls-home-btn group relative overflow-hidden rounded-2xl border-2 border-amber-300/80 bg-gradient-to-br from-amber-400 via-amber-500 to-orange-600 p-3 text-left text-slate-950 shadow-[0_12px_36px_rgba(245,158,11,0.45)] transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50 sm:p-4"
           >
             <div className="flex items-center justify-between">
               <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-950/15 sm:h-10 sm:w-10">
@@ -138,7 +142,7 @@ export function HomeScreen({
               onSaveTeamName();
               onOpenRegister('multiplayer');
             }}
-            className="ls-home-btn group relative overflow-hidden rounded-2xl border-2 border-sky-300/60 bg-gradient-to-br from-blue-600/90 to-indigo-800/90 p-4 text-left text-white shadow-[0_12px_36px_rgba(37,99,235,0.4)] transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50"
+            className="ls-home-btn group relative overflow-hidden rounded-2xl border-2 border-sky-300/60 bg-gradient-to-br from-blue-600/90 to-indigo-800/90 p-3 text-left text-white shadow-[0_12px_36px_rgba(37,99,235,0.4)] transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50 sm:p-4"
           >
             <div className="flex items-center justify-between">
               <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 sm:h-10 sm:w-10">
@@ -158,7 +162,7 @@ export function HomeScreen({
               onSaveTeamName();
               onOpenRegister('local');
             }}
-            className="ls-home-btn group relative overflow-hidden rounded-2xl border-2 border-emerald-300/50 bg-gradient-to-br from-emerald-600/90 to-teal-800/90 p-4 text-left text-white shadow-[0_12px_36px_rgba(16,185,129,0.35)] transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50"
+            className="ls-home-btn group relative overflow-hidden rounded-2xl border-2 border-emerald-300/50 bg-gradient-to-br from-emerald-600/90 to-teal-800/90 p-3 text-left text-white shadow-[0_12px_36px_rgba(16,185,129,0.35)] transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50 sm:p-4"
           >
             <div className="flex items-center justify-between">
               <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 sm:h-10 sm:w-10">
