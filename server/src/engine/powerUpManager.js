@@ -173,6 +173,56 @@ export const POWER_UP_CATALOG = [
 
 export const POWER_UP_MAP = new Map(POWER_UP_CATALOG.map((p) => [p.id, p]));
 
+const LOW_TIER_POOL = ['lucky_boost', 'time_extension']; // Common cards (basic/utility)
+const MID_TIER_BAT_POOL = ['double_score', 'super_hit', 'shield']; // Rare/Epic batters & ARs
+const MID_TIER_BOWL_POOL = ['freeze', 'shield', 'double_score']; // Rare/Epic bowlers
+const LEGEND_TIER_POOL = ['score_multiplier', 'critical_strike', 'second_chance']; // Standard Legends
+// Elite Legends (DOOMARKO, 99 Shreyan Panda, overall >= 90) get 'ultimate_power'!
+
+function simpleHash(str = '') {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) {
+    h = (h * 31 + str.charCodeAt(i)) >>> 0;
+  }
+  return h;
+}
+
+/**
+ * Deterministically assigns a signature in-match Power-Up to every player card
+ * strictly matching their card tier:
+ *   - Common    -> Low-tier utility (Lucky Boost / Calm Focus)
+ *   - Rare/Epic -> Mid-tier tactical (Double Score / Super Hit / Shield / Freeze)
+ *   - Legendary -> Best elite abilities (3x Multiplier / Critical Strike / Second Chance / Ultimate Power!)
+ */
+export function getSignaturePowerUpId(card) {
+  if (!card) return 'lucky_boost';
+  if (card.isGodarko || card.isShreyanLegend) return 'ultimate_power';
+
+  const rarity = card.rarity || 'Common';
+  const role = String(card.role || '');
+  const ovr = Number(card.overall || 0);
+  const h = simpleHash(String(card.id || card.cardId || card.name || ''));
+
+  if (rarity === 'Legendary') {
+    if (ovr >= 90) return 'ultimate_power';
+    return LEGEND_TIER_POOL[h % LEGEND_TIER_POOL.length];
+  }
+
+  if (rarity === 'Rare' || rarity === 'Epic') {
+    const isBowler = role.toLowerCase().includes('bowler');
+    const pool = isBowler ? MID_TIER_BOWL_POOL : MID_TIER_BAT_POOL;
+    return pool[h % pool.length];
+  }
+
+  // Common (low tier)
+  return LOW_TIER_POOL[h % LOW_TIER_POOL.length];
+}
+
+export function getSignaturePowerUp(card) {
+  const id = getSignaturePowerUpId(card);
+  return POWER_UP_MAP.get(id) || POWER_UP_CATALOG[0];
+}
+
 export const STARTER_POWER_UP_INVENTORY = {
   double_score: 2,
   super_hit: 2,
@@ -191,6 +241,7 @@ export function createTeamPowerUpState() {
     active: {}, // powerUpId -> { remaining: number, singleUse?: boolean, startedAt: number }
     cooldowns: {}, // powerUpId -> ballsRemaining
     usedInMatch: {}, // powerUpId -> count (anti-exploit cap per match)
+    usedByCard: {}, // cardId/slotId -> true (1 free signature ability per player card per innings!)
   };
 }
 
@@ -221,10 +272,19 @@ export function hasActivePowerUp(innings, teamSlot, powerUpId) {
  * Validates and activates a power-up for `teamSlot`.
  * Throws clean user-facing errors on locked/cooldown/incompatible attempts.
  */
-export function activatePowerUpOnInnings({ innings, player, teamSlot, powerUpId, inventory }) {
-  const def = POWER_UP_MAP.get(powerUpId);
+export function activatePowerUpOnInnings({ innings, player, teamSlot, powerUpId, inventory, actorCard = null }) {
+  const isCardSignatureMode = Boolean(actorCard);
+  const resolvedId = isCardSignatureMode ? (powerUpId || actorCard.signaturePowerUpId || getSignaturePowerUpId(actorCard)) : powerUpId;
+  const def = POWER_UP_MAP.get(resolvedId);
   if (!def) throw new Error('Unknown power-up.');
   if (!innings) throw new Error('No active innings.');
+
+  if (isCardSignatureMode) {
+    const expectedId = actorCard.signaturePowerUpId || getSignaturePowerUpId(actorCard);
+    if (resolvedId !== expectedId) {
+      throw new Error(`${actorCard.name}'s signature ability is ${POWER_UP_MAP.get(expectedId)?.name || expectedId}!`);
+    }
+  }
 
   const isBattingSide = teamSlot === innings.battingIdx;
   if (def.side === 'bat' && !isBattingSide) {
@@ -233,16 +293,25 @@ export function activatePowerUpOnInnings({ innings, player, teamSlot, powerUpId,
 
   if (!innings.powerUpState) innings.powerUpState = createInningsPowerUpState();
   const teamState = innings.powerUpState[teamSlot];
+  if (!teamState.usedByCard) teamState.usedByCard = {};
+
   const inv = normalizeInventory(inventory);
-  if ((inv[powerUpId] || 0) <= 0) {
-    throw new Error(`No ${def.name} charges left! Buy more in the Classroom Shop.`);
+  let nextInventory = { ...inv };
+
+  if (isCardSignatureMode) {
+    const cardKey = actorCard.id || actorCard.cardId;
+    if (teamState.usedByCard[cardKey]) {
+      throw new Error(`${actorCard.name} already used ${def.name} this innings!`);
+    }
+  } else if ((inv[resolvedId] || 0) <= 0) {
+    throw new Error(`No ${def.name} charges left!`);
   }
 
-  if (teamState.active[powerUpId]) {
+  if (teamState.active[resolvedId]) {
     throw new Error(`${def.name} is already active!`);
   }
 
-  const cd = Number(teamState.cooldowns[powerUpId] || 0);
+  const cd = Number(teamState.cooldowns[resolvedId] || 0);
   if (cd > 0) {
     throw new Error(`${def.name} is cooling down (${cd} ball${cd === 1 ? '' : 's'} left).`);
   }
@@ -257,38 +326,38 @@ export function activatePowerUpOnInnings({ innings, player, teamSlot, powerUpId,
     }
   }
 
-  // Anti-exploit cap: max 3 activations of any single power-up per innings
-  if ((teamState.usedInMatch[powerUpId] || 0) >= 3) {
+  // Anti-exploit cap: max 3 activations of any single power-up per innings in legacy mode
+  if (!isCardSignatureMode && (teamState.usedInMatch[resolvedId] || 0) >= 3) {
     throw new Error(`${def.name} reached its limit (3/innings).`);
   }
 
-  // Consume 1 charge
-  const nextInventory = { ...inv, [powerUpId]: Math.max(0, inv[powerUpId] - 1) };
-  teamState.usedInMatch[powerUpId] = (teamState.usedInMatch[powerUpId] || 0) + 1;
-  teamState.cooldowns[powerUpId] = def.cooldown;
+  // Consume use (per-card free use in signature mode; inventory charge in legacy mode)
+  if (isCardSignatureMode) {
+    const cardKey = actorCard.id || actorCard.cardId;
+    teamState.usedByCard[cardKey] = true;
+  } else {
+    nextInventory = { ...inv, [resolvedId]: Math.max(0, inv[resolvedId] - 1) };
+  }
+  teamState.usedInMatch[resolvedId] = (teamState.usedInMatch[resolvedId] || 0) + 1;
+  teamState.cooldowns[resolvedId] = def.cooldown;
 
   let instantReward = null;
   if (def.instant && def.id === 'lucky_boost') {
     const roll = Math.random();
-    if (roll < 0.45) {
-      const coins = [90, 130, 180, 220][Math.floor(Math.random() * 4)];
+    if (roll < 0.60) {
+      const coins = [80, 120, 160, 200][Math.floor(Math.random() * 4)];
       instantReward = { kind: 'coins', amount: coins, label: `+${coins} Chalk Coins!` };
-    } else if (roll < 0.78) {
-      const pool = ['double_score', 'super_hit', 'shield', 'time_extension', 'freeze'];
-      const giftId = pool[Math.floor(Math.random() * pool.length)];
-      const giftDef = POWER_UP_MAP.get(giftId);
-      nextInventory[giftId] = Math.min(99, (nextInventory[giftId] || 0) + 1);
-      instantReward = { kind: 'powerup', powerUpId: giftId, label: `+1 Free ${giftDef.name}!` };
     } else {
       innings.drsReviews = (innings.drsReviews || 0) + 1;
       instantReward = { kind: 'drs', amount: 1, label: '+1 Bonus DRS Review!' };
     }
   } else {
-    teamState.active[powerUpId] = {
+    teamState.active[resolvedId] = {
       id: def.id,
       name: def.name,
       remaining: def.singleUseSave ? 1 : def.duration,
       singleUse: Boolean(def.singleUseSave),
+      ownerName: actorCard?.name || player?.name || 'Player',
       startedAt: Date.now(),
     };
   }
@@ -297,8 +366,10 @@ export function activatePowerUpOnInnings({ innings, player, teamSlot, powerUpId,
     def,
     inventory: nextInventory,
     instantReward,
-    banner: `${def.name.toUpperCase()} ACTIVATED!`,
-    playerName: player?.name || 'Player',
+    banner: isCardSignatureMode
+      ? `${actorCard.name.toUpperCase()} • ${def.name.toUpperCase()}!`
+      : `${def.name.toUpperCase()} ACTIVATED!`,
+    playerName: actorCard?.name || player?.name || 'Player',
   };
 }
 
@@ -355,6 +426,10 @@ export function buildPowerUpClientView(innings) {
     usedBySlot: [
       { ...(state[0]?.usedInMatch || {}) },
       { ...(state[1]?.usedInMatch || {}) },
+    ],
+    usedByCardBySlot: [
+      { ...(state[0]?.usedByCard || {}) },
+      { ...(state[1]?.usedByCard || {}) },
     ],
   };
 }

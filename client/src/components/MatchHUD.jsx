@@ -535,7 +535,8 @@ export function MatchHUD({
           {!isSpectator && activeRole !== 'handoff' && !iAmLocked && powerUpsCatalog.length > 0 && (
             <PowerUpDock
               catalog={powerUpsCatalog}
-              inventory={powerUpInventory}
+              actorCard={activeRole === 'bat' ? sb.striker : sb.bowler}
+              usedByCard={sb.powerUps?.usedByCardBySlot?.[actorSlot] || {}}
               activeList={sb.powerUps?.activeBySlot?.[actorSlot] || []}
               cooldowns={sb.powerUps?.cooldownsBySlot?.[actorSlot] || {}}
               actorRole={activeRole}

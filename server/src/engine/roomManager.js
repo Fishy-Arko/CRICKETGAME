@@ -558,12 +558,11 @@ class RoomManager {
           const player = room.players[ctx.slot];
           if (!player?.profileId) return ack({ ok: false, error: 'Profile unavailable.' });
           const profile = await db.getOrCreateProfile(player.profileId);
-          const result = activatePowerUp(room.match, ctx.slot, payload.powerUpId, profile.powerUpInventory);
-          profile.powerUpInventory = result.inventory;
+          const result = activatePowerUp(room.match, ctx.slot, payload.powerUpId);
           if (result.instantReward?.kind === 'coins' && !profile.infiniteCoins) {
             profile.chalkCoins += result.instantReward.amount;
+            await db.saveProfile(profile);
           }
-          await db.saveProfile(profile);
           const state = this.publicRoomState(room);
           io.to(room.roomCode).emit('powerup:activated', {
             slot: ctx.slot,

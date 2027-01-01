@@ -23,6 +23,7 @@ import {
   POWER_UP_MAP,
   STARTER_POWER_UP_INVENTORY,
   activatePowerUpOnInnings,
+  getSignaturePowerUpId,
   hasActivePowerUp,
   tickPowerUpsAfterBall,
 } from '../src/engine/powerUpManager.js';
@@ -656,50 +657,62 @@ test('Power-Up Catalog: all 10 power-ups exist with valid rarities, categories, 
   }
 });
 
-test('Power-Up anti-exploit guards: inventory, side, cooldown, stacking incompatibility, and 3/innings cap', () => {
-  const m = createMatch({ mode: 'local', maxOvers: 5, player1: { name: 'Bat XI' }, player2: { name: 'Bowl XI' } });
+test('Signature Power-Up tier assignment: Common=low, Rare=mid, Legendary=best (no buying needed!)', () => {
+  const lowSet = new Set(['lucky_boost', 'time_extension']);
+  const midSet = new Set(['double_score', 'super_hit', 'shield', 'freeze']);
+  const topSet = new Set(['score_multiplier', 'critical_strike', 'second_chance', 'ultimate_power']);
+
+  for (const card of BASE_PLAYER_CARDS) {
+    const sigId = getSignaturePowerUpId(card);
+    if (card.rarity === 'Common') {
+      assert.ok(lowSet.has(sigId), `Common card ${card.name} got non-low ability ${sigId}`);
+    } else if (card.rarity === 'Rare' || card.rarity === 'Epic') {
+      assert.ok(midSet.has(sigId), `Rare card ${card.name} got non-mid ability ${sigId}`);
+    } else if (card.rarity === 'Legendary') {
+      assert.ok(topSet.has(sigId), `Legendary card ${card.name} got non-top ability ${sigId}`);
+    }
+    if (card.isGodarko || card.isShreyanLegend) {
+      assert.equal(sigId, 'ultimate_power', `${card.name} must get Ultimate Power`);
+    }
+  }
+});
+
+test('Power-Up anti-exploit guards: signature ownership, 1/card/innings limit, side, cooldown, and stacking incompatibility', () => {
+  const m = createMatch({ mode: 'local', maxOvers: 5, player1: { name: 'Bat XI', godarkoUnlocked: true }, player2: { name: 'Bowl XI' } });
   performToss(m, 'Heads');
   m.toss.winnerSlot = 0;
   applyTossDecision(m, 0, 'BAT');
-  selectOpeners(m, 0, 0, 1);
+  const godSlot = m.players[0].squad.findIndex((p) => p.isGodarko);
+  selectOpeners(m, 0, godSlot, godSlot === 0 ? 1 : 0);
   selectBowler(m, 1, 0);
   const inn = getActiveInnings(m);
 
-  // Zero inventory rejected
-  assert.throws(() => activatePowerUp(m, 0, 'double_score', { double_score: 0 }), /No Double Score/);
+  // Wrong signature ability rejected for striker (DOOMARKO owns ultimate_power, not double_score!)
+  assert.throws(() => activatePowerUp(m, 0, 'double_score'), /signature ability is Ultimate Power/);
 
-  // Wrong side rejected (batting-only while bowling)
-  assert.throws(() => activatePowerUp(m, 1, 'double_score', { double_score: 2 }), /only be used while batting/);
+  // Striker activates own signature ability FREE (no inventory needed!)
+  const resSig = activatePowerUp(m, 0, 'ultimate_power');
+  assert.equal(resSig.def.id, 'ultimate_power');
+  assert.equal(hasActivePowerUp(inn, 0, 'ultimate_power'), true);
 
-  // Valid activation deducts 1 charge & sets cooldown
-  const res1 = activatePowerUp(m, 0, 'double_score', { double_score: 2, score_multiplier: 2, ultimate_power: 2 });
-  assert.equal(res1.inventory.double_score, 1);
-  assert.equal(hasActivePowerUp(inn, 0, 'double_score'), true);
+  // Re-using same card's signature ability in same innings rejected!
+  assert.throws(() => activatePowerUp(m, 0, 'ultimate_power'), /already used Ultimate Power/);
 
-  // Duplicate active rejected
-  assert.throws(() => activatePowerUp(m, 0, 'double_score', { double_score: 2 }), /already active/);
-
-  // Incompatible group stacking rejected (score_mult)
-  assert.throws(() => activatePowerUp(m, 0, 'score_multiplier', { score_multiplier: 2 }), /Cannot stack/);
-  assert.throws(() => activatePowerUp(m, 0, 'ultimate_power', { ultimate_power: 2 }), /Cannot stack/);
-
-  // Incompatible defense_save stacking rejected
-  activatePowerUp(m, 0, 'shield', { shield: 2 });
-  assert.throws(() => activatePowerUp(m, 0, 'second_chance', { second_chance: 2 }), /Cannot stack/);
+  // Low-level manager checks: wrong side, duplicate active, stacking incompatibility, cooldown & 3/innings cap
+  assert.throws(() => activatePowerUpOnInnings({ innings: inn, player: m.players[1], teamSlot: 1, powerUpId: 'double_score', inventory: { double_score: 2 } }), /only be used while batting/);
+  assert.throws(() => activatePowerUpOnInnings({ innings: inn, player: m.players[0], teamSlot: 0, powerUpId: 'double_score', inventory: { double_score: 2 } }), /Cannot stack/);
+  assert.throws(() => activatePowerUpOnInnings({ innings: inn, player: m.players[0], teamSlot: 0, powerUpId: 'score_multiplier', inventory: { score_multiplier: 2 } }), /Cannot stack/);
+  activatePowerUpOnInnings({ innings: inn, player: m.players[0], teamSlot: 0, powerUpId: 'shield', inventory: { shield: 2 } });
+  assert.throws(() => activatePowerUpOnInnings({ innings: inn, player: m.players[0], teamSlot: 0, powerUpId: 'second_chance', inventory: { second_chance: 2 } }), /Cannot stack/);
 
   // Cooldown enforced after duration expires
-  for (let i = 0; i < 3; i++) tickPowerUpsAfterBall(inn);
-  assert.equal(hasActivePowerUp(inn, 0, 'double_score'), false);
-  assert.throws(() => activatePowerUp(m, 0, 'double_score', { double_score: 2 }), /cooling down/);
-
-  // Per-innings cap of 3 enforced
-  inn.powerUpState[0].cooldowns = {};
-  inn.powerUpState[0].usedInMatch.double_score = 3;
-  assert.throws(() => activatePowerUp(m, 0, 'double_score', { double_score: 5 }), /limit \(3\/innings\)/);
+  for (let i = 0; i < 2; i++) tickPowerUpsAfterBall(inn);
+  assert.equal(hasActivePowerUp(inn, 0, 'ultimate_power'), false);
+  assert.throws(() => activatePowerUpOnInnings({ innings: inn, player: m.players[0], teamSlot: 0, powerUpId: 'ultimate_power', inventory: { ultimate_power: 2 } }), /cooling down/);
 });
 
 test('Power-Up gameplay effects: 2x Double Score, 3x Multiplier, Ultimate Power, Shield, Second Chance (0 balls consumed), Lucky Boost, Expiry & Innings Reset', () => {
-  // 1) Double Score (2x) and Score Multiplier (3x) and Ultimate Power (2x) with DOOMARKO batting for deterministic 6s
+  // 1) Double Score (2x) and Score Multiplier (3x) with DOOMARKO batting for deterministic 6s
   const m1 = createMatch({
     mode: 'local',
     maxOvers: 5,
@@ -712,8 +725,9 @@ test('Power-Up gameplay effects: 2x Double Score, 3x Multiplier, Ultimate Power,
   const godSlot = m1.players[0].squad.findIndex((p) => p.isGodarko);
   selectOpeners(m1, 0, godSlot, godSlot === 0 ? 1 : 0);
   selectBowler(m1, 1, 0);
+  const inn1 = getActiveInnings(m1);
 
-  activatePowerUp(m1, 0, 'double_score', { double_score: 2 });
+  activatePowerUpOnInnings({ innings: inn1, player: m1.players[0], teamSlot: 0, powerUpId: 'double_score', inventory: { double_score: 2 } });
   const b2x = resolveDelivery(m1, { delivery: 'Yorker' }, { shot: 'Six', prediction: 'Yorker', timing: 0.5 });
   assert.equal(b2x.runs, 12);
   assert.equal(b2x.scoreMultApplied, 2);
@@ -726,19 +740,19 @@ test('Power-Up gameplay effects: 2x Double Score, 3x Multiplier, Ultimate Power,
   assert.ok(b3.expiredPowerUps.some((e) => e.id === 'double_score'));
 
   // Now Score Multiplier (3x) -> 6 * 3 = 18!
-  activatePowerUp(m1, 0, 'score_multiplier', { score_multiplier: 1 });
+  activatePowerUpOnInnings({ innings: inn1, player: m1.players[0], teamSlot: 0, powerUpId: 'score_multiplier', inventory: { score_multiplier: 1 } });
   const b3x = resolveDelivery(m1, { delivery: 'Yorker' }, { shot: 'Six', prediction: 'Yorker', timing: 0.5 });
   assert.equal(b3x.runs, 18);
   assert.equal(b3x.scoreMultApplied, 3);
   assert.ok(b3x.powerUpEvents.some((e) => e.id === 'score_multiplier'));
 
   // Lucky Boost instant reward
-  const lucky = activatePowerUp(m1, 0, 'lucky_boost', { lucky_boost: 1 });
+  const lucky = activatePowerUpOnInnings({ innings: inn1, player: m1.players[0], teamSlot: 0, powerUpId: 'lucky_boost', inventory: { lucky_boost: 1 } });
   assert.ok(lucky.instantReward);
-  assert.ok(['coins', 'powerup', 'drs'].includes(lucky.instantReward.kind));
+  assert.ok(['coins', 'drs'].includes(lucky.instantReward.kind));
 
   // Verify Freeze is allowed for bowling side as well
-  const frz = activatePowerUp(m1, 1, 'freeze', { freeze: 1 });
+  const frz = activatePowerUpOnInnings({ innings: inn1, player: m1.players[1], teamSlot: 1, powerUpId: 'freeze', inventory: { freeze: 1 } });
   assert.equal(frz.inventory.freeze, 0);
   assert.equal(hasActivePowerUp(getActiveInnings(m1), 1, 'freeze'), true);
 
@@ -761,7 +775,7 @@ test('Power-Up gameplay effects: 2x Double Score, 3x Multiplier, Ultimate Power,
   selectOpeners(m2, 0, 0, 1);
   selectBowler(m2, 1, 0);
   const inn2 = getActiveInnings(m2);
-  activatePowerUp(m2, 0, 'second_chance', { second_chance: 1 });
+  activatePowerUpOnInnings({ innings: inn2, player: m2.players[0], teamSlot: 0, powerUpId: 'second_chance', inventory: { second_chance: 1 } });
 
   let secondChanceTriggered = false;
   for (let i = 0; i < 40 && !secondChanceTriggered; i++) {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Clock,
   Crosshair,
@@ -26,125 +26,116 @@ export const POWER_UP_ICONS = {
   crown: Crown,
 };
 
-const RARITY_RING = {
-  Common: 'border-slate-400/60',
-  Rare: 'border-sky-300/80',
-  Epic: 'border-fuchsia-300/85',
-  Legendary: 'border-yellow-300',
+const RARITY_STYLES = {
+  Common: 'border-slate-400/50 bg-slate-900/75',
+  Rare: 'border-sky-300/75 bg-gradient-to-r from-sky-950/90 via-slate-900/85 to-sky-950/90',
+  Epic: 'border-fuchsia-300/80 bg-gradient-to-r from-purple-950/90 via-slate-900/85 to-fuchsia-950/90',
+  Legendary: 'border-yellow-300 godarko-foil',
 };
 
 /**
- * Responsive Hitwicket-inspired in-match Power-Up control dock.
- * Shows icons, hover/tap tooltip descriptions, remaining charges,
- * active glowing countdowns, cooldown badges, and locked states.
+ * Displays the active player's OWN built-in Signature Ability (1 free use per card per innings!).
+ * Common cards bring low-tier utility, Rare/Epic bring solid tactical boosts,
+ * and Legendary cards bring the strongest game-changing abilities.
  */
 export function PowerUpDock({
   catalog = [],
-  inventory = {},
+  actorCard = null,
+  usedByCard = {},
   activeList = [],
   cooldowns = {},
   actorRole = 'bat', // 'bat' | 'bowl'
   disabled = false,
   onActivate,
 }) {
-  const [inspectId, setInspectId] = useState(null);
-  const activeMap = new Map((activeList || []).map((a) => [a.id, a]));
+  if (!actorCard) return null;
+
+  const pu =
+    actorCard.signaturePowerUp ||
+    catalog.find((p) => p.id === actorCard.signaturePowerUpId) ||
+    null;
+
+  if (!pu) return null;
+
+  const Icon = POWER_UP_ICONS[pu.icon] || Zap;
+  const cardKey = actorCard.id || actorCard.cardId;
+  const alreadyUsed = Boolean(usedByCard?.[cardKey]);
+  const activeEntry = (activeList || []).find((a) => a.id === pu.id) || null;
   const activeGroups = new Set(
     (activeList || [])
       .map((a) => catalog.find((c) => c.id === a.id)?.group)
       .filter((g) => g && g !== 'instant')
   );
+  const cd = Number(cooldowns?.[pu.id] || 0);
+  const wrongSide = pu.side === 'bat' && actorRole !== 'bat';
+  const incompatible = !activeEntry && pu.group && pu.group !== 'instant' && activeGroups.has(pu.group);
+  const locked = alreadyUsed || cd > 0 || wrongSide || incompatible;
 
-  if (!catalog || catalog.length === 0) return null;
-
-  const inspected = catalog.find((p) => p.id === inspectId) || null;
+  const statusText = activeEntry
+    ? activeEntry.singleUse
+      ? 'ACTIVE • ON'
+      : `ACTIVE • ${activeEntry.remaining}b`
+    : alreadyUsed
+      ? 'USED THIS INN'
+      : wrongSide
+        ? 'BAT ONLY'
+        : cd > 0
+          ? `COOL ${cd}b`
+          : incompatible
+            ? 'STACKED'
+            : 'ACTIVATE • FREE';
 
   return (
-    <div className="mb-1 space-y-1">
-      {/* Hover / Tap Tooltip Pill */}
-      {inspected && (
-        <div className="glass-dark mx-auto flex w-fit max-w-full items-center gap-2 rounded-xl border border-amber-300/40 px-3 py-1 text-[10px] text-slate-100 shadow-lg">
-          <span className="font-black" style={{ color: inspected.color }}>
-            {inspected.name}
-          </span>
-          <span className="hidden text-slate-300 sm:inline">• {inspected.desc}</span>
-          <span className="text-slate-300 sm:hidden">• {inspected.shortDesc}</span>
-          <span className="rounded bg-white/10 px-1.5 text-[9px] font-bold uppercase text-amber-200">
-            {inspected.rarity}
-          </span>
-        </div>
-      )}
-
-      {/* Horizontal scrollable sleek Power-Up Strip */}
-      <div className="glass-dark mx-auto flex w-full max-w-4xl items-center gap-1.5 overflow-x-auto rounded-2xl border border-white/15 px-2 py-1.5 shadow-xl">
-        <span className="shrink-0 px-1 text-[9px] font-black uppercase tracking-wider text-amber-300 hidden sm:inline">
-          Power-Ups
-        </span>
-
-        {catalog.map((pu) => {
-          const Icon = POWER_UP_ICONS[pu.icon] || Zap;
-          const charges = Number(inventory?.[pu.id] || 0);
-          const activeEntry = activeMap.get(pu.id);
-          const cd = Number(cooldowns?.[pu.id] || 0);
-          const wrongSide = pu.side === 'bat' && actorRole !== 'bat';
-          const incompatible = !activeEntry && pu.group && pu.group !== 'instant' && activeGroups.has(pu.group);
-          const locked = charges <= 0 || cd > 0 || wrongSide || incompatible;
-
-          return (
-            <button
-              key={pu.id}
-              type="button"
-              disabled={disabled || (!activeEntry && locked)}
-              onMouseEnter={() => setInspectId(pu.id)}
-              onMouseLeave={() => setInspectId((prev) => (prev === pu.id ? null : prev))}
-              onClick={() => {
-                setInspectId(pu.id);
-                if (!activeEntry && !locked && onActivate) {
-                  onActivate(pu.id);
-                }
-              }}
-              className={`relative flex shrink-0 flex-col items-center justify-center rounded-xl border-2 px-2 py-1 transition sm:min-w-[58px] ${
-                activeEntry
-                  ? 'animate-pulse-glow border-yellow-300 bg-gradient-to-b from-amber-500/35 to-purple-900/60 scale-105'
-                  : locked
-                    ? 'border-white/10 bg-black/45 opacity-55 cursor-not-allowed'
-                    : `${RARITY_RING[pu.rarity] || 'border-white/25'} bg-white/10 hover:scale-105 hover:bg-white/20`
-              }`}
-              title={`${pu.name}: ${pu.desc}`}
-            >
-              <Icon className="h-4 w-4 sm:h-4.5 sm:w-4.5" style={{ color: activeEntry ? '#fde047' : pu.color }} />
-              <span className="mt-0.5 max-w-[56px] truncate text-[8px] font-black text-white">
-                {pu.name.split(' ')[0]}
+    <div className="mb-1 flex justify-center">
+      <button
+        type="button"
+        disabled={disabled || (!activeEntry && locked)}
+        onClick={() => {
+          if (!activeEntry && !locked && onActivate) {
+            onActivate(pu.id);
+          }
+        }}
+        title={`${actorCard.name} — ${pu.name}: ${pu.desc}`}
+        className={`mx-auto flex w-full max-w-xl items-center justify-between gap-2 rounded-2xl border-2 px-3 py-1.5 text-left shadow-xl transition ${
+          activeEntry
+            ? 'animate-pulse-glow border-yellow-300 bg-gradient-to-r from-amber-500/40 via-purple-900/75 to-amber-500/40'
+            : locked
+              ? 'cursor-not-allowed border-white/15 bg-black/55 opacity-65'
+              : `${RARITY_STYLES[pu.rarity] || RARITY_STYLES.Common} hover:scale-[1.01] hover:brightness-110`
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-black/40">
+            <Icon className="h-4.5 w-4.5" style={{ color: activeEntry ? '#fde047' : pu.color }} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate font-display text-xs font-black text-white sm:text-sm">
+                {pu.name}
               </span>
+              <span className="shrink-0 rounded bg-black/45 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider text-amber-200">
+                {pu.rarity}
+              </span>
+            </div>
+            <div className="truncate text-[9px] font-semibold text-slate-200/90 sm:text-[10px]">
+              {actorCard.name} • {pu.shortDesc}
+            </div>
+          </div>
+        </div>
 
-              {/* Active duration countdown pill */}
-              {activeEntry && (
-                <span className="absolute -top-1.5 -right-1 rounded-full bg-yellow-300 px-1 text-[8px] font-black text-slate-950 shadow">
-                  {activeEntry.singleUse ? 'ON' : `${activeEntry.remaining}b`}
-                </span>
-              )}
-
-              {/* Cooldown pill */}
-              {!activeEntry && cd > 0 && (
-                <span className="absolute -top-1.5 -right-1 rounded-full bg-rose-600 px-1 text-[8px] font-black text-white shadow">
-                  {cd}b
-                </span>
-              )}
-
-              {/* Charge count badge */}
-              {!activeEntry && cd === 0 && (
-                <span
-                  className={`absolute -top-1.5 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[8px] font-black shadow ${
-                    charges > 0 ? 'bg-emerald-400 text-slate-950' : 'bg-slate-700 text-slate-300'
-                  }`}
-                >
-                  {charges > 0 ? charges : <Lock className="h-2.5 w-2.5" />}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+        <span
+          className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-1 text-[9px] font-black uppercase tracking-wider shadow sm:text-[10px] ${
+            activeEntry
+              ? 'bg-yellow-300 text-slate-950'
+              : locked
+                ? 'bg-white/10 text-slate-300'
+                : 'bg-emerald-400 text-slate-950'
+          }`}
+        >
+          {locked && !activeEntry && <Lock className="h-3 w-3" />}
+          {statusText}
+        </span>
+      </button>
     </div>
   );
 }

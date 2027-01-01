@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Coins, Crown, KeyRound, Lock, Palette, Package, Sparkles, Shield, Zap, CheckCircle2 } from 'lucide-react';
 import { PlayerCard } from './PlayerCard.jsx';
-import { POWER_UP_ICONS } from './PowerUpDock.jsx';
 
 export function ShopView({
   profile,
@@ -159,69 +158,6 @@ export function ShopView({
           >
             {toast.text}
           </div>
-        )}
-
-        {/* ==================== STRATEGIC POWER-UPS STORE ==================== */}
-        {powerUpsCatalog.length > 0 && (
-          <section className="space-y-3">
-            <div>
-              <h3 className="flex items-center gap-2 font-display text-2xl font-extrabold text-yellow-300">
-                <Zap className="h-6 w-6 text-amber-300" />
-                Strategic Power-Ups
-              </h3>
-              <p className="text-xs text-slate-300">
-                Equip Hitwicket-style tactical boosts for matches — Offensive, Defensive &amp; Special!
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-5">
-              {powerUpsCatalog.map((pu) => {
-                const Icon = POWER_UP_ICONS[pu.icon] || Zap;
-                const ownedQty = Number(profile?.powerUpInventory?.[pu.id] || 0);
-                return (
-                  <div
-                    key={pu.id}
-                    className={`flex flex-col justify-between rounded-2xl border p-3 ${
-                      pu.rarity === 'Legendary'
-                        ? 'godarko-foil border-yellow-300'
-                        : pu.rarity === 'Epic'
-                          ? 'border-fuchsia-400/60 bg-gradient-to-br from-purple-950/90 to-slate-950/90'
-                          : pu.rarity === 'Rare'
-                            ? 'border-sky-400/50 bg-gradient-to-br from-sky-950/90 to-slate-950/90'
-                            : 'border-white/15 bg-black/50'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <Icon className="h-5 w-5" style={{ color: pu.color }} />
-                        <span className="rounded-full bg-black/50 px-2 py-0.5 text-[9px] font-black text-emerald-300">
-                          Own: {ownedQty}
-                        </span>
-                      </div>
-                      <div className="mt-1.5 font-display text-sm font-black text-white">{pu.name}</div>
-                      <div className="text-[9px] font-bold uppercase tracking-wider text-amber-200">
-                        {pu.rarity} • {pu.category}
-                      </div>
-                      <p className="mt-1 text-[10px] leading-snug text-slate-200/90">{pu.shortDesc}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await onBuyPowerUp?.(pu.id, 1);
-                          showToast(`Bought +1 ${pu.name}!`, pu.rarity === 'Legendary' ? 'godarko' : 'success');
-                        } catch (err) {
-                          showToast(err.message, 'error');
-                        }
-                      }}
-                      className="mt-2.5 w-full rounded-xl bg-amber-400 py-1.5 text-[10px] font-black text-slate-950 transition hover:brightness-110"
-                    >
-                      {profile?.infiniteCoins ? '+1 FREE (∞)' : `Buy (${pu.price}c)`}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
         )}
 
         {/* ==================== CLASSROOM CARD PACKS (PACK OPENING!) ==================== */}

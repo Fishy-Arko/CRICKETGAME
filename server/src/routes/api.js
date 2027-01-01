@@ -39,7 +39,7 @@ import {
   startSuperOver,
 } from '../engine/matchEngine.js';
 import { chooseAIMove, chooseAITossDecision } from '../engine/aiEngine.js';
-import { normalizeInventory, POWER_UP_CATALOG, POWER_UP_MAP } from '../engine/powerUpManager.js';
+import { getSignaturePowerUp, normalizeInventory, POWER_UP_CATALOG, POWER_UP_MAP } from '../engine/powerUpManager.js';
 import { RateLimiter, sanitizeName, verifySecretCode } from '../utils/security.js';
 
 export const apiRouter = express.Router();
@@ -70,18 +70,22 @@ function enforceUniquePlayerGroups(teamIds, allCards) {
 
 function applyCardLevelBoost(card, cardLevels = {}) {
   const level = Math.max(1, Math.min(MAX_CARD_LEVEL, Number(cardLevels?.[card.id] || 1)));
-  if (level <= 1 || card.isGodarko) return { ...card, level };
-  const bonus = (level - 1) * 2;
-  const batting = Math.min(98, card.batting + bonus);
-  const bowling = Math.min(98, card.bowling + bonus);
-  const fielding = Math.min(98, card.fielding + bonus);
+  const bonus = level <= 1 || card.isGodarko ? 0 : (level - 1) * 2;
+  const batting = card.isGodarko ? card.batting : Math.min(98, card.batting + bonus);
+  const bowling = card.isGodarko ? card.bowling : Math.min(98, card.bowling + bonus);
+  const fielding = card.isGodarko ? card.fielding : Math.min(98, card.fielding + bonus);
+  const overall = card.isGodarko ? card.overall : Math.round((batting + bowling + fielding) / 3);
+  const sigPowerUp = getSignaturePowerUp({ ...card, overall });
   return {
     ...card,
     level,
     batting,
     bowling,
     fielding,
-    overall: Math.round((batting + bowling + fielding) / 3),
+    overall,
+    signaturePowerUpId: sigPowerUp.id,
+    signaturePowerUp: sigPowerUp,
+    specialAbility: sigPowerUp.name,
   };
 }
 
@@ -867,30 +871,9 @@ apiRouter.post('/shop/open-pack', async (req, res) => {
   }
 });
 
-// Buy Power-Up charges for the Hitwicket-style strategic Power-Up System!
+// Power-Ups are now built into every player card based on rarity (no buying needed!)
 apiRouter.post('/shop/buy-powerup', async (req, res) => {
-  try {
-    const { profileId, powerUpId, qty = 1 } = req.body || {};
-    const def = POWER_UP_MAP.get(powerUpId);
-    if (!def) return res.status(404).json({ error: 'Power-up not found.' });
-    const count = Math.max(1, Math.min(5, Math.floor(Number(qty) || 1)));
-    const totalCost = def.price * count;
-    const profile = await db.getOrCreateProfile(profileId);
-    if (!profile.infiniteCoins && profile.chalkCoins < totalCost) {
-      return res.status(400).json({ error: `Need ${totalCost} Chalk Coins for ${count}× ${def.name}.` });
-    }
-    if (!profile.infiniteCoins) profile.chalkCoins -= totalCost;
-    const inv = normalizeInventory(profile.powerUpInventory);
-    if (inv[powerUpId] + count > 99) {
-      return res.status(400).json({ error: `Max inventory reached (99) for ${def.name}.` });
-    }
-    inv[powerUpId] += count;
-    profile.powerUpInventory = inv;
-    await db.saveProfile(profile);
-    res.json({ ok: true, powerUp: def, qty: count, profile });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  res.status(400).json({ error: 'Power-Ups are now built directly into every player card! Upgrade or pull higher-tier cards for stronger abilities.' });
 });
 
 // Redeem 100 Chalk Dust to directly unlock ANY unowned Legendary Card (except DOOMARKO)
@@ -1304,12 +1287,11 @@ apiRouter.post('/match/:matchId/power-up', async (req, res) => {
     const { profileId, powerUpId, teamSlot } = req.body || {};
     const profile = await db.getOrCreateProfile(profileId || match.players[0]?.profileId);
     const slot = match.mode === 'local' && (teamSlot === 0 || teamSlot === 1) ? teamSlot : 0;
-    const result = activatePowerUp(match, slot, powerUpId, profile.powerUpInventory);
-    profile.powerUpInventory = result.inventory;
+    const result = activatePowerUp(match, slot, powerUpId);
     if (result.instantReward?.kind === 'coins' && !profile.infiniteCoins) {
       profile.chalkCoins += result.instantReward.amount;
+      await db.saveProfile(profile);
     }
-    await db.saveProfile(profile);
     res.json({
       ok: true,
       activated: result.def,

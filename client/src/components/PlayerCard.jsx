@@ -1,6 +1,7 @@
 import React from 'react';
 import { Crown, Shield, Sparkles, Zap, Check } from 'lucide-react';
 import { AvatarSvg } from './AvatarSvg.jsx';
+import { POWER_UP_ICONS } from './PowerUpDock.jsx';
 import { RARITY_COLORS } from '../data/constants.js';
 
 export function PlayerCard({
@@ -116,13 +117,31 @@ export function PlayerCard({
         </div>
       </div>
 
-      {/* Special ability */}
-      <div className={`mt-2 flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold ${
-        isGod ? 'bg-purple-950/70 text-yellow-200 border border-yellow-300/40' : 'bg-black/35 text-slate-200'
-      }`}>
-        {isGod ? <Sparkles className="h-3 w-3 shrink-0 text-yellow-300" /> : <Zap className="h-3 w-3 shrink-0 text-amber-300" />}
-        <span className="truncate">{card.specialAbility}</span>
-      </div>
+      {/* Built-in Signature Power-Up Ability (tier-matched to rarity!) */}
+      {(() => {
+        const sig = card.signaturePowerUp;
+        const SigIcon = sig ? (POWER_UP_ICONS[sig.icon] || Zap) : Zap;
+        const badgeCls = isGod || sig?.rarity === 'Legendary'
+          ? 'bg-purple-950/80 text-yellow-200 border border-yellow-300/50'
+          : sig?.rarity === 'Epic'
+            ? 'bg-fuchsia-950/75 text-fuchsia-200 border border-fuchsia-400/40'
+            : sig?.rarity === 'Rare'
+              ? 'bg-sky-950/75 text-sky-200 border border-sky-400/40'
+              : 'bg-black/40 text-slate-300 border border-white/10';
+        return (
+          <div
+            title={sig ? `${sig.name} (${sig.rarity}): ${sig.desc}` : card.specialAbility}
+            className={`mt-2 flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold ${badgeCls}`}
+          >
+            {isGod ? (
+              <Sparkles className="h-3 w-3 shrink-0 text-yellow-300" />
+            ) : (
+              <SigIcon className="h-3 w-3 shrink-0" style={{ color: sig?.color || '#fbbf24' }} />
+            )}
+            <span className="truncate">{sig?.name || card.specialAbility}</span>
+          </div>
+        );
+      })()}
 
       {actionLabel && onAction && (
         <button

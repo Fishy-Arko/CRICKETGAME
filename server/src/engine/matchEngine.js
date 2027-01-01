@@ -4,6 +4,7 @@ import {
   buildPowerUpClientView,
   consumeSingleUsePowerUp,
   createInningsPowerUpState,
+  getSignaturePowerUp,
   hasActivePowerUp,
   tickPowerUpsAfterBall,
 } from './powerUpManager.js';
@@ -154,6 +155,7 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
     const formDelta = form === 'hot' ? 4 : form === 'cold' ? -3 : 0;
     const adjBat = clamp(batting + formDelta, 25, 99);
     const adjBowl = clamp(bowling + formDelta, 25, 99);
+    const sigPowerUp = getSignaturePowerUp({ ...src, overall: clamp(Math.round((adjBat + adjBowl + fielding) / 3), 25, 99), isGodarko: isGod, isShreyanLegend: isShreyan });
     return {
       id: `${src.id}_s${i}`,
       cardId: src.id,
@@ -171,7 +173,9 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
       form,
       isCaptain,
       overall: clamp(Math.round((adjBat + adjBowl + fielding) / 3), 25, 99),
-      specialAbility: src.specialAbility || 'Steady Hands',
+      specialAbility: sigPowerUp.name,
+      signaturePowerUpId: sigPowerUp.id,
+      signaturePowerUp: sigPowerUp,
       abilityKey: src.abilityKey || 'steady_hands',
       avatarConfig: src.avatarConfig || OFFICIAL_NON_LEGEND[0].avatarConfig,
       isGodarko: isGod,
@@ -646,15 +650,21 @@ export function activatePowerOver(match, actorSlot, type) {
   return { type, balls: 6 };
 }
 
-export function activatePowerUp(match, teamSlot, powerUpId, inventory) {
+export function activatePowerUp(match, teamSlot, powerUpId, inventory = {}) {
   const inn = getActiveInnings(match);
   if (!inn || match.status !== 'active') throw new Error('Match is not active.');
+  const team = match.players[teamSlot];
+  const isBattingSide = teamSlot === inn.battingIdx;
+  const actorCard = isBattingSide
+    ? team?.squad?.[inn.strikerSlot]
+    : team?.squad?.[inn.bowlerSlot];
   return activatePowerUpOnInnings({
     innings: inn,
-    player: match.players[teamSlot],
+    player: team,
     teamSlot,
     powerUpId,
     inventory,
+    actorCard,
   });
 }
 
