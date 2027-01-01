@@ -37,6 +37,7 @@ export function CharacterRig({
   const batVfxRef = useRef();
   const capeRef = useRef();
   const ponytailRef = useRef();
+  const swingArcRef = useRef();
 
   useFrame((state, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
@@ -58,6 +59,8 @@ export function CharacterRig({
     let lLegX = 0;
     let rLegX = 0;
     let batRotX = -0.3;
+    let batRotY = 0;
+    let batRotZ = 0;
 
     if (role === 'batsman') {
       // Athletic ready stance
@@ -77,26 +80,99 @@ export function CharacterRig({
         lLegX = -0.22 * swing;
         rLegX = 0.2 * swing;
         batRotX = 0.08;
+      } else if (animState === 'bat_flick') {
+        // Wristy leg-side flick across the pads!
+        const swing = Math.sin(Math.min(1, p) * Math.PI);
+        bodyTiltX = 0.18 * swing;
+        bodyTiltY = -0.45 * swing;
+        rArmX = -0.75 - 1.1 * swing;
+        lArmX = -0.7 - 0.95 * swing;
+        rArmZ = 0.28 * swing;
+        batRotX = 0.65 * swing;
+        batRotZ = -0.7 * swing;
+        lLegX = -0.24 * swing;
+      } else if (animState === 'bat_cut') {
+        // Back-foot crisp horizontal square cut!
+        const swing = Math.sin(Math.min(1, p) * Math.PI);
+        bodyTiltX = -0.06 * swing;
+        bodyTiltY = 0.65 * swing;
+        bodyTiltZ = 0.12 * swing;
+        rArmX = -0.95 - 0.85 * swing;
+        rArmZ = 0.65 * swing;
+        lArmX = -0.9 - 0.65 * swing;
+        batRotZ = 1.15 * swing;
+        batRotX = 0.45 * swing;
+        rLegX = -0.26 * swing;
       } else if (animState === 'bat_drive') {
+        // Classical front-foot cover drive!
         const swing = Math.sin(Math.min(1, p) * Math.PI);
-        bodyTiltX = 0.22 * swing;
-        bodyTiltY = 0.38 * swing;
+        bodyTiltX = 0.24 * swing;
+        bodyTiltY = 0.42 * swing;
         bodyTiltZ = -0.16 * swing;
-        rArmX = -0.55 - 1.52 * swing;
-        lArmX = -0.48 - 1.38 * swing;
-        lLegX = -0.28 * swing;
-        rLegX = 0.26 * swing;
-        batRotX = 0.96 * swing;
-      } else if (animState === 'bat_loft') {
+        rArmX = -0.55 - 1.56 * swing;
+        lArmX = -0.48 - 1.42 * swing;
+        lLegX = -0.32 * swing;
+        rLegX = 0.28 * swing;
+        batRotX = 0.98 * swing;
+      } else if (animState === 'bat_sweep') {
+        // Athletic kneel-dip slog sweep against SPIN!
         const swing = Math.sin(Math.min(1, p) * Math.PI);
-        bodyTiltX = -0.16 * swing;
-        bodyTiltY = 0.48 * swing;
-        rArmX = -0.45 - 2.38 * swing;
-        lArmX = -0.4 - 2.18 * swing;
-        bob = 0.18 * swing;
-        lLegX = -0.22 * swing;
-        rLegX = 0.18 * swing;
-        batRotX = 1.42 * swing;
+        bob = -0.22 * swing;
+        bodyTiltX = 0.42 * swing;
+        bodyTiltY = -0.78 * swing;
+        bodyTiltZ = -0.18 * swing;
+        rArmX = -0.8 - 0.95 * swing;
+        lArmX = -0.85 - 0.8 * swing;
+        rArmZ = 0.48 * swing;
+        batRotZ = -1.25 * swing;
+        batRotX = 0.72 * swing;
+        lLegX = -0.55 * swing;
+        rLegX = 0.45 * swing;
+      } else if (animState === 'bat_pull') {
+        // Ferocious short-ball hook / pull shot against BOUNCER!
+        const swing = Math.sin(Math.min(1, p) * Math.PI);
+        bodyTiltX = -0.2 * swing;
+        bodyTiltY = -0.92 * swing;
+        bodyTiltZ = 0.16 * swing;
+        bob = 0.14 * swing;
+        rArmX = -1.45 - 0.55 * swing;
+        lArmX = -1.4 - 0.5 * swing;
+        rArmZ = 0.58 * swing;
+        batRotZ = -1.35 * swing;
+        batRotX = 0.85 * swing;
+      } else if (animState === 'bat_helicopter') {
+        // Iconic whipping Helicopter Shot twirl against YORKER / SIX!
+        const k = Math.min(1, p);
+        const swing = Math.sin(k * Math.PI);
+        bodyTiltX = -0.14 * swing;
+        bodyTiltY = 0.55 * swing;
+        bob = 0.16 * swing;
+        rArmX = -0.6 - 2.1 * swing;
+        lArmX = -0.5 - 1.9 * swing;
+        batRotX = 1.15 * swing;
+        batRotY = k * Math.PI * 2.8;
+        batRotZ = -0.65 * Math.sin(k * Math.PI * 2);
+      } else if (animState === 'bat_loft') {
+        // Massive straight-bat lofted SIX!
+        const swing = Math.sin(Math.min(1, p) * Math.PI);
+        bodyTiltX = -0.18 * swing;
+        bodyTiltY = 0.5 * swing;
+        rArmX = -0.45 - 2.42 * swing;
+        lArmX = -0.4 - 2.22 * swing;
+        bob = 0.2 * swing;
+        lLegX = -0.24 * swing;
+        rLegX = 0.2 * swing;
+        batRotX = 1.45 * swing;
+      } else if (animState === 'bat_miss') {
+        // Off-balance swing-and-miss stumble!
+        const swing = Math.sin(Math.min(1, p) * Math.PI);
+        bodyTiltX = 0.34 * swing;
+        bodyTiltY = -0.65 * swing;
+        bodyTiltZ = -0.24 * swing;
+        rArmX = -0.9 - 1.65 * swing;
+        lArmX = -0.8 - 1.4 * swing;
+        batRotZ = -0.95 * swing;
+        batRotX = 0.9 * swing;
       } else if (animState === 'out') {
         bodyTiltX = -0.34;
         bodyTiltY = 0;
@@ -205,7 +281,18 @@ export function CharacterRig({
     }
     if (leftLegRef.current) leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, lLegX, smooth);
     if (rightLegRef.current) rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, rLegX, smooth);
-    if (batRef.current) batRef.current.rotation.x = THREE.MathUtils.lerp(batRef.current.rotation.x, batRotX, smooth);
+    if (batRef.current) {
+      batRef.current.rotation.x = THREE.MathUtils.lerp(batRef.current.rotation.x, batRotX, smooth);
+      batRef.current.rotation.y = animState === 'bat_helicopter' ? batRotY : THREE.MathUtils.lerp(batRef.current.rotation.y, 0, smooth);
+      batRef.current.rotation.z = THREE.MathUtils.lerp(batRef.current.rotation.z, batRotZ, smooth);
+    }
+    if (swingArcRef.current) {
+      const isPowerShot = ['bat_drive', 'bat_loft', 'bat_pull', 'bat_sweep', 'bat_helicopter', 'bat_cut'].includes(animState);
+      swingArcRef.current.visible = isPowerShot && p > 0.08 && p < 0.85;
+      swingArcRef.current.rotation.z = t * 14;
+      const sc = 0.7 + Math.sin(Math.min(1, p) * Math.PI) * 0.55;
+      swingArcRef.current.scale.setScalar(sc);
+    }
 
     // Secondary motion: flowing DOOMARKO cape & girls' ponytail sway!
     if (capeRef.current) {
@@ -552,6 +639,17 @@ export function CharacterRig({
                     />
                   );
                 })()}
+              </mesh>
+
+              {/* Dynamic Bat-Swing Motion Arc Trail */}
+              <mesh ref={swingArcRef} position={[0, -0.72, 0]} visible={false}>
+                <torusGeometry args={[0.58, 0.032, 8, 22, Math.PI * 1.15]} />
+                <meshBasicMaterial
+                  color={isGodarko || animState === 'bat_helicopter' || animState === 'bat_loft' ? '#facc15' : '#fef3c7'}
+                  transparent
+                  opacity={0.72}
+                  side={2}
+                />
               </mesh>
 
               {/* Animated Legendary Bat VFX (Fire Flames / Storm Lightning) */}

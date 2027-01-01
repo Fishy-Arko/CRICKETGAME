@@ -284,7 +284,7 @@ class DataStore {
   async saveProfile(profile) {
     profile.updatedAt = new Date().toISOString();
     if (this.mode === 'supabase') {
-      await this.supabase.from('profiles').update({
+      const { error: updErr } = await this.supabase.from('profiles').update({
         display_name: profile.displayName,
         chalk_coins: profile.chalkCoins,
         infinite_coins: Boolean(profile.infiniteCoins),
@@ -322,6 +322,9 @@ class DataStore {
         active_team_ids: profile.activeTeamIds,
         updated_at: profile.updatedAt,
       }).eq('id', profile.id);
+      if (updErr) {
+        console.warn('[DB] Supabase profile update error (run updated supabase/schema.sql!):', updErr.message);
+      }
       if (profile.ownedCardIds?.length) {
         await this.supabase.from('owned_cards').upsert(
           profile.ownedCardIds.map((card_id) => ({ profile_id: profile.id, card_id })),

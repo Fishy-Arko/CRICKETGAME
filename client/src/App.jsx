@@ -28,7 +28,7 @@ import { PracticeNetsModal } from './components/PracticeNetsModal.jsx';
 import { CardRevealModal } from './components/CardRevealModal.jsx';
 import { PackOpenModal } from './components/PackOpenModal.jsx';
 import { HowToPlayModal } from './components/HowToPlayModal.jsx';
-import { api, getProfileId } from './services/api.js';
+import { api, getProfileId, saveProfileSnapshot } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
 import { triggerHaptic } from './utils/haptics.js';
@@ -282,6 +282,11 @@ export default function App() {
       setServerWaking(false);
     }
   }, [teamName]);
+
+  // Auto-save full progression snapshot to localStorage so progress survives Render restarts!
+  useEffect(() => {
+    if (profile?.id) saveProfileSnapshot(profile);
+  }, [profile]);
 
   useEffect(() => {
     refreshProfile();

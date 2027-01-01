@@ -9,6 +9,26 @@ function getStoredProfileId() {
   return id;
 }
 
+const SNAPSHOT_KEY = 'arko_profile_snapshot_v1';
+
+export function saveProfileSnapshot(profile) {
+  if (!profile?.id) return;
+  try {
+    localStorage.setItem(SNAPSHOT_KEY, JSON.stringify({ ...profile, _savedAt: Date.now() }));
+  } catch {}
+}
+
+export function loadProfileSnapshot() {
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.id === getStoredProfileId() ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function getProfileId() {
   return getStoredProfileId();
 }
@@ -32,7 +52,11 @@ export const api = {
   initProfile: (displayName) =>
     request('/api/profile/init', {
       method: 'POST',
-      body: JSON.stringify({ profileId: getProfileId(), displayName }),
+      body: JSON.stringify({
+        profileId: getProfileId(),
+        displayName,
+        savedSnapshot: loadProfileSnapshot(),
+      }),
     }),
 
   updateProfile: (payload) =>

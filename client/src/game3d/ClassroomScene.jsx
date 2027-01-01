@@ -733,11 +733,29 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         dustRef.current.scale.setScalar(1 + (p - bounceP + 0.15) * 4);
       }
 
-      // Trigger bat swing shortly before ball arrives
-      if (p > 0.72 && ev && !ev.isWicket) {
-        setBatterState(ev.runs >= 6 ? 'bat_loft' : ev.runs >= 2 ? 'bat_drive' : 'bat_defend');
-      } else if (p > 0.78 && ev?.isWicket) {
-        setBatterState('bat_drive');
+      // Trigger authentic delivery-matched bat swing shortly before ball arrives!
+      if (p > 0.70 && ev) {
+        const isSpin = ['Googly', 'Doosra', 'Leg Spin', 'Off Spin'].includes(ev.delivery);
+        if (ev.missedSix) {
+          setBatterState('bat_miss');
+        } else if (ev.isWicket) {
+          setBatterState(ev.delivery === 'Bouncer' ? 'bat_pull' : isSpin ? 'bat_sweep' : 'bat_drive');
+        } else if (ev.runs >= 6) {
+          if (ev.delivery === 'Yorker' || ev.godarkoEvent) setBatterState('bat_helicopter');
+          else if (ev.delivery === 'Bouncer') setBatterState('bat_pull');
+          else if (isSpin) setBatterState('bat_sweep');
+          else setBatterState('bat_loft');
+        } else if (ev.runs === 4) {
+          if (ev.delivery === 'Bouncer') setBatterState('bat_pull');
+          else if (isSpin) setBatterState('bat_sweep');
+          else setBatterState('bat_drive');
+        } else if (ev.runs === 2) {
+          setBatterState('bat_cut');
+        } else if (ev.runs === 1) {
+          setBatterState('bat_flick');
+        } else {
+          setBatterState('bat_defend');
+        }
       }
 
       if (p >= 1) {

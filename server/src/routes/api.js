@@ -207,10 +207,119 @@ apiRouter.get('/meta', (_req, res) => {
   });
 });
 
+function mergeProfileSnapshot(profile, snap) {
+  if (!snap || typeof snap !== 'object' || snap.id !== profile.id) return false;
+  const serverFresh =
+    profile.matchesPlayed === 0 &&
+    !profile.starterLegendClaimed &&
+    !profile.godarkoUnlocked &&
+    !profile.shreyanUnlocked &&
+    !profile.infiniteCoins &&
+    (profile.ownedCardIds?.length || 0) <= 21;
+  const snapNewer = Boolean(snap.updatedAt && profile.updatedAt && new Date(snap.updatedAt).getTime() > new Date(profile.updatedAt).getTime() + 1000);
+  if (!serverFresh && !snapNewer) return false;
+
+  const validCardIds = new Set(BASE_PLAYER_CARDS.map((c) => c.id));
+  const validItemIds = new Set(SHOP_ITEMS.map((i) => i.id));
+
+  if (snap.displayName) profile.displayName = sanitizeName(snap.displayName, profile.displayName);
+  if (Number.isFinite(Number(snap.chalkCoins)) && Number(snap.chalkCoins) >= 0) {
+    profile.chalkCoins = serverFresh ? Number(snap.chalkCoins) : Math.max(profile.chalkCoins, Number(snap.chalkCoins));
+  }
+  if (snap.infiniteCoins) { profile.infiniteCoins = true; profile.chalkCoins = 999999999; }
+  if (snap.starterLegendClaimed) profile.starterLegendClaimed = true;
+  if (snap.godarkoUnlocked) profile.godarkoUnlocked = true;
+  if (snap.shreyanUnlocked) profile.shreyanUnlocked = true;
+  if (Number.isFinite(Number(snap.chalkDust))) {
+    profile.chalkDust = Math.max(Number(profile.chalkDust || 0), Number(snap.chalkDust));
+  }
+  if (Number.isFinite(Number(snap.goldenPackPity))) {
+    profile.goldenPackPity = Math.max(0, Math.min(3, Number(snap.goldenPackPity)));
+  }
+
+  // Merge owned cards & items (union — never lose unlocks!)
+  if (Array.isArray(snap.ownedCardIds)) {
+    const merged = new Set(profile.ownedCardIds || []);
+    snap.ownedCardIds.forEach((id) => { if (validCardIds.has(id)) merged.add(id); });
+    if (profile.godarkoUnlocked) merged.add('card_godarko');
+    if (profile.shreyanUnlocked) merged.add('card_shreyan_legend');
+    profile.ownedCardIds = [...merged];
+  }
+  if (Array.isArray(snap.ownedItemIds)) {
+    const merged = new Set(profile.ownedItemIds || []);
+    snap.ownedItemIds.forEach((id) => { if (validItemIds.has(id)) merged.add(id); });
+    profile.ownedItemIds = [...merged];
+  }
+  if (Array.isArray(snap.activeTeamIds) && snap.activeTeamIds.length >= 2) {
+    const ownedSet = new Set(profile.ownedCardIds || []);
+    const validTeam = snap.activeTeamIds.filter((id) => ownedSet.has(id));
+    if (validTeam.length >= 2) profile.activeTeamIds = enforceUniquePlayerGroups(validTeam, BASE_PLAYER_CARDS);
+  }
+
+  // Restore selections & cosmetics
+  if (snap.selectedTheme) profile.selectedTheme = snap.selectedTheme;
+  if (snap.selectedCosmetic) profile.selectedCosmetic = snap.selectedCosmetic;
+  if (snap.selectedBatSkin) profile.selectedBatSkin = snap.selectedBatSkin;
+  if (snap.selectedBallSkin) profile.selectedBallSkin = snap.selectedBallSkin;
+  if (typeof snap.teamJerseyColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(snap.teamJerseyColor)) profile.teamJerseyColor = snap.teamJerseyColor;
+  if (typeof snap.teamAccentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(snap.teamAccentColor)) profile.teamAccentColor = snap.teamAccentColor;
+  if (snap.captainId) profile.captainId = snap.captainId;
+  if (snap.equippedBatAbility !== undefined) profile.equippedBatAbility = snap.equippedBatAbility;
+  if (snap.equippedBowlAbility !== undefined) profile.equippedBowlAbility = snap.equippedBowlAbility;
+
+  // Take MAX card level per card so upgrades are never reverted!
+  if (snap.cardLevels && typeof snap.cardLevels === 'object') {
+    if (!profile.cardLevels) profile.cardLevels = {};
+    for (const [k, v] of Object.entries(snap.cardLevels)) {
+      if (!validCardIds.has(k)) continue;
+      const lv = Math.max(1, Math.min(MAX_CARD_LEVEL, Number(v) || 1));
+      profile.cardLevels[k] = Math.max(Number(profile.cardLevels[k] || 1), lv);
+    }
+  }
+
+  // Union achievements & restore progression counters if snapshot is richer
+  if (Array.isArray(snap.achievements)) {
+    profile.achievements = [...new Set([...(profile.achievements || []), ...snap.achievements])];
+  }
+  if ((Number(snap.matchesPlayed) || 0) > (profile.matchesPlayed || 0)) {
+    profile.wins = Math.max(profile.wins || 0, Number(snap.wins) || 0);
+    profile.losses = Math.max(profile.losses || 0, Number(snap.losses) || 0);
+    profile.ties = Math.max(profile.ties || 0, Number(snap.ties) || 0);
+    profile.matchesPlayed = Number(snap.matchesPlayed) || 0;
+    profile.totalRuns = Math.max(profile.totalRuns || 0, Number(snap.totalRuns) || 0);
+    profile.totalWickets = Math.max(profile.totalWickets || 0, Number(snap.totalWickets) || 0);
+    profile.sixesHit = Math.max(profile.sixesHit || 0, Number(snap.sixesHit) || 0);
+    profile.highestScore = Math.max(profile.highestScore || 0, Number(snap.highestScore) || 0);
+  }
+  if (snap.tournament && typeof snap.tournament === 'object') {
+    const completed = Math.max(profile.tournament?.completedCups || 0, Number(snap.tournament.completedCups) || 0);
+    profile.tournament = serverFresh ? { ...snap.tournament, completedCups: completed } : { ...profile.tournament, completedCups: completed };
+  }
+  if (snap.dailyQuests?.date === todayIso()) profile.dailyQuests = snap.dailyQuests;
+  if (snap.loginStreak && (snap.loginStreak.days || 0) >= (profile.loginStreak?.days || 0)) profile.loginStreak = snap.loginStreak;
+  if (snap.careerStats && typeof snap.careerStats === 'object' && Object.keys(snap.careerStats).length >= Object.keys(profile.careerStats || {}).length) {
+    profile.careerStats = snap.careerStats;
+  }
+  if (Array.isArray(snap.matchHistory) && snap.matchHistory.length > (profile.matchHistory?.length || 0)) {
+    profile.matchHistory = snap.matchHistory.slice(0, 20);
+  }
+  if (snap.difficultyStats && typeof snap.difficultyStats === 'object' && Object.keys(snap.difficultyStats).length >= Object.keys(profile.difficultyStats || {}).length) {
+    profile.difficultyStats = snap.difficultyStats;
+  }
+  return true;
+}
+
 apiRouter.post('/profile/init', async (req, res) => {
   try {
     const profile = await db.getOrCreateProfile(req.body?.profileId, req.body?.displayName);
+    let dirty = false;
+    if (req.body?.savedSnapshot && mergeProfileSnapshot(profile, req.body.savedSnapshot)) {
+      dirty = true;
+    }
     if (ensureDailyQuests(profile)) {
+      dirty = true;
+    }
+    if (dirty) {
       await db.saveProfile(profile);
     }
     const cards = await db.getAllCardsForProfile(profile.id);
