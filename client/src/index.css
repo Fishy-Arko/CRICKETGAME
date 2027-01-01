@@ -141,44 +141,62 @@
   }
 }
 
-/* Native Horizontal (Landscape Phone) compact styling: height <= 520px */
-@media (max-height: 520px) and (orientation: landscape) {
+/* Universal Proportional Scaling for Horizontal (Landscape) Phones!
+   Tailwind's `sm:` fires at width >= 640px even when height is only 360px-430px.
+   Scaling root font-size proportionally shrinks EVERY rem-based header, card, button,
+   modal, HUD console & text cleanly across the entire app — zero clipping, crisp navigation! */
+@media (max-height: 580px) and (orientation: landscape) {
+  html {
+    font-size: 12px !important;
+  }
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
   header {
-    padding-top: 0.2rem !important;
+    padding-top: 0.25rem !important;
   }
   .ls-home-wrap {
     padding: 0.5rem 0.75rem !important;
-    padding-top: 3.1rem !important;
-  }
-  .ls-title {
-    font-size: 1.55rem !important;
-    line-height: 1.1 !important;
+    padding-top: 3.4rem !important;
   }
   .ls-subtitle {
     display: none !important;
   }
+  .ls-hide {
+    display: none !important;
+  }
+}
+
+@media (max-height: 440px) and (orientation: landscape) {
+  html {
+    font-size: 10.5px !important;
+  }
+  .ls-home-wrap {
+    padding-top: 3.1rem !important;
+  }
   .ls-home-card {
-    padding: 0.55rem 0.75rem !important;
+    padding: 0.55rem 0.85rem !important;
   }
   .ls-home-btn {
-    padding: 0.55rem 0.75rem !important;
+    padding: 0.55rem 0.85rem !important;
   }
   .ls-home-btn-title {
-    font-size: 0.95rem !important;
     margin-top: 0.25rem !important;
+    font-size: 1.05rem !important;
+  }
+  .ls-title {
+    font-size: 2.1rem !important;
+    line-height: 1.08 !important;
   }
   .ls-hud-console {
-    padding: 0.35rem 0.55rem !important;
+    padding: 0.45rem 0.65rem !important;
     border-radius: 1rem !important;
   }
   .ls-hud-btn {
-    padding-top: 0.35rem !important;
-    padding-bottom: 0.35rem !important;
-    margin-top: 0.25rem !important;
-    font-size: 0.72rem !important;
-  }
-  .ls-hide {
-    display: none !important;
+    padding-top: 0.4rem !important;
+    padding-bottom: 0.4rem !important;
+    margin-top: 0.3rem !important;
   }
 }
 
