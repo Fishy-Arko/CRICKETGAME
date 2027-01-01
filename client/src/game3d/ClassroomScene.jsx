@@ -275,16 +275,36 @@ function Stumps({ position, shattered = false, shatterTimeRef = null }) {
 
   useFrame((_, delta) => {
     const shatterTime = shatterTimeRef?.current ?? 0;
+    // Realistic parabolic bounce helper (floor at y = 0.04)
+    const bounceY = (baseY, vY, g, t, e = 0.42) => {
+      let y = baseY + vY * t - 0.5 * g * t * t;
+      if (y < 0.06) {
+        const tHit = (vY + Math.sqrt(vY * vY + 2 * g * (baseY - 0.06))) / g;
+        const dt = Math.max(0, t - tHit);
+        const vRebound = (g * tHit - vY) * e;
+        y = Math.max(0.06, 0.06 + vRebound * dt - 0.5 * g * dt * dt);
+      }
+      return y;
+    };
+
     stumpRefs.current.forEach((m, i) => {
       if (!m) return;
       if (shattered) {
-        const t = Math.min(1.4, shatterTime);
-        const dir = i === 0 ? -1 : i === 2 ? 1 : 0.2;
-        m.position.x = (i - 1) * 0.17 + dir * t * 1.1;
-        m.position.y = 0.45 + Math.max(-0.35, Math.sin(t * 4) * 0.55 - t * 0.42);
-        m.position.z = -t * 1.9 - i * 0.25;
-        m.rotation.x = -t * 4.5;
-        m.rotation.z = dir * t * 3.8;
+        const t = Math.min(1.65, shatterTime);
+        if (i === 1) {
+          // MIDDLE STUMP: violent end-over-end cartwheel straight back 3.4m!
+          m.position.x = Math.sin(t * 1.4) * 0.14;
+          m.position.y = bounceY(0.45, 4.4, 13.5, t, 0.44);
+          m.position.z = -t * 3.15;
+          m.rotation.set(-t * 12.2, t * 2.1, Math.sin(t * 3) * 0.45);
+        } else {
+          // OFF & LEG STUMPS: knocked outward diagonally with floor bounce!
+          const dir = i === 0 ? -1 : 1;
+          m.position.x = (i - 1) * 0.17 + dir * t * 1.55;
+          m.position.y = bounceY(0.45, 3.0 + (i === 2 ? 0.5 : 0), 13.5, t, 0.38);
+          m.position.z = -t * (i === 0 ? 1.85 : 2.35);
+          m.rotation.set(-t * 7.8, dir * t * 3.2, dir * t * 6.4);
+        }
       } else {
         m.position.set((i - 1) * 0.17, 0.45, 0);
         m.rotation.set(0, 0, 0);
@@ -293,11 +313,12 @@ function Stumps({ position, shattered = false, shatterTimeRef = null }) {
     bailRefs.current.forEach((b, i) => {
       if (!b) return;
       if (shattered) {
-        const t = Math.min(1.4, shatterTime);
-        b.position.x = (i === 0 ? -0.09 : 0.09) + (i === 0 ? -1 : 1) * t * 1.8;
-        b.position.y = 0.92 + Math.sin(t * 5) * 1.1 - t * 0.65;
-        b.position.z = -t * 2.4;
-        b.rotation.set(t * 9, t * 7, t * 5);
+        const t = Math.min(1.65, shatterTime);
+        const dir = i === 0 ? -1 : 1;
+        b.position.x = dir * (0.09 + t * 2.15);
+        b.position.y = bounceY(0.92, 6.2 + i * 0.6, 13.5, t, 0.48);
+        b.position.z = -t * (2.6 + i * 0.5);
+        b.rotation.set(t * 15 * dir, t * 11, t * 13);
       } else {
         b.position.set(i === 0 ? -0.085 : 0.085, 0.92, 0);
         b.rotation.set(0, 0, Math.PI / 2);
@@ -316,7 +337,12 @@ function Stumps({ position, shattered = false, shatterTimeRef = null }) {
           castShadow
         >
           <cylinderGeometry args={[0.032, 0.032, 0.9, 10]} />
-          <meshStandardMaterial color="#f5d08a" roughness={0.5} />
+          <meshStandardMaterial
+            color={shattered ? '#fde68a' : '#f5d08a'}
+            emissive={shattered ? '#ef4444' : '#000000'}
+            emissiveIntensity={shattered ? 0.65 : 0}
+            roughness={0.42}
+          />
         </mesh>
       ))}
       {[-0.085, 0.085].map((x, i) => (
@@ -327,7 +353,12 @@ function Stumps({ position, shattered = false, shatterTimeRef = null }) {
           rotation={[0, 0, Math.PI / 2]}
         >
           <cylinderGeometry args={[0.02, 0.02, 0.16, 8]} />
-          <meshStandardMaterial color="#ef4444" roughness={0.4} />
+          <meshStandardMaterial
+            color="#ef4444"
+            emissive={shattered ? '#facc15' : '#000000'}
+            emissiveIntensity={shattered ? 1.15 : 0}
+            roughness={0.35}
+          />
         </mesh>
       ))}
     </group>
@@ -778,7 +809,9 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
             // Keep stumps intact for catches! Fielder sprints first, then leaps to snatch!
             setStumpsShattered(false);
             if (ev.wicketType === 'Caught Behind') {
-              setKeeperState('catch');
+              // Beat 1: Nick off outside edge! Batter swings & misses; keeper dives to intercept!
+              setBatterState('bat_miss');
+              setKeeperState('dive');
             } else {
               setCatchFielderState('run');
             }
@@ -792,20 +825,26 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
             setBatterState('run');
             setNonStrikerState('run');
           } else {
-            setStumpsShattered(true);
-            setBatterState('out');
+            // BOWLED / LBW: dramatic beaten swing + exploding Zing timber!
+            setStumpsShattered(ev.wicketType !== 'LBW');
+            setBatterState('bat_miss');
+            setKeeperState('cheer');
           }
           setBowlerState('celebrate');
           setCrowdCheer(true);
           setUmpireState('out');
-          shakeRef.current = isStumped ? 0.14 : 0.28;
-          hitstopRef.current = animEvent?.slowMo ? 0 : (isStumped ? 0 : 0.075);
+          shakeRef.current = isStumped ? 0.14 : (ev.wicketType === 'Bowled' ? 0.42 : 0.28);
+          hitstopRef.current = animEvent?.slowMo ? 0 : (isStumped ? 0 : (ev.wicketType === 'Bowled' ? 0.11 : 0.075));
           if (!isStumped) {
             setBurst({
               active: true,
-              color: ev.godarkoEvent ? '#facc15' : '#ef4444',
-              secondary: '#a855f7',
-              origin: isCatch ? (ev.wicketType === 'Caught Behind' ? [0.1, 1.5, BATTING_Z - 2.2] : [-3.5, 2.2, -1.8]) : [0, 0.9, BATTING_Z - 0.5],
+              color: ev.godarkoEvent ? '#facc15' : (ev.wicketType === 'Caught Behind' ? '#fef08a' : '#ef4444'),
+              secondary: ev.wicketType === 'Bowled' ? '#facc15' : '#a855f7',
+              origin: ev.wicketType === 'Caught Behind'
+                ? [0.32, 1.05, BATTING_Z]
+                : isCatch
+                  ? [-3.5, 2.2, -1.8]
+                  : [0, 0.72, BATTING_Z - 0.45],
             });
           }
         } else if (ev?.runs >= 4) {
@@ -893,19 +932,22 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
 
         if (isCatch) {
           const isBehind = ev.wicketType === 'Caught Behind';
-          const k = Math.min(1, tOut / (isBehind ? 0.62 : 1.05));
-          const targetX = isBehind ? 0.45 : -3.5;
-          const targetZ = isBehind ? BATTING_Z - 2.3 : -1.8;
+          const k = Math.min(1, tOut / (isBehind ? 0.56 : 1.05));
+          const startX = isBehind ? 0.34 : 0;
+          const targetX = isBehind ? 1.08 : -3.5;
+          const targetZ = isBehind ? BATTING_Z - 2.15 : -1.8;
           if (ballRef.current) {
             if (k < 1) {
+              // Crisp outside-edge deflection into keeper's diving lane!
               ballRef.current.position.set(
-                THREE.MathUtils.lerp(0, targetX, k),
-                (isBehind ? 1.1 : 1.2) + Math.sin(k * Math.PI) * (isBehind ? 1.3 : 4.6),
+                THREE.MathUtils.lerp(startX, targetX, k),
+                (isBehind ? 1.02 : 1.2) + Math.sin(k * Math.PI) * (isBehind ? 0.62 : 4.6),
                 THREE.MathUtils.lerp(BATTING_Z, targetZ, k)
               );
             } else {
-              // Snatched cleanly in gloves!
-              ballRef.current.position.set(targetX, isBehind ? 1.6 : 2.15, targetZ);
+              // Ball locked tightly in gloves; tossed slightly up during celebration!
+              const pop = isBehind && tOut > 0.85 ? Math.abs(Math.sin((tOut - 0.85) * 4.5)) * 0.42 : 0;
+              ballRef.current.position.set(targetX, (isBehind ? 1.12 : 2.15) + pop, targetZ);
             }
           }
           if (catchFielderRef.current && !isBehind) {
@@ -920,23 +962,31 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
               setCatchFielderState('cheer');
             }
           } else if (keeperGroupRef.current && isBehind) {
-            const diveK = Math.min(1, tOut / 0.58);
-            keeperGroupRef.current.position.x = THREE.MathUtils.lerp(0.05, 0.55, diveK);
-            if (tOut >= 0.9 && authorityStageRef.current !== 'keeper_cheer') {
+            // Explosive sideways keeper dive to snare the thin outside edge!
+            const diveK = Math.min(1, Math.max(0, tOut / 0.52));
+            keeperGroupRef.current.position.x = THREE.MathUtils.lerp(0.05, 1.08, diveK);
+            keeperGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z - 2.3, BATTING_Z - 2.15, diveK);
+            keeperGroupRef.current.rotation.y = THREE.MathUtils.lerp(0, 0.95, Math.min(1, diveK * 1.4));
+            if (tOut >= 0.62 && tOut < 0.88 && authorityStageRef.current !== 'keeper_catch') {
+              authorityStageRef.current = 'keeper_catch';
+              setKeeperState('catch');
+              keeperGroupRef.current.rotation.y = 0.25;
+            } else if (tOut >= 0.88 && authorityStageRef.current !== 'keeper_cheer') {
               authorityStageRef.current = 'keeper_cheer';
               setKeeperState('cheer');
+              keeperGroupRef.current.rotation.y = 0;
             }
           }
-          if (tOut > (isBehind ? 0.64 : 1.02) && !catchOutAppliedRef.current) {
+          if (tOut > (isBehind ? 0.56 : 1.02) && !catchOutAppliedRef.current) {
             catchOutAppliedRef.current = true;
             setBatterState('out');
-            shakeRef.current = 0.22;
-            hitstopRef.current = animEvent?.slowMo ? 0 : 0.065;
+            shakeRef.current = isBehind ? 0.28 : 0.22;
+            hitstopRef.current = animEvent?.slowMo ? 0 : 0.08;
             setBurst({
               active: true,
               color: '#facc15',
               secondary: '#ef4444',
-              origin: [targetX, isBehind ? 1.5 : 2.2, targetZ],
+              origin: [targetX, isBehind ? 1.15 : 2.2, targetZ],
             });
           }
         } else if (isStumped) {
@@ -1004,13 +1054,19 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
             setNonStrikerState('idle');
           }
         } else {
+          // Dramatic BOWLED timber cartwheel + ball ricochet off middle stump!
           shatterTimeRef.current = tOut;
           if (ballRef.current) {
+            const rk = Math.min(1, tOut / 0.9);
             ballRef.current.position.set(
-              Math.sin(tOut * 2) * 0.4,
-              Math.max(0.14, 0.75 - tOut * 0.5),
-              BATTING_Z - tOut * 3.5
+              Math.sin(tOut * 3.5) * 0.65 * rk + 0.2 * rk,
+              Math.max(0.14, 0.55 + Math.sin(rk * Math.PI) * 1.1 - rk * 0.55),
+              BATTING_Z - 0.45 - tOut * 4.2
             );
+          }
+          if (tOut > 0.42 && !catchOutAppliedRef.current) {
+            catchOutAppliedRef.current = true;
+            setBatterState('out');
           }
         }
       } else if (ev?.runs >= 6) {
@@ -1121,7 +1177,10 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         if (bowlerGroupRef.current) bowlerGroupRef.current.position.set(0.1, 0, BOWLING_Z);
         if (strikerGroupRef.current) strikerGroupRef.current.position.set(0.56, 0, BATTING_Z + 0.48);
         if (nonStrikerGroupRef.current) nonStrikerGroupRef.current.position.set(-1.05, 0, BOWLING_Z - 0.45);
-        if (keeperGroupRef.current) keeperGroupRef.current.position.set(0.05, 0, BATTING_Z - 2.3);
+        if (keeperGroupRef.current) {
+          keeperGroupRef.current.position.set(0.05, 0, BATTING_Z - 2.3);
+          keeperGroupRef.current.rotation.y = 0;
+        }
         if (catchFielderRef.current) catchFielderRef.current.position.set(-5.8, 0, -2.5);
         if (fieldersGroupRef.current) fieldersGroupRef.current.position.set(0, 0, 0);
         if (ballRef.current) ballRef.current.position.set(0.32, 1.35, BOWLING_Z);
@@ -1261,9 +1320,17 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       if (ev.wicketType === 'Caught') {
         desiredCam.set(-0.2, 2.9, isPortrait ? 4.2 : 2.6);
         lookTarget.set(-3.3, 1.55, -1.8);
-      } else if (ev.wicketType === 'Stumped' || ev.wicketType === 'Caught Behind') {
+      } else if (ev.wicketType === 'Caught Behind') {
+        // Dramatic slip-cordon angle framing outside edge, diving keeper & umpire finger!
+        desiredCam.set(2.9, 1.85, BATTING_Z + (isPortrait ? 3.4 : 2.3));
+        lookTarget.set(0.55, 1.05, BATTING_Z - 1.35);
+      } else if (ev.wicketType === 'Stumped') {
         desiredCam.set(2.4, 2.15, BATTING_Z + (isPortrait ? 3.8 : 2.7));
         lookTarget.set(0.1, 1.0, BATTING_Z - 1.0);
+      } else if (ev.wicketType === 'Bowled') {
+        // Dramatic low stumps-level angle tracking cartwheeling middle stump & flying Zing bails!
+        desiredCam.set(2.15, 1.35, BATTING_Z + (isPortrait ? 3.5 : 2.65));
+        lookTarget.set(0.0, 0.78, BATTING_Z - 1.15);
       } else {
         desiredCam.set(2.6, 2.5, isPortrait ? 1.5 : -1.8);
         lookTarget.set(0, 0.85, BATTING_Z - 0.5);
