@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   activatePowerOver,
+  activatePowerUp,
   applyTossDecision,
   buildClientView,
   createMatch,
@@ -17,6 +18,14 @@ import {
   startSecondInnings,
   startSuperOver,
 } from '../src/engine/matchEngine.js';
+import {
+  POWER_UP_CATALOG,
+  POWER_UP_MAP,
+  STARTER_POWER_UP_INVENTORY,
+  activatePowerUpOnInnings,
+  hasActivePowerUp,
+  tickPowerUpsAfterBall,
+} from '../src/engine/powerUpManager.js';
 import { chooseAIMove } from '../src/engine/aiEngine.js';
 import {
   ACHIEVEMENTS,
@@ -620,4 +629,196 @@ test('Captain Power Over (Double Runs), Chemistry, Form Arrows, and Wagon Wheel 
   assert.ok(Number.isFinite(ball.shotAngle));
   assert.ok(Array.isArray(m.players[0].chemistry));
   assert.ok(m.players[0].squad.some((p) => ['hot', 'cold', 'steady'].includes(p.form)));
+});
+
+test('Power-Up Catalog: all 10 power-ups exist with valid rarities, categories, prices & starter inventory', () => {
+  assert.equal(POWER_UP_CATALOG.length, 10);
+  const expectedIds = [
+    'double_score',
+    'super_hit',
+    'critical_strike',
+    'score_multiplier',
+    'shield',
+    'second_chance',
+    'freeze',
+    'lucky_boost',
+    'time_extension',
+    'ultimate_power',
+  ];
+  for (const id of expectedIds) {
+    const def = POWER_UP_MAP.get(id);
+    assert.ok(def, `Missing power-up: ${id}`);
+    assert.ok(['offensive', 'defensive', 'special'].includes(def.category));
+    assert.ok(['Common', 'Rare', 'Epic', 'Legendary'].includes(def.rarity));
+    assert.ok(def.price > 0);
+    assert.ok(def.cooldown > 0);
+    assert.ok((STARTER_POWER_UP_INVENTORY[id] || 0) >= 1);
+  }
+});
+
+test('Power-Up anti-exploit guards: inventory, side, cooldown, stacking incompatibility, and 3/innings cap', () => {
+  const m = createMatch({ mode: 'local', maxOvers: 5, player1: { name: 'Bat XI' }, player2: { name: 'Bowl XI' } });
+  performToss(m, 'Heads');
+  m.toss.winnerSlot = 0;
+  applyTossDecision(m, 0, 'BAT');
+  selectOpeners(m, 0, 0, 1);
+  selectBowler(m, 1, 0);
+  const inn = getActiveInnings(m);
+
+  // Zero inventory rejected
+  assert.throws(() => activatePowerUp(m, 0, 'double_score', { double_score: 0 }), /No Double Score/);
+
+  // Wrong side rejected (batting-only while bowling)
+  assert.throws(() => activatePowerUp(m, 1, 'double_score', { double_score: 2 }), /only be used while batting/);
+
+  // Valid activation deducts 1 charge & sets cooldown
+  const res1 = activatePowerUp(m, 0, 'double_score', { double_score: 2, score_multiplier: 2, ultimate_power: 2 });
+  assert.equal(res1.inventory.double_score, 1);
+  assert.equal(hasActivePowerUp(inn, 0, 'double_score'), true);
+
+  // Duplicate active rejected
+  assert.throws(() => activatePowerUp(m, 0, 'double_score', { double_score: 2 }), /already active/);
+
+  // Incompatible group stacking rejected (score_mult)
+  assert.throws(() => activatePowerUp(m, 0, 'score_multiplier', { score_multiplier: 2 }), /Cannot stack/);
+  assert.throws(() => activatePowerUp(m, 0, 'ultimate_power', { ultimate_power: 2 }), /Cannot stack/);
+
+  // Incompatible defense_save stacking rejected
+  activatePowerUp(m, 0, 'shield', { shield: 2 });
+  assert.throws(() => activatePowerUp(m, 0, 'second_chance', { second_chance: 2 }), /Cannot stack/);
+
+  // Cooldown enforced after duration expires
+  for (let i = 0; i < 3; i++) tickPowerUpsAfterBall(inn);
+  assert.equal(hasActivePowerUp(inn, 0, 'double_score'), false);
+  assert.throws(() => activatePowerUp(m, 0, 'double_score', { double_score: 2 }), /cooling down/);
+
+  // Per-innings cap of 3 enforced
+  inn.powerUpState[0].cooldowns = {};
+  inn.powerUpState[0].usedInMatch.double_score = 3;
+  assert.throws(() => activatePowerUp(m, 0, 'double_score', { double_score: 5 }), /limit \(3\/innings\)/);
+});
+
+test('Power-Up gameplay effects: 2x Double Score, 3x Multiplier, Ultimate Power, Shield, Second Chance (0 balls consumed), Lucky Boost, Expiry & Innings Reset', () => {
+  // 1) Double Score (2x) and Score Multiplier (3x) and Ultimate Power (2x) with DOOMARKO batting for deterministic 6s
+  const m1 = createMatch({
+    mode: 'local',
+    maxOvers: 5,
+    player1: { name: 'Power Bat', godarkoUnlocked: true },
+    player2: { name: 'Rivals' },
+  });
+  performToss(m1, 'Heads');
+  m1.toss.winnerSlot = 0;
+  applyTossDecision(m1, 0, 'BAT');
+  const godSlot = m1.players[0].squad.findIndex((p) => p.isGodarko);
+  selectOpeners(m1, 0, godSlot, godSlot === 0 ? 1 : 0);
+  selectBowler(m1, 1, 0);
+
+  activatePowerUp(m1, 0, 'double_score', { double_score: 2 });
+  const b2x = resolveDelivery(m1, { delivery: 'Yorker' }, { shot: 'Six', prediction: 'Yorker', timing: 0.5 });
+  assert.equal(b2x.runs, 12);
+  assert.equal(b2x.scoreMultApplied, 2);
+  assert.ok(b2x.powerUpEvents.some((e) => e.id === 'double_score'));
+
+  // Tick remaining 2 balls of double_score -> expires on the 3rd legal ball
+  const b2 = resolveDelivery(m1, { delivery: 'Yorker' }, { shot: 'Six', prediction: 'Yorker', timing: 0.5 });
+  assert.equal(b2.expiredPowerUps.length, 0);
+  const b3 = resolveDelivery(m1, { delivery: 'Yorker' }, { shot: 'Six', prediction: 'Yorker', timing: 0.5 });
+  assert.ok(b3.expiredPowerUps.some((e) => e.id === 'double_score'));
+
+  // Now Score Multiplier (3x) -> 6 * 3 = 18!
+  activatePowerUp(m1, 0, 'score_multiplier', { score_multiplier: 1 });
+  const b3x = resolveDelivery(m1, { delivery: 'Yorker' }, { shot: 'Six', prediction: 'Yorker', timing: 0.5 });
+  assert.equal(b3x.runs, 18);
+  assert.equal(b3x.scoreMultApplied, 3);
+  assert.ok(b3x.powerUpEvents.some((e) => e.id === 'score_multiplier'));
+
+  // Lucky Boost instant reward
+  const lucky = activatePowerUp(m1, 0, 'lucky_boost', { lucky_boost: 1 });
+  assert.ok(lucky.instantReward);
+  assert.ok(['coins', 'powerup', 'drs'].includes(lucky.instantReward.kind));
+
+  // Verify Freeze is allowed for bowling side as well
+  const frz = activatePowerUp(m1, 1, 'freeze', { freeze: 1 });
+  assert.equal(frz.inventory.freeze, 0);
+  assert.equal(hasActivePowerUp(getActiveInnings(m1), 1, 'freeze'), true);
+
+  // Verify innings reset gives fresh powerUpState
+  m1.status = 'innings_break';
+  startSecondInnings(m1);
+  assert.equal(Object.keys(m1.innings[1].powerUpState[0].active).length, 0);
+  assert.equal(Object.keys(m1.innings[1].powerUpState[1].active).length, 0);
+
+  // 2) Second Chance recovers a failed ball (wicket / miss / dot) WITHOUT consuming a legal delivery!
+  const m2 = createMatch({
+    mode: 'local',
+    maxOvers: 3,
+    player1: { name: 'Retry XI' },
+    player2: { name: 'Pacers XI' },
+  });
+  performToss(m2, 'Heads');
+  m2.toss.winnerSlot = 0;
+  applyTossDecision(m2, 0, 'BAT');
+  selectOpeners(m2, 0, 0, 1);
+  selectBowler(m2, 1, 0);
+  const inn2 = getActiveInnings(m2);
+  activatePowerUp(m2, 0, 'second_chance', { second_chance: 1 });
+
+  let secondChanceTriggered = false;
+  for (let i = 0; i < 40 && !secondChanceTriggered; i++) {
+    const ballsBefore = inn2.legalBalls;
+    const wicketsBefore = inn2.wickets;
+    const del = getDeliveriesForStyle(m2.players[1].squad[inn2.bowlerSlot].bowlingStyle)[0].id;
+    const br = resolveDelivery(m2, { delivery: del }, { shot: 'Six', prediction: del, timing: 0.05 });
+    if (br.powerUpEvents.some((e) => e.id === 'second_chance')) {
+      secondChanceTriggered = true;
+      assert.equal(br.isWicket, false);
+      assert.equal(br.label, '2C');
+      assert.equal(inn2.legalBalls, ballsBefore, 'Second Chance must NOT consume a legal delivery!');
+      assert.equal(inn2.wickets, wicketsBefore, 'Second Chance must NOT lose a wicket!');
+      assert.equal(hasActivePowerUp(inn2, 0, 'second_chance'), false, 'Second Chance must consume itself!');
+    }
+    if (inn2.needsBowler) {
+      const nextB = m2.players[1].squad.findIndex((_, slot) => slot !== inn2.lastBowlerSlot);
+      selectBowler(m2, 1, nextB);
+    }
+  }
+  assert.equal(secondChanceTriggered, true, 'Expected Second Chance to trigger on a mistimed Six swing');
+
+  // 3) Shield blocks 1 wicket and breaks (test via deterministic Shreyan vs non-DOOM or repeated mistimed swings)
+  const m3 = createMatch({
+    mode: 'local',
+    maxOvers: 5,
+    player1: { name: 'Shield XI' },
+    player2: { name: 'Slayer XI', shreyanUnlocked: true },
+  });
+  performToss(m3, 'Heads');
+  m3.toss.winnerSlot = 0;
+  applyTossDecision(m3, 0, 'BAT');
+  selectOpeners(m3, 0, 0, 1);
+  const shreyanSlot = m3.players[1].squad.findIndex((p) => p.isShreyanLegend);
+  selectBowler(m3, 1, shreyanSlot >= 0 ? shreyanSlot : 0);
+  const inn3 = getActiveInnings(m3);
+  activatePowerUpOnInnings({ innings: inn3, player: m3.players[0], teamSlot: 0, powerUpId: 'shield', inventory: { shield: 1 } });
+
+  let shieldSaved = false;
+  for (let i = 0; i < 60 && !shieldSaved; i++) {
+    const del = getDeliveriesForStyle(m3.players[1].squad[inn3.bowlerSlot].bowlingStyle)[0].id;
+    const br = resolveDelivery(m3, { delivery: del }, { shot: 'Six', prediction: 'Googly', timing: 0.02 });
+    if (br.powerUpEvents.some((e) => e.id === 'shield')) {
+      shieldSaved = true;
+      assert.equal(br.isWicket, false);
+      assert.equal(inn3.wickets, 0);
+      assert.equal(hasActivePowerUp(inn3, 0, 'shield'), false);
+    }
+    if (inn3.needsBowler) {
+      const nextB = m3.players[1].squad.findIndex((_, slot) => slot !== inn3.lastBowlerSlot);
+      selectBowler(m3, 1, nextB);
+    }
+  }
+  assert.equal(shieldSaved, true, 'Expected Shield to absorb a wicket and break cleanly');
+
+  // 4) buildClientView exposes powerUps state cleanly on scoreboard
+  const view = buildClientView(m1);
+  assert.ok(view.scoreboard.powerUps);
+  assert.ok(Array.isArray(view.scoreboard.powerUps.activeBySlot));
 });

@@ -201,4 +201,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ type }),
     }),
+
+  buyPowerUp: (powerUpId, qty = 1) =>
+    request('/api/shop/buy-powerup', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), powerUpId, qty }),
+    }),
+
+  activatePowerUp: (matchId, powerUpId, teamSlot = 0) =>
+    request(`/api/match/${matchId}/power-up`, {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), powerUpId, teamSlot }),
+    }),
 };

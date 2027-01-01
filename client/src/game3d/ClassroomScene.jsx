@@ -1789,6 +1789,33 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         </group>
       )}
 
+      {/* Active Hitwicket-Style Power-Up Aura Ring (Shield / Ultimate / Multiplier / Freeze!) */}
+      {(() => {
+        const batPUs = sb?.powerUps?.activeBySlot?.[sb?.battingTeamSlot ?? 0] || [];
+        const hasUlt = batPUs.some((p) => p.id === 'ultimate_power');
+        const hasShield = batPUs.some((p) => p.id === 'shield' || p.id === 'second_chance');
+        const hasMult = batPUs.some((p) => p.id === 'double_score' || p.id === 'score_multiplier' || p.id === 'critical_strike' || p.id === 'super_hit');
+        const hasFreeze = (sb?.powerUps?.activeBySlot?.[sb?.battingTeamSlot ?? 0] || []).some((p) => p.id === 'freeze') ||
+          (sb?.powerUps?.activeBySlot?.[sb?.bowlingTeamSlot ?? 1] || []).some((p) => p.id === 'freeze');
+        if (!hasUlt && !hasShield && !hasMult && !hasFreeze) return null;
+        const puColor = hasUlt ? '#fde047' : hasShield ? '#38bdf8' : hasFreeze ? '#67e8f9' : '#e879f9';
+        return (
+          <group position={[0.38, 0.09, BATTING_Z + 0.25]}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[0.92, 1.18, 28]} />
+              <meshBasicMaterial color={puColor} transparent opacity={0.78} side={2} />
+            </mesh>
+            {hasUlt && (
+              <mesh position={[0, 1.2, 0]}>
+                <cylinderGeometry args={[1.0, 1.35, 2.4, 24, 1, true]} />
+                <meshBasicMaterial color="#facc15" transparent opacity={0.14} side={2} depthWrite={false} />
+              </mesh>
+            )}
+            <pointLight color={puColor} intensity={hasUlt ? 4.5 : 2.6} distance={6} />
+          </group>
+        );
+      })()}
+
       {/* GODARKO Royal Spotlight Column */}
       {godBeam && (
         <group position={[0, 4.4, BATTING_Z]}>

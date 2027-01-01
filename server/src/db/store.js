@@ -3,6 +3,7 @@ import path from 'path';
 import { createClient } from '@supabase/supabase-js';
 import { config } from '../config.js';
 import { BASE_PLAYER_CARDS, SHOP_ITEMS, STARTER_OWNED_CARD_IDS } from './seedData.js';
+import { normalizeInventory, STARTER_POWER_UP_INVENTORY } from '../engine/powerUpManager.js';
 import { generateId, sanitizeName } from '../utils/security.js';
 
 /**
@@ -144,6 +145,7 @@ class DataStore {
       difficultyStats: {},
       chalkDust: 0,
       goldenPackPity: 0,
+      powerUpInventory: { ...STARTER_POWER_UP_INVENTORY },
       wins: 0,
       losses: 0,
       ties: 0,
@@ -227,6 +229,11 @@ class DataStore {
       if (!p.difficultyStats || typeof p.difficultyStats !== 'object') p.difficultyStats = {};
       if (!Number.isFinite(Number(p.chalkDust))) p.chalkDust = 0;
       if (!Number.isFinite(Number(p.goldenPackPity))) p.goldenPackPity = 0;
+      if (!p.powerUpInventory || typeof p.powerUpInventory !== 'object') {
+        p.powerUpInventory = { ...STARTER_POWER_UP_INVENTORY };
+      } else {
+        p.powerUpInventory = normalizeInventory(p.powerUpInventory);
+      }
       if (p.captainId === undefined) p.captainId = null;
       if (displayName && displayName.trim()) {
         p.displayName = sanitizeName(displayName, p.displayName);
@@ -265,6 +272,9 @@ class DataStore {
       difficultyStats: row.difficulty_stats || {},
       chalkDust: Number(row.chalk_dust || 0),
       goldenPackPity: Number(row.golden_pack_pity || 0),
+      powerUpInventory: row.power_up_inventory && Object.keys(row.power_up_inventory).length
+        ? normalizeInventory(row.power_up_inventory)
+        : { ...STARTER_POWER_UP_INVENTORY },
       wins: row.wins,
       losses: row.losses,
       ties: row.ties,
@@ -310,6 +320,7 @@ class DataStore {
         difficulty_stats: profile.difficultyStats || {},
         chalk_dust: Number(profile.chalkDust || 0),
         golden_pack_pity: Number(profile.goldenPackPity || 0),
+        power_up_inventory: normalizeInventory(profile.powerUpInventory),
         wins: profile.wins,
         losses: profile.losses,
         ties: profile.ties,

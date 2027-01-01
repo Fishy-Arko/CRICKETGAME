@@ -28,6 +28,7 @@ import { PracticeNetsModal } from './components/PracticeNetsModal.jsx';
 import { CardRevealModal } from './components/CardRevealModal.jsx';
 import { PackOpenModal } from './components/PackOpenModal.jsx';
 import { HowToPlayModal } from './components/HowToPlayModal.jsx';
+import { PowerUpBanner } from './components/PowerUpBanner.jsx';
 import { api, getProfileId, saveProfileSnapshot } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
@@ -57,6 +58,8 @@ export default function App() {
   const [streakRewards, setStreakRewards] = useState([100, 140, 180, 220, 280, 360, 500]);
   const [mysteryBoxPrice, setMysteryBoxPrice] = useState(250);
   const [cardPacks, setCardPacks] = useState([]);
+  const [powerUpsCatalog, setPowerUpsCatalog] = useState([]);
+  const [powerUpNotice, setPowerUpNotice] = useState(null);
   const [packResult, setPackResult] = useState(null);
   const [showQuestsModal, setShowQuestsModal] = useState(false);
   const [showAuctionDraft, setShowAuctionDraft] = useState(false);
@@ -100,7 +103,14 @@ export default function App() {
 
   const bannerTimerRef = useRef(null);
   const holdTimerRef = useRef(null);
+  const powerUpTimerRef = useRef(null);
   const navHistoryRef = useRef([]);
+
+  const showPowerUpNotice = useCallback((notice, ms = 2400) => {
+    setPowerUpNotice(notice);
+    if (powerUpTimerRef.current) clearTimeout(powerUpTimerRef.current);
+    powerUpTimerRef.current = setTimeout(() => setPowerUpNotice(null), ms);
+  }, []);
   const lastDoomBatKeyRef = useRef('');
   const lastDoomBowlKeyRef = useRef('');
 
@@ -253,6 +263,16 @@ export default function App() {
       showQuickToast('Strike rotated!');
     }
 
+    // Show Power-Up trigger pop-ups (Critical Strike +4 / Shield Saved / Second Chance / Expiry!)
+    if (Array.isArray(ball.powerUpEvents) && ball.powerUpEvents.length > 0) {
+      const ev0 = ball.powerUpEvents[0];
+      soundEngine.powerUpActivate(ev0.id);
+      showPowerUpNotice({ icon: ev0.id === 'shield' ? 'shield' : ev0.id === 'second_chance' ? 'rotate-ccw' : 'sparkles', title: ev0.label, color: '#fde047' }, 2400);
+    } else if (Array.isArray(ball.expiredPowerUps) && ball.expiredPowerUps.length > 0) {
+      soundEngine.powerUpExpire();
+      showQuickToast(`${ball.expiredPowerUps[0].name} expired.`);
+    }
+
     // Trigger energetic spoken target announcement when innings 1 finishes!
   }, [showQuickToast]);
 
@@ -272,6 +292,7 @@ export default function App() {
       if (data.streakRewards) setStreakRewards(data.streakRewards);
       if (data.mysteryBoxPrice) setMysteryBoxPrice(data.mysteryBoxPrice);
       if (data.cardPacks) setCardPacks(data.cardPacks);
+      if (data.powerUpsCatalog) setPowerUpsCatalog(data.powerUpsCatalog);
       if (!teamName && data.profile?.displayName && data.profile.displayName !== 'Challenger') {
         setTeamName(data.profile.displayName);
       }
@@ -420,7 +441,20 @@ export default function App() {
       );
     };
 
+    const onPowerUpActivated = ({ powerUp, banner, instantReward, room }) => {
+      if (room?.match) setMatch(room.match);
+      soundEngine.powerUpActivate(powerUp?.id);
+      triggerHaptic(powerUp?.id === 'ultimate_power' ? 'window' : 'four');
+      showPowerUpNotice({
+        icon: powerUp?.icon,
+        color: powerUp?.color,
+        title: banner || `${powerUp?.name} ACTIVATED!`,
+        sub: instantReward?.label || powerUp?.shortDesc,
+      });
+    };
+
     socket.on('room:update', onRoomUpdate);
+    socket.on('powerup:activated', onPowerUpActivated);
     socket.on('toss:result', onTossResult);
     socket.on('move:locked', onMoveLocked);
     socket.on('ball:resolved', onBallResolved);
@@ -431,6 +465,7 @@ export default function App() {
 
     return () => {
       socket.off('room:update', onRoomUpdate);
+      socket.off('powerup:activated', onPowerUpActivated);
       socket.off('toss:result', onTossResult);
       socket.off('move:locked', onMoveLocked);
       socket.off('ball:resolved', onBallResolved);
@@ -439,7 +474,16 @@ export default function App() {
       socket.off('player:disconnected', onDisconnected);
       socket.off('player:reconnected', onReconnected);
     };
-  }, [mySlot, triggerBallFeedback, refreshProfile, showQuickToast]);
+  }, [mySlot, triggerBallFeedback, refreshProfile, showQuickToast, showPowerUpNotice]);
+
+  // Clear timers on unmount
+  useEffect(() => {
+    return () => {
+      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+      if (powerUpTimerRef.current) clearTimeout(powerUpTimerRef.current);
+    };
+  }, []);
 
   // Auto-reconnect on reload
   useEffect(() => {
@@ -999,6 +1043,38 @@ export default function App() {
     return res;
   };
 
+  const handleBuyPowerUp = async (powerUpId, qty = 1) => {
+    const res = await api.buyPowerUp(powerUpId, qty);
+    setProfile(res.profile);
+    soundEngine.unlockChime();
+    return res;
+  };
+
+  const handleActivatePowerUp = async (powerUpId, actorSlot = 0) => {
+    if (isMultiplayer) {
+      getSocket().emit('match:activatePowerUp', { powerUpId }, (res) => {
+        if (!res?.ok) return showQuickToast(res?.error || 'Could not activate power-up.');
+        if (res.profile) setProfile(res.profile);
+      });
+      return;
+    }
+    try {
+      const res = await api.activatePowerUp(match.matchId, powerUpId, actorSlot);
+      setMatch(res.match);
+      if (res.profile) setProfile(res.profile);
+      soundEngine.powerUpActivate(powerUpId);
+      triggerHaptic(powerUpId === 'ultimate_power' ? 'window' : 'four');
+      showPowerUpNotice({
+        icon: res.activated?.icon,
+        color: res.activated?.color,
+        title: res.banner,
+        sub: res.instantReward?.label || res.activated?.shortDesc,
+      });
+    } catch (err) {
+      showQuickToast(err.message);
+    }
+  };
+
   const handleRedeemDust = async (cardId) => {
     const res = await api.redeemDust(cardId);
     setProfile(res.profile);
@@ -1446,9 +1522,11 @@ export default function App() {
           shreyanCard={shreyanCard}
           mysteryBoxPrice={mysteryBoxPrice}
           cardPacks={cardPacks}
+          powerUpsCatalog={powerUpsCatalog}
           onRedeemCode={handleRedeemCode}
           onBuyItem={handleBuyItem}
           onBuyCard={handleBuyCard}
+          onBuyPowerUp={handleBuyPowerUp}
           onOpenCrate={handleOpenCrate}
           onOpenPack={handleOpenPack}
           onRedeemDust={handleRedeemDust}
@@ -1513,6 +1591,9 @@ export default function App() {
               opponentConnected={opponentConnected}
               roomCode={roomCode}
               teamEmblem={teamEmblem}
+              powerUpsCatalog={powerUpsCatalog}
+              powerUpInventory={profile?.powerUpInventory || {}}
+              onActivatePowerUp={handleActivatePowerUp}
             />
           )}
 
@@ -1707,6 +1788,8 @@ export default function App() {
           Opening the classroom door... waking server
         </div>
       )}
+
+      <PowerUpBanner notice={powerUpNotice} />
 
       {/* Global Toast */}
       {toastMsg && (

@@ -2,6 +2,7 @@ import { db } from '../db/store.js';
 import { MAX_CARD_LEVEL } from '../db/seedData.js';
 import {
   activatePowerOver,
+  activatePowerUp,
   applyTossDecision,
   buildClientView,
   createMatch,
@@ -543,6 +544,37 @@ class RoomManager {
           }
         }
         ack({ ok: true, rooms: open.slice(0, 12) });
+      });
+
+      // Online Strategic Power-Up activation (server-authoritative inventory check & cooldown!)
+      socket.on('match:activatePowerUp', async (payload = {}, ack = () => {}) => {
+        try {
+          const ctx = this.socketToRoom.get(socket.id);
+          if (!ctx || ctx.slot < 0) return ack({ ok: false, error: 'Only players can activate power-ups.' });
+          const room = this.getRoom(ctx.roomCode);
+          if (!room?.match) return ack({ ok: false, error: 'No active match.' });
+          const player = room.players[ctx.slot];
+          if (!player?.profileId) return ack({ ok: false, error: 'Profile unavailable.' });
+          const profile = await db.getOrCreateProfile(player.profileId);
+          const result = activatePowerUp(room.match, ctx.slot, payload.powerUpId, profile.powerUpInventory);
+          profile.powerUpInventory = result.inventory;
+          if (result.instantReward?.kind === 'coins' && !profile.infiniteCoins) {
+            profile.chalkCoins += result.instantReward.amount;
+          }
+          await db.saveProfile(profile);
+          const state = this.publicRoomState(room);
+          io.to(room.roomCode).emit('powerup:activated', {
+            slot: ctx.slot,
+            playerName: player.name,
+            powerUp: result.def,
+            banner: result.banner,
+            instantReward: result.instantReward,
+            room: state,
+          });
+          ack({ ok: true, profile, activated: result.def, banner: result.banner, instantReward: result.instantReward, room: state });
+        } catch (err) {
+          ack({ ok: false, error: err.message });
+        }
       });
 
       // Online Captain's Power Over (Double Runs / Thunder Over)

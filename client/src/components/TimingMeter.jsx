@@ -5,7 +5,7 @@ import { Target } from 'lucide-react';
  * Skill-based timing bar for the batsman.
  * Oscillating marker sweeps across a red -> amber -> green sweet spot (center 0.5).
  */
-export function TimingMeter({ active = true, value, onChange, locked = false }) {
+export function TimingMeter({ active = true, value, onChange, locked = false, slowMode = false }) {
   const [cursor, setCursor] = useState(0.5);
   const dirRef = useRef(1);
   const posRef = useRef(0.5);
@@ -14,10 +14,11 @@ export function TimingMeter({ active = true, value, onChange, locked = false }) 
     if (!active || locked) return;
     let raf;
     let last = performance.now();
+    const speed = slowMode ? 0.64 : 1.18;
     const tick = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      posRef.current += dirRef.current * dt * 1.18;
+      posRef.current += dirRef.current * dt * speed;
       if (posRef.current >= 1) {
         posRef.current = 1;
         dirRef.current = -1;
@@ -30,7 +31,7 @@ export function TimingMeter({ active = true, value, onChange, locked = false }) 
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [active, locked]);
+  }, [active, locked, slowMode]);
 
   const displayed = locked ? value : cursor;
   const accuracy = 1 - Math.min(1, Math.abs(displayed - 0.5) * 2);
@@ -38,11 +39,11 @@ export function TimingMeter({ active = true, value, onChange, locked = false }) 
   const qualityColor = accuracy >= 0.78 ? 'text-emerald-300' : accuracy >= 0.45 ? 'text-amber-300' : 'text-rose-300';
 
   return (
-    <div className="rounded-lg border border-white/10 bg-black/45 px-2 py-1 sm:rounded-xl sm:px-3 sm:py-2">
+    <div className={`rounded-lg border px-2 py-1 sm:rounded-xl sm:px-3 sm:py-2 ${slowMode ? 'border-cyan-300/70 bg-cyan-950/50 shadow-[0_0_16px_rgba(34,211,238,0.28)]' : 'border-white/10 bg-black/45'}`}>
       <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider sm:text-[10px]">
         <span className="flex items-center gap-1 text-slate-300">
-          <Target className="h-2.5 w-2.5 text-amber-300 sm:h-3 sm:w-3" />
-          Timing {locked ? '(Locked)' : '• Tap'}
+          <Target className={`h-2.5 w-2.5 sm:h-3 sm:w-3 ${slowMode ? 'text-cyan-300 animate-pulse' : 'text-amber-300'}`} />
+          {slowMode ? 'Time Ext • Slow Bar' : `Timing ${locked ? '(Locked)' : '• Tap'}`}
         </span>
         <span className={qualityColor}>{qualityLabel}</span>
       </div>

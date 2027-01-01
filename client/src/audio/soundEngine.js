@@ -355,6 +355,32 @@ class SoundEngine {
   tauntPop() {
     this.tone(620, 0.06, 'triangle', 0.11, 0, 880);
   }
+
+  powerUpActivate(id = 'double_score') {
+    if (id === 'ultimate_power') {
+      this.godarkoFanfare();
+      return;
+    }
+    if (id === 'freeze' || id === 'time_extension') {
+      [1320, 1568, 1760, 2093].forEach((f, i) => this.tone(f, 0.2, 'sine', 0.09, i * 0.055));
+      return;
+    }
+    if (id === 'shield' || id === 'second_chance') {
+      [440, 659.25, 880, 1046.5].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.12, i * 0.06));
+      return;
+    }
+    if (id === 'critical_strike' || id === 'super_hit') {
+      this.airHorn(0.02);
+      [523.25, 783.99, 1046.5].forEach((f, i) => this.tone(f, 0.18, 'sawtooth', 0.08, i * 0.06));
+      return;
+    }
+    // double_score, score_multiplier, lucky_boost
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.12, i * 0.055));
+  }
+
+  powerUpExpire() {
+    this.tone(520, 0.16, 'sine', 0.08, 0, 240);
+  }
 }
 
 export const soundEngine = new SoundEngine();

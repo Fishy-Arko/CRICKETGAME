@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { getDeliveriesForStyle, REACTION_EMOJIS, SHOTS } from '../data/constants.js';
 import { TimingMeter } from './TimingMeter.jsx';
+import { PowerUpDock } from './PowerUpDock.jsx';
 
 export function MatchHUD({
   match,
@@ -55,6 +56,9 @@ export function MatchHUD({
   opponentConnected = true,
   roomCode = null,
   teamEmblem = '🦁',
+  powerUpsCatalog = [],
+  powerUpInventory = {},
+  onActivatePowerUp,
 }) {
   const sb = match?.scoreboard;
   const isLocal = match?.mode === 'local';
@@ -516,6 +520,18 @@ export function MatchHUD({
               : 'translate-y-0 opacity-100'
           }`}
         >
+          {!isSpectator && activeRole !== 'handoff' && !iAmLocked && powerUpsCatalog.length > 0 && (
+            <PowerUpDock
+              catalog={powerUpsCatalog}
+              inventory={powerUpInventory}
+              activeList={sb.powerUps?.activeBySlot?.[actorSlot] || []}
+              cooldowns={sb.powerUps?.cooldownsBySlot?.[actorSlot] || {}}
+              actorRole={activeRole}
+              disabled={busy}
+              onActivate={(id) => onActivatePowerUp?.(id, actorSlot)}
+            />
+          )}
+
           {isSpectator ? (
             <div className="glass-dark rounded-2xl border border-cyan-300/50 px-4 py-2.5 text-center text-xs font-extrabold text-cyan-200 shadow-2xl">
               👀 SPECTATOR MODE — Cheering from the classroom desks! Tap 😊 to fire banter &amp; emojis.
@@ -687,6 +703,7 @@ export function MatchHUD({
                       active={!strikerIsGod && !iAmLocked}
                       value={lockedTiming ?? 0.5}
                       locked={lockedTiming !== null}
+                      slowMode={(sb.powerUps?.activeBySlot?.[actorSlot] || []).some((p) => p.id === 'time_extension')}
                       onChange={(val) => setLockedTiming(val)}
                     />
                   </div>

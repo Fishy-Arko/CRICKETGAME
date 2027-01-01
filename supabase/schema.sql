@@ -35,6 +35,7 @@ create table if not exists public.profiles (
   difficulty_stats jsonb not null default '{}'::jsonb,
   chalk_dust integer not null default 0,
   golden_pack_pity integer not null default 0,
+  power_up_inventory jsonb not null default '{}'::jsonb,
   wins integer not null default 0,
   losses integer not null default 0,
   ties integer not null default 0,

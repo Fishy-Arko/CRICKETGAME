@@ -1,4 +1,12 @@
 import { BASE_PLAYER_CARDS, DELIVERIES, getDeliveriesForStyle, PITCH_CONDITIONS, SHOTS } from '../db/seedData.js';
+import {
+  activatePowerUpOnInnings,
+  buildPowerUpClientView,
+  consumeSingleUsePowerUp,
+  createInningsPowerUpState,
+  hasActivePowerUp,
+  tickPowerUpsAfterBall,
+} from './powerUpManager.js';
 import { clamp, generateId, sanitizeName } from '../utils/security.js';
 
 export const MAX_OVERS = 5;
@@ -173,6 +181,7 @@ function createInningsState(battingIdx, bowlingIdx, battingTeam, bowlingTeam, ta
     powerOverUsedBowl: false,
     powerOverType: null, // 'double_runs' | 'thunder_over'
     powerOverBalls: 0,
+    powerUpState: createInningsPowerUpState(),
     bonusChallenge: null,
     consecutiveSixes: 0,
     consecutiveFours: 0,
@@ -608,6 +617,18 @@ export function activatePowerOver(match, actorSlot, type) {
   return { type, balls: 6 };
 }
 
+export function activatePowerUp(match, teamSlot, powerUpId, inventory) {
+  const inn = getActiveInnings(match);
+  if (!inn || match.status !== 'active') throw new Error('Match is not active.');
+  return activatePowerUpOnInnings({
+    innings: inn,
+    player: match.players[teamSlot],
+    teamSlot,
+    powerUpId,
+    inventory,
+  });
+}
+
 export function getActiveInnings(match) {
   if (match.isSuperOver && match.superOverPhase > 0) {
     return match.superOverInnings[match.superOverPhase - 1];
@@ -987,8 +1008,14 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
       (innings.powerOverType === 'thunder_over' && innings.powerOverBalls > 0 ? 0.075 : 0);
     const fieldChemBonus = bowlChem.some((c) => c.id === 'girls_power') ? 0.04 : 0;
 
+    const batSlot = innings.battingIdx;
+    const bowlSlot = innings.bowlingIdx;
+    const batFreeze = hasActivePowerUp(innings, batSlot, 'freeze');
+    const bowlFreeze = hasActivePowerUp(innings, bowlSlot, 'freeze');
+    const batSuperHit = hasActivePowerUp(innings, batSlot, 'super_hit') || hasActivePowerUp(innings, batSlot, 'ultimate_power');
+
     // Symmetrical stat difference so EVERY player has a fair fighting chance!
-    const statDiff = clamp((batter.batting - bowler.bowling) / 160 + captainChaseBonus + chemBatBonus, -0.18, 0.18);
+    const statDiff = clamp((batter.batting - bowler.bowling) / 160 + captainChaseBonus + (bowlFreeze ? 0 : chemBatBonus), -0.18, 0.18);
     const slayerWicketBoost = isGodarkoSlayerDuel ? 0.14 : 0;
     const fieldFactor = (fielder.fielding - 60) / 140 + fieldChemBonus;
     const matchup = MATCHUP_MATRIX[delivery]?.[shot] ?? 0;
@@ -1002,7 +1029,8 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
       (batter.abilityKey === 'boundary_magnet' && (shot === 'Four' || shot === 'Six') ? 0.04 : 0) +
       (batter.abilityKey === 'power_loft' && shot === 'Six' ? 0.05 : 0);
     // Cap stacked bonuses symmetrically so neither batter nor bowler dominates unfairly!
-    const batAbilityBonus = clamp(rawBatAbilityBonus, 0, 0.14);
+    // Freeze power-up chills enemy bonus!
+    const batAbilityBonus = (bowlFreeze ? 0 : clamp(rawBatAbilityBonus, 0, 0.14)) + (batSuperHit ? 0.24 : 0);
 
     const batSafetyBonus = clamp(
       (battingPlayer.equippedBatAbility === 'frontbench_eye' && timingAccuracy > 0.55 ? 0.05 : 0) +
@@ -1021,8 +1049,8 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
       (bowlingPlayer.equippedBowlAbility === 'pressure_squeeze' && (shot === 'Four' || shot === 'Six') ? 0.07 : 0) +
       (bowler.abilityKey === 'phantom_googly' && (delivery === 'Googly' || delivery === 'Doosra') ? 0.05 : 0) +
       (bowler.abilityKey === 'toe_crusher' && (delivery === 'Yorker' || delivery === 'Reverse Swing') ? 0.05 : 0);
-    const bowlDeceptionBonus = clamp(rawBowlDeceptionBonus, 0, 0.14);
-    const totalBowlEdge = clamp(bowlDeceptionBonus + chemBowlBonus + pitchWktMod - fatiguePenalty * 0.5, -0.06, 0.18);
+    const bowlDeceptionBonus = batFreeze ? 0 : clamp(rawBowlDeceptionBonus, 0, 0.14);
+    const totalBowlEdge = batFreeze ? 0 : clamp(bowlDeceptionBonus + chemBowlBonus + pitchWktMod - fatiguePenalty * 0.5, -0.06, 0.18);
 
     const baseExtra = clamp(0.04 - (bowler.bowling - 60) * 0.0003, 0.025, 0.055);
     const extraChance = bowlingPlayer.equippedBowlAbility === 'golden_line' ? baseExtra * 0.45 : baseExtra;
@@ -1152,16 +1180,62 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     }
   }
 
-  // Apply Double Runs Captain Power Over (2x runs scored on legal hits!)
+  // Apply Strategic Power-Ups: Shield, Second Chance, Double Score, Score Multiplier (3x), Critical Strike, Ultimate Power!
+  const powerUpEvents = [];
+  const batIdxNow = innings.battingIdx;
+  const hasDoubleScore = hasActivePowerUp(innings, batIdxNow, 'double_score');
+  const hasTripleScore = hasActivePowerUp(innings, batIdxNow, 'score_multiplier');
+  const hasUltimate = hasActivePowerUp(innings, batIdxNow, 'ultimate_power');
+  const hasCrit = hasActivePowerUp(innings, batIdxNow, 'critical_strike');
+  const hasShield = hasActivePowerUp(innings, batIdxNow, 'shield');
+  const hasSecondChance = hasActivePowerUp(innings, batIdxNow, 'second_chance');
+
+  // Defensive saves trigger cleanly on failed outcomes (never overwrite DOOMARKO bowler unless Shield? Let Shield/Ultimate protect non-DOOM wickets!)
+  if (!isExtra && !isGodarkoBowl && (isWicket || missedSix || (runs === 0 && shot !== 'Defend'))) {
+    if (hasSecondChance) {
+      consumeSingleUsePowerUp(innings, batIdxNow, 'second_chance');
+      isWicket = false;
+      wicketType = null;
+      missedSix = false;
+      legalDelivery = false; // Does NOT consume a legal delivery — free retry!
+      runs = 0;
+      powerUpEvents.push({ id: 'second_chance', label: 'SECOND CHANCE! FREE RETRY!' });
+    } else if (isWicket && (hasShield || hasUltimate)) {
+      if (hasShield) consumeSingleUsePowerUp(innings, batIdxNow, 'shield');
+      isWicket = false;
+      wicketType = null;
+      runs = 0;
+      powerUpEvents.push({
+        id: hasShield ? 'shield' : 'ultimate_power',
+        label: hasShield ? 'SHIELD BROKEN — WICKET SAVED!' : 'ULTIMATE SHIELD SAVED WICKET!',
+      });
+    }
+  }
+
+  // Apply Double Runs Captain Power Over + Offensive Power-Up Multipliers!
   const isDoubleRunsOver = innings.powerOverType === 'double_runs' && innings.powerOverBalls > 0;
   const rawScoredRuns = runs;
-  if (!isExtra && !isWicket && isDoubleRunsOver && runs > 0) {
-    runs = runs * 2;
+  let scoreMultApplied = 1;
+  if (!isExtra && !isWicket && runs > 0) {
+    if (hasTripleScore) {
+      runs = runs * 3;
+      scoreMultApplied = 3;
+      powerUpEvents.push({ id: 'score_multiplier', label: '3× SCORE MULTIPLIER!' });
+    } else if (hasDoubleScore || hasUltimate || isDoubleRunsOver) {
+      runs = runs * 2;
+      scoreMultApplied = 2;
+      if (hasDoubleScore) powerUpEvents.push({ id: 'double_score', label: '2× DOUBLE SCORE!' });
+      else if (hasUltimate) powerUpEvents.push({ id: 'ultimate_power', label: 'ULTIMATE 2× POWER!' });
+    }
+    if (hasCrit && Math.random() < 0.40) {
+      runs += 4;
+      powerUpEvents.push({ id: 'critical_strike', label: 'CRITICAL STRIKE +4!' });
+    }
   }
 
   // Evaluate active Between-Over Bonus Challenge!
   let bonusWon = null;
-  if (!isExtra && innings.bonusChallenge) {
+  if (!isExtra && legalDelivery && innings.bonusChallenge) {
     const ch = innings.bonusChallenge;
     const succeeded =
       ch.kind === 'boundary'
@@ -1188,7 +1262,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     else innings.extras.noBalls += 1;
     bowlerStat.runsConceded += runs;
     bowlerStat.extras += 1;
-  } else {
+  } else if (legalDelivery) {
     innings.legalBalls += 1;
     batterStat.balls += 1;
     bowlerStat.balls += 1;
@@ -1221,7 +1295,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
 
   // Detect special milestone celebrations: 50, 100, 3-Wicket Haul, 5-Wicket Haul, Hat-Trick!
   let milestone = null;
-  if (!isExtra) {
+  if (!isExtra && legalDelivery) {
     if (isWicket && wicketType !== 'Run Out') {
       const legalRecent = [...innings.allBalls.filter((b) => !b.isExtra).slice(-2)];
       const isHatTrick =
@@ -1245,7 +1319,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
 
   // Track streaks & trigger Classroom Chaos Events (2 sixes = WINDOW BROKEN, etc.)!
   let chaosEvent = null;
-  if (!isExtra) {
+  if (!isExtra && legalDelivery) {
     if (runs === 6 && !isWicket) {
       innings.consecutiveSixes = (innings.consecutiveSixes || 0) + 1;
       innings.consecutiveFours = 0;
@@ -1328,9 +1402,11 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
 
   const label = isExtra
     ? (extraType === 'Wide' ? 'WD' : 'NB')
-    : isWicket
-      ? 'W'
-      : String(runs);
+    : !legalDelivery
+      ? '2C'
+      : isWicket
+        ? 'W'
+        : String(runs);
 
   const ballRecord = {
     seq: innings.allBalls.length + 1,
@@ -1367,7 +1443,10 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     isGodarkoSlayerDuel,
     clash,
     bonusWon,
-    doubleRunsActive: isDoubleRunsOver,
+    doubleRunsActive: isDoubleRunsOver || scoreMultApplied >= 2,
+    scoreMultApplied,
+    powerUpEvents,
+    expiredPowerUps: [],
     powerOverType: innings.powerOverType,
     shotAngle: Math.round(Math.random() * 360),
     overEnded: false,
@@ -1413,10 +1492,13 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
   const oversDone = innings.legalBalls >= maxBalls;
   const chasedTarget = (match.isSuperOver ? match.superOverPhase === 2 : match.currentInningsNumber === 2) && innings.target !== null && innings.runs >= innings.target;
 
-  // Decrement active Captain Power Over counter
+  // Decrement active Captain Power Over counter & tick all active Power-Ups / Cooldowns!
   if (legalDelivery && innings.powerOverBalls > 0) {
     innings.powerOverBalls = Math.max(0, innings.powerOverBalls - 1);
     if (innings.powerOverBalls === 0) innings.powerOverType = null;
+  }
+  if (legalDelivery) {
+    ballRecord.expiredPowerUps = tickPowerUpsAfterBall(innings);
   }
 
   let overCompleted = false;
@@ -1677,6 +1759,7 @@ export function buildClientView(match) {
       powerOverBalls: activeInn.powerOverBalls || 0,
       powerOverUsedBat: Boolean(activeInn.powerOverUsedBat),
       powerOverUsedBowl: Boolean(activeInn.powerOverUsedBowl),
+      powerUps: buildPowerUpClientView(activeInn),
       bonusChallenge: activeInn.bonusChallenge || null,
       lastBowlerSlot: activeInn.lastBowlerSlot,
       openerCandidates,
