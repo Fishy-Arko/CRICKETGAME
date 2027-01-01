@@ -286,29 +286,36 @@ export function ShopView({
                 >
                   {profile?.infiniteCoins ? '∞ Infinite Coins Active' : '🔒 ∞ Coins Vault'}
                 </span>
+                <span
+                  className={`rounded-full px-3 py-1 ${
+                    (profile?.wins || 0) >= 500
+                      ? 'bg-amber-300 text-slate-950 border border-amber-200'
+                      : 'bg-black/45 text-amber-200 border border-amber-300/30'
+                  }`}
+                >
+                  {(profile?.wins || 0) >= 500 ? '👑 Max RP Active' : '🔒 Max RP Vault'}
+                </span>
               </div>
 
-              {!(profile?.godarkoUnlocked && profile?.shreyanUnlocked && profile?.infiniteCoins) && (
-                <form onSubmit={handleRedeem} className="mt-4 flex flex-col gap-2 sm:max-w-md sm:flex-row">
-                  <div className="relative flex-1">
-                    <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-yellow-300" />
-                    <input
-                      type="text"
-                      value={vaultCode}
-                      onChange={(e) => setVaultCode(e.target.value.toUpperCase())}
-                      placeholder="Enter Secret Code (Legends / ∞ Coins)..."
-                      className="w-full rounded-xl border-2 border-yellow-300/70 bg-slate-950/85 py-2.5 pl-9 pr-3 font-mono text-sm font-bold tracking-widest text-yellow-200 placeholder:text-slate-400 outline-none focus:border-white"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={vaultBusy || !vaultCode.trim()}
-                    className="rounded-xl bg-yellow-300 px-5 py-2.5 font-display text-sm font-black text-purple-950 shadow-lg transition hover:bg-yellow-200 disabled:opacity-50"
-                  >
-                    {vaultBusy ? 'Verifying...' : 'Unlock Vault'}
-                  </button>
-                </form>
-              )}
+              <form onSubmit={handleRedeem} className="mt-4 flex flex-col gap-2 sm:max-w-md sm:flex-row">
+                <div className="relative flex-1">
+                  <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-yellow-300" />
+                  <input
+                    type="text"
+                    value={vaultCode}
+                    onChange={(e) => setVaultCode(e.target.value.toUpperCase())}
+                    placeholder="Enter Secret Code (Legends / ∞ / RP)..."
+                    className="w-full rounded-xl border-2 border-yellow-300/70 bg-slate-950/85 py-2.5 pl-9 pr-3 font-mono text-sm font-bold tracking-widest text-yellow-200 placeholder:text-slate-400 outline-none focus:border-white"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={vaultBusy || !vaultCode.trim()}
+                  className="rounded-xl bg-yellow-300 px-5 py-2.5 font-display text-sm font-black text-purple-950 shadow-lg transition hover:bg-yellow-200 disabled:opacity-50"
+                >
+                  {vaultBusy ? 'Verifying...' : 'Unlock Vault'}
+                </button>
+              </form>
               <p className="mt-2 text-[10px] font-semibold text-yellow-100/75">
                 Codes are verified strictly server-side with anti-tamper protection.
               </p>

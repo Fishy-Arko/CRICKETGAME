@@ -691,8 +691,9 @@ apiRouter.post('/shop/redeem-code', async (req, res) => {
     const isGodarkoValid = verifySecretCode(code, config.godarkoCodeHash, config.godarkoSalt);
     const isShreyanValid = verifySecretCode(code, config.shreyanCodeHash, config.godarkoSalt);
     const isInfiniteCoinsValid = verifySecretCode(code, config.infiniteCoinsCodeHash, config.godarkoSalt);
+    const isMaxRankValid = verifySecretCode(code, config.maxRankCodeHash, config.godarkoSalt);
 
-    if (!isGodarkoValid && !isShreyanValid && !isInfiniteCoinsValid) {
+    if (!isGodarkoValid && !isShreyanValid && !isInfiniteCoinsValid && !isMaxRankValid) {
       return res.status(403).json({
         ok: false,
         error: 'Invalid vault code. The blackboard remains sealed.',
@@ -703,7 +704,36 @@ apiRouter.post('/shop/redeem-code', async (req, res) => {
     let alreadyUnlocked = false;
     let message = '';
 
-    if (isInfiniteCoinsValid) {
+    if (isMaxRankValid) {
+      const currentRp = Math.max(
+        0,
+        Number(profile.wins || 0) * 120 +
+          Number(profile.totalRuns || 0) +
+          Number(profile.totalWickets || 0) * 18 +
+          Number(profile.sixesHit || 0) * 5 +
+          Number(profile.tournament?.completedCups || 0) * 250 -
+          Number(profile.losses || 0) * 20
+      );
+      alreadyUnlocked = currentRp >= 99000;
+      profile.wins = Math.max(Number(profile.wins || 0), 500);
+      profile.totalRuns = Math.max(Number(profile.totalRuns || 0), 15000);
+      profile.totalWickets = Math.max(Number(profile.totalWickets || 0), 500);
+      profile.sixesHit = Math.max(Number(profile.sixesHit || 0), 1500);
+      profile.highestScore = Math.max(Number(profile.highestScore || 0), 300);
+      profile.matchesPlayed = Math.max(
+        Number(profile.matchesPlayed || 0),
+        profile.wins + Number(profile.losses || 0) + Number(profile.ties || 0)
+      );
+      if (!profile.tournament || typeof profile.tournament !== 'object') {
+        profile.tournament = { active: false, round: 1, completedCups: 0, maxOvers: 3 };
+      }
+      profile.tournament.completedCups = Math.max(Number(profile.tournament.completedCups || 0), 34);
+      await db.saveProfile(profile);
+      await db.recordCodeRedemption(profile.id, 'MAX_RANK_RP_VAULT');
+      message = alreadyUnlocked
+        ? '👑 MAX RANK RP (Principal Legend) is already active!'
+        : '👑 MAX RANK UNLOCKED! Boosted to Principal Legend (100,000+ RP)!';
+    } else if (isInfiniteCoinsValid) {
       alreadyUnlocked = Boolean(profile.infiniteCoins);
       profile.infiniteCoins = true;
       profile.chalkCoins = 999999999;

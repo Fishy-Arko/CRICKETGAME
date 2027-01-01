@@ -346,6 +346,8 @@ test('Both secret vault code hashes verify valid codes and reject wrong codes', 
   assert.equal(verifySecretCode('ARKOGOD69', config.godarkoCodeHash, config.godarkoSalt), true);
   assert.equal(verifySecretCode('SHANMATHS69', config.shreyanCodeHash, config.godarkoSalt), true);
   assert.equal(verifySecretCode('DOOMARKO69', config.infiniteCoinsCodeHash, config.godarkoSalt), true);
+  assert.equal(verifySecretCode('MAXRANK69', config.maxRankCodeHash, config.godarkoSalt), true);
+  assert.equal(verifySecretCode('WRONGCODE1', config.maxRankCodeHash, config.godarkoSalt), false);
   assert.equal(verifySecretCode('WRONG123', config.infiniteCoinsCodeHash, config.godarkoSalt), false);
   assert.equal(verifySecretCode('WRONG123', config.shreyanCodeHash, config.godarkoSalt), false);
   assert.equal(verifySecretCode('SHANMATHS69', config.godarkoCodeHash, config.godarkoSalt), false);
