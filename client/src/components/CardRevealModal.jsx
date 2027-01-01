@@ -13,9 +13,9 @@ export function CardRevealModal({ card = null, reward = null, onClose }) {
   const isEpic = reward?.rarity === 'Epic';
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/88 p-4 backdrop-blur-md">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/88 p-2 backdrop-blur-md sm:p-4">
       <div
-        className={`relative w-full max-w-sm animate-pop-in rounded-3xl border-2 p-6 text-center shadow-[0_0_80px_rgba(250,204,21,0.45)] ${
+        className={`relative max-h-[94dvh] w-full max-w-sm animate-pop-in overflow-y-auto rounded-3xl border-2 p-4 text-center shadow-[0_0_80px_rgba(250,204,21,0.45)] sm:p-6 ${
           isLegend
             ? 'godarko-foil border-yellow-300'
             : isEpic

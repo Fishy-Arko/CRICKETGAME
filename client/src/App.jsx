@@ -1315,11 +1315,14 @@ export default function App() {
       const res = await api.claimStarterLegend(cardId);
       localStorage.setItem('arko_starter_legend_claimed_v1', '1');
       setStarterClaimedLocal(true);
-      setProfile(res.profile);
+      if (res.profile) {
+        saveProfileSnapshot(res.profile);
+        setProfile(res.profile);
+      }
       if (res.cards) setCards(res.cards);
       if (res.card) setRevealData({ card: res.card });
       soundEngine.godarkoFanfare();
-      showQuickToast(`Welcome, Legendary ${res.card.name}! Added to your XI!`);
+      showQuickToast(`Welcome, Legendary ${res.card?.name || 'Star'}! Added to your XI!`);
       return res;
     } catch (err) {
       if (/already claimed/i.test(err?.message || '')) {

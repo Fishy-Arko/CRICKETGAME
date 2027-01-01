@@ -101,7 +101,8 @@ class DataStore {
       is_godarko: Boolean(c.isGodarko),
       shop_price: c.shopPrice,
     }));
-    await this.supabase.from('player_cards').upsert(cardRows, { onConflict: 'id' });
+    const { error: cardErr } = await this.supabase.from('player_cards').upsert(cardRows, { onConflict: 'id' });
+    if (cardErr) console.warn('[DB] Supabase player_cards seed error:', cardErr.message);
 
     const shopRows = SHOP_ITEMS.map((s) => ({
       id: s.id,
@@ -337,10 +338,11 @@ class DataStore {
         console.warn('[DB] Supabase profile update error (run updated supabase/schema.sql!):', updErr.message);
       }
       if (profile.ownedCardIds?.length) {
-        await this.supabase.from('owned_cards').upsert(
+        const { error: ownedErr } = await this.supabase.from('owned_cards').upsert(
           profile.ownedCardIds.map((card_id) => ({ profile_id: profile.id, card_id })),
           { onConflict: 'profile_id,card_id' }
         );
+        if (ownedErr) console.warn('[DB] Supabase owned_cards upsert error:', ownedErr.message);
       }
       return profile;
     }

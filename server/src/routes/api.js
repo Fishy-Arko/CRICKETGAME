@@ -467,7 +467,9 @@ apiRouter.post('/profile/claim-starter-legend', async (req, res) => {
   try {
     const { profileId, cardId } = req.body || {};
     const profile = await db.getOrCreateProfile(profileId);
-    if (profile.starterLegendClaimed) {
+    const starterIds = BASE_PLAYER_CARDS.filter((c) => c.isStarterPickerEligible).map((c) => c.id);
+    const alreadyOwnsStarter = (profile.ownedCardIds || []).some((id) => starterIds.includes(id));
+    if (profile.starterLegendClaimed && alreadyOwnsStarter) {
       return res.status(400).json({ error: 'Free starter Legendary already claimed.' });
     }
     const chosen = BASE_PLAYER_CARDS.find((c) => c.id === cardId && c.isStarterPickerEligible);
@@ -486,7 +488,8 @@ apiRouter.post('/profile/claim-starter-legend', async (req, res) => {
     const visibleCards = allCards.filter(
       (c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked)
     );
-    res.json({ ok: true, card: chosen, profile, cards: visibleCards });
+    const enrichedChosen = applyCardLevelBoost(chosen, profile.cardLevels);
+    res.json({ ok: true, card: enrichedChosen, profile, cards: visibleCards });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
