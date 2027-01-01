@@ -1013,7 +1013,7 @@ export default function App() {
   }, [showIntro, showRegister, waitingRoom, screen, showQuickToast]);
 
   const swipeHint = useSwipeNavigation({
-    enabled: !showIntro && screen !== 'match',
+    enabled: !showIntro && screen !== 'match' && screen !== 'leaderboard',
     onSwipeLeft: handleSwipeBack,
     onSwipeRight: handleSwipeHome,
   });
@@ -1542,6 +1542,7 @@ export default function App() {
         <LeaderboardView
           profile={profile}
           achievementsCatalog={achievementsCatalog}
+          onBack={() => navigateTo('home')}
         />
       )}
 

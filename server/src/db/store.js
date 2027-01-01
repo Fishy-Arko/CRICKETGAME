@@ -465,42 +465,60 @@ class DataStore {
     this.saveLocal();
   }
 
+  computeRankEntry(raw) {
+  const wins = Number(raw.wins || 0);
+  const losses = Number(raw.losses || 0);
+  const ties = Number(raw.ties || 0);
+  const matchesPlayed = Number(raw.matchesPlayed || raw.matches_played || (wins + losses + ties));
+  const totalRuns = Number(raw.totalRuns ?? raw.total_runs ?? 0);
+  const totalWickets = Number(raw.totalWickets ?? raw.total_wickets ?? 0);
+  const sixesHit = Number(raw.sixesHit ?? raw.sixes_hit ?? 0);
+  const highestScore = Number(raw.highestScore ?? raw.highest_score ?? 0);
+  const completedCups = Number(raw.tournament?.completedCups || 0);
+  const rankPoints = Math.max(0, wins * 120 + totalRuns + totalWickets * 18 + sixesHit * 5 + completedCups * 250 - losses * 20);
+  const winRate = matchesPlayed > 0 ? Math.round((wins / matchesPlayed) * 100) : 0;
+  const tier =
+    rankPoints >= 3500 ? 'Principal Legend'
+      : rankPoints >= 2200 ? 'Prefect Master'
+        : rankPoints >= 1300 ? 'Monitor Elite'
+          : rankPoints >= 700 ? 'Backbench Striker'
+            : rankPoints >= 300 ? 'Chalk Rookie'
+              : 'Benchwarmer';
+
+  return {
+    id: raw.id,
+    displayName: raw.displayName || raw.display_name || 'Challenger',
+    wins,
+    losses,
+    ties,
+    matchesPlayed,
+    winRate,
+    totalRuns,
+    totalWickets,
+    sixesHit,
+    highestScore,
+    completedCups,
+    rankPoints,
+    tier,
+    godarkoUnlocked: Boolean(raw.godarkoUnlocked ?? raw.godarko_unlocked),
+  };
+}
+
   async getLeaderboard() {
     if (this.mode === 'supabase') {
       const { data } = await this.supabase
         .from('profiles')
-        .select('id, display_name, wins, losses, matches_played, total_runs, total_wickets, sixes_hit, highest_score, godarko_unlocked')
-        .order('wins', { ascending: false })
-        .order('total_runs', { ascending: false })
-        .limit(15);
-      return (data || []).map((r) => ({
-        id: r.id,
-        displayName: r.display_name,
-        wins: r.wins,
-        losses: r.losses,
-        matchesPlayed: r.matches_played,
-        totalRuns: r.total_runs,
-        totalWickets: r.total_wickets,
-        sixesHit: r.sixes_hit,
-        highestScore: r.highest_score,
-        godarkoUnlocked: Boolean(r.godarko_unlocked),
-      }));
+        .select('id, display_name, wins, losses, ties, matches_played, total_runs, total_wickets, sixes_hit, highest_score, godarko_unlocked, tournament')
+        .limit(50);
+      return (data || [])
+        .map((r) => this.computeRankEntry(r))
+        .sort((a, b) => (b.rankPoints - a.rankPoints) || (b.wins - a.wins) || (b.totalRuns - a.totalRuns))
+        .slice(0, 30);
     }
     return Object.values(this.state.profiles)
-      .sort((a, b) => (b.wins - a.wins) || (b.totalRuns - a.totalRuns))
-      .slice(0, 15)
-      .map((p) => ({
-        id: p.id,
-        displayName: p.displayName,
-        wins: p.wins,
-        losses: p.losses,
-        matchesPlayed: p.matchesPlayed,
-        totalRuns: p.totalRuns,
-        totalWickets: p.totalWickets,
-        sixesHit: p.sixesHit,
-        highestScore: p.highestScore,
-        godarkoUnlocked: Boolean(p.godarkoUnlocked),
-      }));
+      .map((p) => this.computeRankEntry(p))
+      .sort((a, b) => (b.rankPoints - a.rankPoints) || (b.wins - a.wins) || (b.totalRuns - a.totalRuns))
+      .slice(0, 30);
   }
 
   getShopCatalog() {
