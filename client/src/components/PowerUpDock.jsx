@@ -86,7 +86,7 @@ export function PowerUpDock({
             : 'ACTIVATE • FREE';
 
   return (
-    <div className="mb-1 flex justify-center">
+    <div className="mb-0.5 flex justify-center">
       <button
         type="button"
         disabled={disabled || (!activeEntry && locked)}
@@ -96,7 +96,7 @@ export function PowerUpDock({
           }
         }}
         title={`${actorCard.name} — ${pu.name}: ${pu.desc}`}
-        className={`mx-auto flex w-full max-w-xl items-center justify-between gap-2 rounded-2xl border-2 px-3 py-1.5 text-left shadow-xl transition ${
+        className={`mx-auto flex w-full max-w-xl items-center justify-between gap-2 rounded-xl border px-2.5 py-1 text-left shadow-lg transition ${
           activeEntry
             ? 'animate-pulse-glow border-yellow-300 bg-gradient-to-r from-amber-500/40 via-purple-900/75 to-amber-500/40'
             : locked

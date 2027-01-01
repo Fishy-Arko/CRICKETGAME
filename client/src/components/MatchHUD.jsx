@@ -398,6 +398,34 @@ export function MatchHUD({
             )}
           </div>
 
+          {!isSpectator && (sb.bonusChallenge || (onActivatePowerOver && sb.powerOverBalls === 0 && ((activeRole === 'bat' && !sb.powerOverUsedBat) || (activeRole === 'bowl' && !sb.powerOverUsedBowl)))) && (
+            <div className="flex shrink-0 items-center gap-1">
+              {sb.bonusChallenge && (
+                <span className="ls-hide animate-pulse rounded-full border border-yellow-300/70 bg-amber-500/25 px-2.5 py-0.5 text-[9px] font-black text-yellow-200 shadow">
+                  🎯 {sb.bonusChallenge.title} (+{sb.bonusChallenge.reward}c)
+                </span>
+              )}
+              {onActivatePowerOver && sb.powerOverBalls === 0 && activeRole === 'bat' && !sb.powerOverUsedBat && (
+                <button
+                  type="button"
+                  onClick={() => onActivatePowerOver('double_runs')}
+                  className="rounded-full border border-yellow-300 bg-gradient-to-r from-amber-400 to-yellow-300 px-2.5 py-0.5 text-[9px] font-black uppercase text-slate-950 shadow transition hover:scale-105"
+                >
+                  ⚡ 2× Over
+                </button>
+              )}
+              {onActivatePowerOver && sb.powerOverBalls === 0 && activeRole === 'bowl' && !sb.powerOverUsedBowl && (
+                <button
+                  type="button"
+                  onClick={() => onActivatePowerOver('thunder_over')}
+                  className="rounded-full border border-rose-300 bg-gradient-to-r from-rose-600 to-purple-700 px-2.5 py-0.5 text-[9px] font-black uppercase text-white shadow transition hover:scale-105"
+                >
+                  ⚡ Thunder Over
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="flex items-center gap-1 lg:hidden">
             {sb.recentBalls.slice(-5).map((b, i) => (
               <span
@@ -420,38 +448,9 @@ export function MatchHUD({
           </div>
         </div>
 
-        {/* Live Bonus Challenge & Captain's Power Over Bar (Works Offline AND Online Multiplayer!) */}
-        {!isSpectator && (sb.bonusChallenge || (onActivatePowerOver && sb.powerOverBalls === 0 && ((activeRole === 'bat' && !sb.powerOverUsedBat) || (activeRole === 'bowl' && !sb.powerOverUsedBowl)))) && (
-          <div className="flex flex-wrap items-center justify-center gap-1.5">
-            {sb.bonusChallenge && (
-              <span className="animate-pulse rounded-full border border-yellow-300/70 bg-amber-500/25 px-3 py-0.5 text-[10px] font-black text-yellow-200 shadow">
-                🎯 {sb.bonusChallenge.title} (+{sb.bonusChallenge.reward}c)
-              </span>
-            )}
-            {onActivatePowerOver && sb.powerOverBalls === 0 && activeRole === 'bat' && !sb.powerOverUsedBat && (
-              <button
-                type="button"
-                onClick={() => onActivatePowerOver('double_runs')}
-                className="rounded-full border border-yellow-300 bg-gradient-to-r from-amber-400 to-yellow-300 px-3 py-0.5 text-[10px] font-black uppercase text-slate-950 shadow transition hover:scale-105"
-              >
-                ⚡ Call 2× Runs Over (6b)
-              </button>
-            )}
-            {onActivatePowerOver && sb.powerOverBalls === 0 && activeRole === 'bowl' && !sb.powerOverUsedBowl && (
-              <button
-                type="button"
-                onClick={() => onActivatePowerOver('thunder_over')}
-                className="rounded-full border border-rose-300 bg-gradient-to-r from-rose-600 to-purple-700 px-3 py-0.5 text-[10px] font-black uppercase text-white shadow transition hover:scale-105"
-              >
-                ⚡ Call Thunder Over (6b)
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Live commentary line */}
+        {/* Live commentary line (hidden on short horizontal phones to keep the 3D pitch wide open!) */}
         {match.lastBall && (
-          <div className="glass-dark mx-auto w-full truncate rounded-lg px-2.5 py-1 text-[10px] font-medium text-slate-100 sm:text-[11px]">
+          <div className="ls-hide glass-dark mx-auto w-full truncate rounded-lg px-2.5 py-1 text-[10px] font-medium text-slate-100 sm:text-[11px]">
             <span className="mr-1.5 font-extrabold text-amber-300">{match.lastBall.overDisplay}</span>
             {match.lastBall.commentary}
           </div>
@@ -510,17 +509,17 @@ export function MatchHUD({
       </div>
 
       {/* ================= BOTTOM ACTION CONSOLE (Ultra-Compact + Auto-Hides During Ball Animation!) ================= */}
-      <div className="pointer-events-auto mx-auto w-full max-w-4xl safe-bottom">
-        {/* Manual Show/Hide Controls Toggle on Mobile when NOT animating */}
+      <div className="pointer-events-auto mx-auto w-full max-w-5xl safe-bottom">
+        {/* Manual Show/Hide Controls Toggle on Mobile/Landscape when NOT animating */}
         {!animationHold && (
-          <div className="mb-1 flex justify-center sm:hidden">
+          <div className="mb-0.5 flex justify-center lg:hidden">
             <button
               type="button"
               onClick={() => setPanelHidden((h) => !h)}
-              className="glass-dark inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[9px] font-black uppercase tracking-wider text-amber-200"
+              className="glass-dark inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-amber-200"
             >
               {panelHidden ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-              {panelHidden ? 'Show Controls' : 'View Pitch'}
+              {panelHidden ? 'Show Controls' : 'Hide Controls'}
             </button>
           </div>
         )}
@@ -730,34 +729,32 @@ export function MatchHUD({
                 )}
               </div>
 
-              {/* When GODARKO bats vs normal bowler, skip Direction/Shots/Timing to leave 80% of the classroom open! */}
-              {!strikerIsGod && (
-                <>
-                  {/* Shot side selector (Off Side / Straight / Leg Side) */}
-                  <div className="mb-1.5 grid grid-cols-3 gap-1">
-                    {SHOT_DIRECTIONS.map((dir) => {
-                      const active = shotDirection === dir.id;
-                      return (
-                        <button
-                          key={dir.id}
-                          type="button"
-                          onClick={() => setShotDirection(dir.id)}
-                          className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-extrabold transition active:scale-95 sm:py-1.5 sm:text-xs ${
-                            active
-                              ? 'border-cyan-300 bg-gradient-to-r from-cyan-500/35 to-sky-500/35 text-white shadow-[0_0_12px_rgba(56,189,248,0.45)]'
-                              : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25 hover:text-white'
-                          }`}
-                        >
-                          <span className="text-xs leading-none" style={{ color: active ? dir.color : undefined }}>{dir.arrow}</span>
-                          <span>{dir.label}</span>
-                          <span className="hidden text-[9px] font-semibold opacity-70 sm:inline">• {dir.tip}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+              {/* When GODARKO bats vs normal bowler, skip Direction/Shots/Odds to leave 80% of the classroom open! */}
+              {!strikerIsGod ? (
+                <div className="grid grid-cols-1 gap-1 sm:grid-cols-[1fr_205px_138px] sm:items-stretch">
+                  {/* Left stack: Shot side + 5 shots */}
+                  <div className="space-y-1">
+                    <div className="grid grid-cols-3 gap-1">
+                      {SHOT_DIRECTIONS.map((dir) => {
+                        const active = shotDirection === dir.id;
+                        return (
+                          <button
+                            key={dir.id}
+                            type="button"
+                            onClick={() => setShotDirection(dir.id)}
+                            className={`flex items-center justify-center gap-1 rounded-lg border px-1.5 py-0.5 text-[10px] font-extrabold transition active:scale-95 sm:py-1 ${
+                              active
+                                ? 'border-cyan-300 bg-gradient-to-r from-cyan-500/35 to-sky-500/35 text-white shadow-[0_0_10px_rgba(56,189,248,0.45)]'
+                                : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25 hover:text-white'
+                            }`}
+                          >
+                            <span className="leading-none" style={{ color: active ? dir.color : undefined }}>{dir.arrow}</span>
+                            <span>{dir.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                  {/* Shot selector + Live Run Chances Panel (replaces TimingMeter!) */}
-                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[1fr_250px]">
                     <div className="grid grid-cols-5 gap-1">
                       {SHOTS.map((s) => {
                         const active = selectedShot === s.id;
@@ -766,78 +763,75 @@ export function MatchHUD({
                             key={s.id}
                             type="button"
                             onClick={() => setSelectedShot(s.id)}
-                            className={`rounded-lg border px-0.5 py-1.5 text-center transition active:scale-95 sm:rounded-xl sm:p-2 ${
+                            className={`rounded-lg border px-0.5 py-1 text-center transition active:scale-95 sm:py-1.5 ${
                               active
                                 ? `border-yellow-200 bg-gradient-to-b ${s.gradient} text-white shadow`
                                 : 'border-white/10 bg-white/5 text-slate-200'
                             }`}
                           >
-                            <div className="text-[10px] font-extrabold leading-tight sm:text-xs">{s.label}</div>
-                            <div className="text-[7px] font-bold opacity-85 sm:text-[8px]">{s.risk}</div>
+                            <div className="text-[10px] font-extrabold leading-tight">{s.label}</div>
+                            <div className="text-[7px] font-bold opacity-85">{s.risk}</div>
                           </button>
                         );
                       })}
                     </div>
+                  </div>
 
-                    {/* Live Probability Breakdown */}
-                    <div className="flex flex-col justify-center rounded-xl border border-white/15 bg-black/45 px-2 py-1.5">
-                      <div className="mb-1 flex items-center justify-between text-[8px] font-black uppercase tracking-wider text-slate-300 sm:text-[9px]">
-                        <span>Run Chances • {selectedShot}</span>
-                        <span className={strikerJustHitSix ? 'text-cyan-300' : 'text-amber-300'}>
-                          {strikerJustHitSix
-                            ? 'After 6: Lower ↓'
-                            : batterMomentum === 0
-                              ? '1s/2s High'
-                              : batterMomentum >= 3
-                                ? '4/6 Hot! (6 resets)'
-                                : 'Building 4/6 ↑'}
-                        </span>
-                      </div>
-                      {/* Stacked probability bar */}
-                      <div className="mb-1 flex h-2 w-full overflow-hidden rounded-full bg-white/10">
-                        {currentOdds.r6 > 0 && <div className="h-full bg-fuchsia-500 transition-all" style={{ width: `${currentOdds.r6}%` }} />}
-                        {currentOdds.r4 > 0 && <div className="h-full bg-amber-400 transition-all" style={{ width: `${currentOdds.r4}%` }} />}
-                        {currentOdds.r2 > 0 && <div className="h-full bg-sky-400 transition-all" style={{ width: `${currentOdds.r2}%` }} />}
-                        {currentOdds.r1 > 0 && <div className="h-full bg-emerald-400 transition-all" style={{ width: `${currentOdds.r1}%` }} />}
-                        {currentOdds.r0 > 0 && <div className="h-full bg-slate-500 transition-all" style={{ width: `${currentOdds.r0}%` }} />}
-                        {currentOdds.out > 0 && <div className="h-full bg-rose-500 transition-all" style={{ width: `${currentOdds.out}%` }} />}
-                      </div>
-                      {/* Exact integer percentages */}
-                      <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 text-[9px] font-extrabold tabular-nums">
-                        {selectedShot === 'Six' && (
-                          <span className="text-fuchsia-300">6: {currentOdds.r6}%</span>
-                        )}
-                        {selectedShot === 'Four' && (
-                          <span className="text-amber-300">4: {currentOdds.r4}%</span>
-                        )}
-                        {selectedShot !== 'Six' && selectedShot !== 'Defend' && (
-                          <span className="text-sky-300">2: {currentOdds.r2}%</span>
-                        )}
-                        {selectedShot !== 'Six' && (
-                          <span className="text-emerald-300">1: {currentOdds.r1}%</span>
-                        )}
-                        <span className="text-slate-300">{selectedShot === 'Six' ? 'Miss' : '0'}: {currentOdds.r0}%</span>
-                        <span className="text-rose-400">OUT: {currentOdds.out}%</span>
-                      </div>
+                  {/* Middle: Live Run Chances Panel */}
+                  <div className="flex flex-col justify-center rounded-xl border border-white/15 bg-black/45 px-2 py-1">
+                    <div className="mb-1 flex items-center justify-between text-[8px] font-black uppercase tracking-wider text-slate-300">
+                      <span>{selectedShot} Odds</span>
+                      <span className={strikerJustHitSix ? 'text-cyan-300' : 'text-amber-300'}>
+                        {strikerJustHitSix
+                          ? 'After 6 ↓'
+                          : batterMomentum === 0
+                            ? '1s/2s High'
+                            : batterMomentum >= 3
+                              ? '4/6 Hot!'
+                              : 'Rhythm ↑'}
+                      </span>
+                    </div>
+                    <div className="mb-1 flex h-2 w-full overflow-hidden rounded-full bg-white/10">
+                      {currentOdds.r6 > 0 && <div className="h-full bg-fuchsia-500 transition-all" style={{ width: `${currentOdds.r6}%` }} />}
+                      {currentOdds.r4 > 0 && <div className="h-full bg-amber-400 transition-all" style={{ width: `${currentOdds.r4}%` }} />}
+                      {currentOdds.r2 > 0 && <div className="h-full bg-sky-400 transition-all" style={{ width: `${currentOdds.r2}%` }} />}
+                      {currentOdds.r1 > 0 && <div className="h-full bg-emerald-400 transition-all" style={{ width: `${currentOdds.r1}%` }} />}
+                      {currentOdds.r0 > 0 && <div className="h-full bg-slate-500 transition-all" style={{ width: `${currentOdds.r0}%` }} />}
+                      {currentOdds.out > 0 && <div className="h-full bg-rose-500 transition-all" style={{ width: `${currentOdds.out}%` }} />}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-x-1.5 text-[9px] font-extrabold tabular-nums">
+                      {selectedShot === 'Six' && <span className="text-fuchsia-300">6: {currentOdds.r6}%</span>}
+                      {selectedShot === 'Four' && <span className="text-amber-300">4: {currentOdds.r4}%</span>}
+                      {selectedShot !== 'Six' && selectedShot !== 'Defend' && <span className="text-sky-300">2: {currentOdds.r2}%</span>}
+                      {selectedShot !== 'Six' && <span className="text-emerald-300">1: {currentOdds.r1}%</span>}
+                      <span className="text-slate-300">{selectedShot === 'Six' ? 'Miss' : '0'}: {currentOdds.r0}%</span>
+                      <span className="text-rose-400">OUT: {currentOdds.out}%</span>
                     </div>
                   </div>
-                </>
-              )}
 
-              <button
-                disabled={busy}
-                onClick={handleConfirmBat}
-                className={`ls-hud-btn mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-xl py-2 font-display text-xs font-extrabold shadow-lg transition hover:brightness-110 disabled:opacity-50 sm:mt-2 sm:rounded-2xl sm:py-2.5 sm:text-sm ${
-                  strikerIsGod
-                    ? 'godarko-foil border border-yellow-300 text-yellow-100'
-                    : 'bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 text-slate-950'
-                }`}
-              >
-                {strikerIsGod ? <Crown className="h-4 w-4 text-yellow-300" /> : <Lock className="h-3.5 w-3.5" />}
-                {strikerIsGod
-                  ? 'DOOMARKO SWING — SIX!'
-                  : `Play ${selectedShot} • ${SHOT_DIRECTIONS.find((d) => d.id === shotDirection)?.label || 'Straight'}`}
-              </button>
+                  {/* Right: Inline Play Button (ALWAYS visible inside landscape screen!) */}
+                  <button
+                    disabled={busy}
+                    onClick={handleConfirmBat}
+                    className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-br from-amber-400 via-yellow-400 to-orange-500 px-3 py-2 font-display text-xs font-black uppercase text-slate-950 shadow-lg transition hover:brightness-110 disabled:opacity-50 sm:flex-col sm:gap-0.5 sm:py-1.5"
+                  >
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                    <span className="text-xs font-black leading-none">PLAY {selectedShot}</span>
+                    <span className="text-[9px] font-extrabold opacity-80">
+                      {SHOT_DIRECTIONS.find((d) => d.id === shotDirection)?.label || 'Straight'}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  disabled={busy}
+                  onClick={handleConfirmBat}
+                  className="godarko-foil mt-1 flex w-full items-center justify-center gap-1.5 rounded-xl border border-yellow-300 py-2 font-display text-xs font-extrabold text-yellow-100 shadow-lg transition hover:brightness-110 disabled:opacity-50"
+                >
+                  <Crown className="h-4 w-4 text-yellow-300" />
+                  DOOMARKO SWING — SIX!
+                </button>
+              )}
             </div>
           )}
         </div>
