@@ -618,6 +618,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
   const [batterState, setBatterState] = useState('idle');
   const [nonStrikerState, setNonStrikerState] = useState('idle');
   const [catchFielderState, setCatchFielderState] = useState('idle');
+  const [keeperState, setKeeperState] = useState('idle');
   const [activeUnexpected, setActiveUnexpected] = useState(null);
   const [crowdCheer, setCrowdCheer] = useState(false);
   const [stumpsShattered, setStumpsShattered] = useState(false);
@@ -642,6 +643,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
     setBatterState('idle');
     setNonStrikerState('idle');
     setCatchFielderState('idle');
+    setKeeperState('idle');
     setStumpsShattered(false);
     shatterTimeRef.current = 0;
     setCrowdCheer(false);
@@ -765,11 +767,21 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
 
         if (ev?.isWicket) {
           const isCatch = ev.wicketType === 'Caught' || ev.wicketType === 'Caught Behind';
+          const isStumped = ev.wicketType === 'Stumped';
           const isRunOut = ev.wicketType === 'Run Out';
           if (isCatch) {
-            // Keep stumps intact for catches; fielder jumps to catch!
+            // Keep stumps intact for catches! Fielder sprints first, then leaps to snatch!
             setStumpsShattered(false);
-            setCatchFielderState('catch');
+            if (ev.wicketType === 'Caught Behind') {
+              setKeeperState('catch');
+            } else {
+              setCatchFielderState('run');
+            }
+          } else if (isStumped) {
+            // Batter charged out & missed! Keeper lunges forward to whip off the bails at tOut=0.58!
+            setStumpsShattered(false);
+            setBatterState('bat_miss');
+            setKeeperState('run');
           } else if (isRunOut) {
             setStumpsShattered(true);
             setBatterState('run');
@@ -781,14 +793,16 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           setBowlerState('celebrate');
           setCrowdCheer(true);
           setUmpireState('out');
-          shakeRef.current = 0.28;
-          hitstopRef.current = animEvent?.slowMo ? 0 : 0.075;
-          setBurst({
-            active: true,
-            color: ev.godarkoEvent ? '#facc15' : '#ef4444',
-            secondary: '#a855f7',
-            origin: isCatch ? [-3.5, 2.2, -1.8] : [0, 0.9, BATTING_Z - 0.5],
-          });
+          shakeRef.current = isStumped ? 0.14 : 0.28;
+          hitstopRef.current = animEvent?.slowMo ? 0 : (isStumped ? 0 : 0.075);
+          if (!isStumped) {
+            setBurst({
+              active: true,
+              color: ev.godarkoEvent ? '#facc15' : '#ef4444',
+              secondary: '#a855f7',
+              origin: isCatch ? (ev.wicketType === 'Caught Behind' ? [0.1, 1.5, BATTING_Z - 2.2] : [-3.5, 2.2, -1.8]) : [0, 0.9, BATTING_Z - 0.5],
+            });
+          }
         } else if (ev?.runs >= 4) {
           setBatterState('celebrate');
           setCrowdCheer(true);
@@ -869,26 +883,97 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
 
       if (ev?.isWicket) {
         const isCatch = ev.wicketType === 'Caught' || ev.wicketType === 'Caught Behind';
+        const isStumped = ev.wicketType === 'Stumped';
         const isRunOut = ev.wicketType === 'Run Out';
 
         if (isCatch) {
-          const k = Math.min(1, tOut / 0.95);
-          const targetX = ev.wicketType === 'Caught Behind' ? 0.05 : -3.5;
-          const targetZ = ev.wicketType === 'Caught Behind' ? BATTING_Z - 2.3 : -1.8;
+          const isBehind = ev.wicketType === 'Caught Behind';
+          const k = Math.min(1, tOut / (isBehind ? 0.62 : 1.05));
+          const targetX = isBehind ? 0.45 : -3.5;
+          const targetZ = isBehind ? BATTING_Z - 2.3 : -1.8;
           if (ballRef.current) {
-            ballRef.current.position.set(
-              THREE.MathUtils.lerp(0, targetX, k),
-              1.1 + Math.sin(k * Math.PI) * (ev.wicketType === 'Caught Behind' ? 1.5 : 4.2),
-              THREE.MathUtils.lerp(BATTING_Z, targetZ, k)
-            );
+            if (k < 1) {
+              ballRef.current.position.set(
+                THREE.MathUtils.lerp(0, targetX, k),
+                (isBehind ? 1.1 : 1.2) + Math.sin(k * Math.PI) * (isBehind ? 1.3 : 4.6),
+                THREE.MathUtils.lerp(BATTING_Z, targetZ, k)
+              );
+            } else {
+              // Snatched cleanly in gloves!
+              ballRef.current.position.set(targetX, isBehind ? 1.6 : 2.15, targetZ);
+            }
           }
-          if (catchFielderRef.current && ev.wicketType === 'Caught') {
-            catchFielderRef.current.position.x = THREE.MathUtils.lerp(-5.8, -3.5, Math.min(1, tOut / 0.72));
-            catchFielderRef.current.position.z = THREE.MathUtils.lerp(-2.5, -1.8, Math.min(1, tOut / 0.72));
+          if (catchFielderRef.current && !isBehind) {
+            const runK = Math.min(1, tOut / 0.72);
+            catchFielderRef.current.position.x = THREE.MathUtils.lerp(-5.8, -3.5, runK);
+            catchFielderRef.current.position.z = THREE.MathUtils.lerp(-2.5, -1.8, runK);
+            if (tOut > 0.65 && tOut < 1.08 && authorityStageRef.current !== 'catching') {
+              authorityStageRef.current = 'catching';
+              setCatchFielderState('catch');
+            } else if (tOut >= 1.15 && authorityStageRef.current !== 'catch_cheer') {
+              authorityStageRef.current = 'catch_cheer';
+              setCatchFielderState('cheer');
+            }
+          } else if (keeperGroupRef.current && isBehind) {
+            const diveK = Math.min(1, tOut / 0.58);
+            keeperGroupRef.current.position.x = THREE.MathUtils.lerp(0.05, 0.55, diveK);
+            if (tOut >= 0.9 && authorityStageRef.current !== 'keeper_cheer') {
+              authorityStageRef.current = 'keeper_cheer';
+              setKeeperState('cheer');
+            }
           }
-          if (tOut > 0.92 && !catchOutAppliedRef.current) {
+          if (tOut > (isBehind ? 0.64 : 1.02) && !catchOutAppliedRef.current) {
             catchOutAppliedRef.current = true;
             setBatterState('out');
+            shakeRef.current = 0.22;
+            hitstopRef.current = animEvent?.slowMo ? 0 : 0.065;
+            setBurst({
+              active: true,
+              color: '#facc15',
+              secondary: '#ef4444',
+              origin: [targetX, isBehind ? 1.5 : 2.2, targetZ],
+            });
+          }
+        } else if (isStumped) {
+          // Dramatic 3-beat STUMPED OUT sequence:
+          // 1) Batter charges down pitch out of crease & misses
+          // 2) Keeper collects & sprints right up to the stumps
+          // 3) Bails explode off the stumps RIGHT as keeper arrives!
+          const chargeK = Math.min(1, tOut / 0.42);
+          if (strikerGroupRef.current) {
+            strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.25, -3.15, chargeK);
+            strikerGroupRef.current.position.x = THREE.MathUtils.lerp(0.38, 0.22, chargeK);
+          }
+          if (keeperGroupRef.current) {
+            const keepK = Math.min(1, Math.max(0, (tOut - 0.16) / 0.44));
+            keeperGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z - 2.3, BATTING_Z - 0.85, keepK);
+            keeperGroupRef.current.position.x = THREE.MathUtils.lerp(0.05, 0.12, keepK);
+          }
+          if (ballRef.current) {
+            if (tOut < 0.28) {
+              const bk = tOut / 0.28;
+              ballRef.current.position.set(0.08, THREE.MathUtils.lerp(0.95, 1.05, bk), THREE.MathUtils.lerp(BATTING_Z, BATTING_Z - 2.15, bk));
+            } else {
+              const kk = Math.min(1, (tOut - 0.28) / 0.32);
+              ballRef.current.position.set(0.1, THREE.MathUtils.lerp(1.05, 0.92, kk), THREE.MathUtils.lerp(BATTING_Z - 2.15, BATTING_Z - 0.45, kk));
+            }
+          }
+          if (tOut >= 0.58 && !catchOutAppliedRef.current) {
+            catchOutAppliedRef.current = true;
+            setStumpsShattered(true);
+            setBatterState('out');
+            setKeeperState('cheer');
+            shakeRef.current = 0.32;
+            hitstopRef.current = animEvent?.slowMo ? 0 : 0.085;
+            setBurst({
+              active: true,
+              color: '#ef4444',
+              secondary: '#facc15',
+              origin: [0, 0.95, BATTING_Z - 0.45],
+            });
+          }
+          if (tOut >= 0.58) {
+            shatterTimeRef.current = tOut - 0.58;
           }
         } else if (isRunOut) {
           shatterTimeRef.current = Math.max(0, tOut - 0.52);
@@ -997,6 +1082,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         setBatterState('idle');
         setNonStrikerState('idle');
         setCatchFielderState('idle');
+        setKeeperState('idle');
         setCrowdCheer(false);
         setGodBeam(false);
         setPowerFlicker(false);
@@ -1080,8 +1166,16 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       desiredCam.set(bx * 0.15 + 1.2, isPortrait ? 4.6 : 3.9, isPortrait ? 12.6 : 10.4);
       lookTarget.set(bx * 0.35, 1.0, (ballRef.current?.position.z || 0) * 0.25);
     } else if (phaseRef.current === 'outcome' && ev?.isWicket) {
-      desiredCam.set(2.6, 2.5, isPortrait ? 1.5 : -1.8);
-      lookTarget.set(0, 0.85, BATTING_Z - 0.5);
+      if (ev.wicketType === 'Caught') {
+        desiredCam.set(-0.2, 2.9, isPortrait ? 4.2 : 2.6);
+        lookTarget.set(-3.3, 1.55, -1.8);
+      } else if (ev.wicketType === 'Stumped' || ev.wicketType === 'Caught Behind') {
+        desiredCam.set(2.4, 2.15, BATTING_Z + (isPortrait ? 3.8 : 2.7));
+        lookTarget.set(0.1, 1.0, BATTING_Z - 1.0);
+      } else {
+        desiredCam.set(2.6, 2.5, isPortrait ? 1.5 : -1.8);
+        lookTarget.set(0, 0.85, BATTING_Z - 0.5);
+      }
     } else if (sb?.isFinalBallThriller && cameraMode === 'broadcast') {
       desiredCam.set(Math.sin(t * 0.55) * 0.75, isPortrait ? 4.5 : 3.7, isPortrait ? 11.8 : 9.3);
       lookTarget.set(0, isPortrait ? -0.1 : 1.5, BATTING_Z + 0.8);
@@ -1553,7 +1647,15 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           jerseyColor={bowlTeamColor}
           accentColor="#f8fafc"
           skinColor="#e0ac69"
-          animState={evCatchBehind(animEvent) ? 'catch' : (activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL' ? 'run' : crowdCheer && stumpsShattered ? 'cheer' : 'idle')}
+          animState={
+            activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL'
+              ? 'run'
+              : keeperState !== 'idle'
+                ? keeperState
+                : evCatchBehind(animEvent)
+                  ? 'catch'
+                  : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')
+          }
         />
       </group>
 
@@ -1567,7 +1669,11 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           accentColor="#cbd5e1"
           skinColor={skinPalette[0]}
           scale={0.92}
-          animState={catchFielderState === 'catch' ? 'catch' : catchFielderState === 'run' ? 'run' : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')}
+          animState={
+            catchFielderState !== 'idle'
+              ? catchFielderState
+              : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')
+          }
         />
       </group>
 
