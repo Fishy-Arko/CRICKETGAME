@@ -718,7 +718,7 @@ apiRouter.post('/shop/redeem-code', async (req, res) => {
       if (!profile.ownedCardIds.includes('card_shreyan_legend')) {
         profile.ownedCardIds.push('card_shreyan_legend');
       }
-      if (!profile.activeTeamIds.includes('card_shreyan_legend')) {
+      if (!alreadyUnlocked && !profile.activeTeamIds.includes('card_shreyan_legend')) {
         const allCardsTemp = await db.getAllCardsForProfile(profile.id);
         profile.activeTeamIds = enforceUniquePlayerGroups(
           ['card_shreyan_legend', ...profile.activeTeamIds],
@@ -738,7 +738,7 @@ apiRouter.post('/shop/redeem-code', async (req, res) => {
       if (!profile.ownedCardIds.includes('card_godarko')) {
         profile.ownedCardIds.push('card_godarko');
       }
-      if (!profile.activeTeamIds.includes('card_godarko')) {
+      if (!alreadyUnlocked && !profile.activeTeamIds.includes('card_godarko')) {
         profile.activeTeamIds = ['card_godarko', ...profile.activeTeamIds].slice(0, 11);
       }
       if (!alreadyUnlocked) profile.chalkCoins += 500;
@@ -997,10 +997,14 @@ apiRouter.post('/match/create', async (req, res) => {
     const profile = await db.getOrCreateProfile(profileId, player1Name);
     const p1Squad = await buildSquadForProfile(profile, player1TeamIds);
 
-    // AI picks a balanced 11 from the official 21-player starter roster (or Boss DOOMARKO squad!)
-    const aiSquad = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant)
-      .sort(() => Math.random() - 0.5)
-      .slice(0, 11);
+    // AI picks a balanced 11 from the official starter roster (or Boss DOOMARKO squad!)
+    const nonLegendPool = BASE_PLAYER_CARDS
+      .filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant)
+      .sort(() => Math.random() - 0.5);
+    const godarkoMaster = BASE_PLAYER_CARDS.find((c) => c.isGodarko);
+    const aiSquad = bossMode && godarkoMaster
+      ? [godarkoMaster, ...nonLegendPool.slice(0, 10)]
+      : nonLegendPool.slice(0, 11);
 
     const match = createMatch({
       mode: validMode,

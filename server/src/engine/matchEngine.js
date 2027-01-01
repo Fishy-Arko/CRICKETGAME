@@ -96,15 +96,20 @@ function computeTeamChemistry(squad = []) {
 function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = false, includeShreyanLegend = false, captainId = null) {
   const godarkoMaster = BASE_PLAYER_CARDS.find((c) => c.isGodarko);
   const shreyanMaster = BASE_PLAYER_CARDS.find((c) => c.isShreyanLegend);
-  let pool = Array.isArray(customCards) && customCards.length > 0
+  const hasCustomSquad = Array.isArray(customCards) && customCards.length > 0;
+  let pool = hasCustomSquad
     ? customCards.filter(Boolean)
     : [...OFFICIAL_NON_LEGEND];
 
-  if (includeGodarko && godarkoMaster && !pool.some((c) => c.isGodarko)) {
-    pool = [godarkoMaster, ...pool];
-  }
-  if (includeShreyanLegend && shreyanMaster && !pool.some((c) => c.isShreyanLegend)) {
-    pool = [shreyanMaster, ...pool];
+  // Only auto-prepend unlocked legends when NO explicit Playing XI (customCards) is provided.
+  // When a player passes their My Team XI, strictly respect the cards they put in their XI!
+  if (!hasCustomSquad) {
+    if (includeGodarko && godarkoMaster && !pool.some((c) => c.isGodarko)) {
+      pool = [godarkoMaster, ...pool];
+    }
+    if (includeShreyanLegend && shreyanMaster && !pool.some((c) => c.isShreyanLegend)) {
+      pool = [shreyanMaster, ...pool];
+    }
   }
 
   // Enforce mutual exclusion hierarchy: Legendary (3) > Rare (2) > Common (1)!

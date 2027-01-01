@@ -429,7 +429,11 @@ test('Spinners only bowl spin deliveries and pacers only bowl pace deliveries', 
   const okSpin = resolveDelivery(match, { delivery: 'Doosra' }, { shot: 'Single', prediction: 'Doosra', timing: 0.5 });
   assert.equal(okSpin.delivery, 'Doosra');
 
-  // Force over switch to test pacer
+  // Force over switch to test pacer (pick next batter if previous random ball took a wicket)
+  if (inn.needsNextBatter) {
+    const nextBatter = inn.battingStats.find((b) => !b.out && b.slot !== inn.strikerSlot && b.slot !== inn.nonStrikerSlot)?.slot;
+    selectNextBatter(match, 0, nextBatter);
+  }
   inn.needsBowler = true;
   inn.lastBowlerSlot = spinnerSlot;
   selectBowler(match, 1, pacerSlot);
@@ -994,4 +998,44 @@ test('Man of the Match is ALWAYS selected from the winning team', () => {
   assert.equal(m.status, 'completed');
   assert.equal(m.result.winnerSlot, 1);
   assert.equal(m.result.mvp.teamName, 'Winners XI', 'MotM must ALWAYS belong to the winning team!');
+});
+
+test('Match squad strictly honors custom Playing XI and does NOT auto-inject DOOMARKO or Shreyan Legend', () => {
+  const nonLegends = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant);
+  const myXI = nonLegends.slice(0, 11);
+  const godarko = BASE_PLAYER_CARDS.find((c) => c.isGodarko);
+  const shreyan = BASE_PLAYER_CARDS.find((c) => c.isShreyanLegend);
+
+  // Even when both legends are unlocked, an explicit XI without them must NOT include them!
+  const m1 = createMatch({
+    mode: 'local',
+    maxOvers: 2,
+    player1: { name: 'Strict XI', godarkoUnlocked: true, shreyanUnlocked: true, squad: myXI },
+    player2: { name: 'Opp XI' },
+  });
+  assert.equal(m1.players[0].squad.length, 11);
+  assert.equal(m1.players[0].squad.some((p) => p.isGodarko), false, 'DOOMARKO must NOT be auto-injected into custom XI');
+  assert.equal(m1.players[0].squad.some((p) => p.isShreyanLegend), false, 'Shreyan Legend must NOT be auto-injected into custom XI');
+  assert.deepEqual(m1.players[0].squad.map((p) => p.cardId), myXI.map((c) => c.id));
+
+  // When DOOMARKO IS explicitly put in the Playing XI and unlocked, he plays!
+  const xiWithDoom = [godarko, ...myXI.slice(0, 10)];
+  const m2 = createMatch({
+    mode: 'local',
+    maxOvers: 2,
+    player1: { name: 'Doom XI', godarkoUnlocked: true, squad: xiWithDoom },
+    player2: { name: 'Opp XI' },
+  });
+  assert.equal(m2.players[0].squad.length, 11);
+  assert.equal(m2.players[0].squad.some((p) => p.isGodarko), true, 'DOOMARKO should play when explicitly in XI and unlocked');
+
+  // When DOOMARKO is in custom XI but NOT unlocked, he must be blocked!
+  const m3 = createMatch({
+    mode: 'local',
+    maxOvers: 2,
+    player1: { name: 'Locked XI', godarkoUnlocked: false, shreyanUnlocked: false, squad: [godarko, shreyan, ...myXI.slice(0, 9)] },
+    player2: { name: 'Opp XI' },
+  });
+  assert.equal(m3.players[0].squad.some((p) => p.isGodarko), false, 'Locked DOOMARKO must be blocked');
+  assert.equal(m3.players[0].squad.some((p) => p.isShreyanLegend), false, 'Locked Shreyan Legend must be blocked');
 });

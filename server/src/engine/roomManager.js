@@ -52,15 +52,33 @@ class RoomManager {
     });
     const cardMap = new Map(allCards.map((c) => [c.id, c]));
 
-    let squad = [];
-    if (Array.isArray(customSquad) && customSquad.length > 0) {
-      squad = customSquad.map((id) => cardMap.get(id)).filter(Boolean);
-    } else if (profile.activeTeamIds?.length > 0) {
-      squad = profile.activeTeamIds.map((id) => cardMap.get(id)).filter(Boolean);
+    const isOwned = (c) =>
+      c && (c.isGodarko ? Boolean(profile.godarkoUnlocked) : c.isShreyanLegend ? Boolean(profile.shreyanUnlocked) : profile.ownedCardIds.includes(c.id));
+    const rank = (r) => (r === 'Legendary' ? 3 : r === 'Rare' ? 2 : 1);
+    const requestedIds = Array.isArray(customSquad) && customSquad.length > 0
+      ? customSquad
+      : profile.activeTeamIds?.length > 0
+        ? profile.activeTeamIds
+        : [];
+    const ownedSelected = requestedIds.map((id) => cardMap.get(id)).filter(isOwned);
+    const maxRankByGroup = new Map();
+    for (const c of ownedSelected) {
+      if (!c.playerGroup) continue;
+      const prev = maxRankByGroup.get(c.playerGroup) || 0;
+      if (rank(c.rarity) > prev) maxRankByGroup.set(c.playerGroup, rank(c.rarity));
     }
+    const seenGroups = new Set();
+    let squad = [];
+    for (const c of ownedSelected) {
+      if (c.playerGroup && rank(c.rarity) < (maxRankByGroup.get(c.playerGroup) || 0)) continue;
+      if (c.playerGroup && seenGroups.has(c.playerGroup)) continue;
+      if (c.playerGroup) seenGroups.add(c.playerGroup);
+      squad.push(c);
+    }
+    squad = squad.slice(0, 11);
     if (squad.length === 0) {
       squad = allCards.filter(
-        (c) => (!c.isGodarko || profile.godarkoUnlocked) && (!c.isShreyanLegend || profile.shreyanUnlocked) && (!c.isStarterLegend || profile.ownedCardIds.includes(c.id)) && (!c.isRareVariant || profile.ownedCardIds.includes(c.id))
+        (c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant
       );
     }
 
@@ -70,6 +88,7 @@ class RoomManager {
       teamColor: profile.teamJerseyColor || teamColor,
       godarkoUnlocked: Boolean(profile.godarkoUnlocked),
       shreyanUnlocked: Boolean(profile.shreyanUnlocked),
+      captainId: profile.captainId || null,
       equippedBatAbility: profile.equippedBatAbility,
       equippedBowlAbility: profile.equippedBowlAbility,
       selectedCosmetic: profile.selectedCosmetic,
