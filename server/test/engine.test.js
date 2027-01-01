@@ -321,6 +321,27 @@ test('EVERY player (15 boys + 6 girls) has a Rare AND Legendary card, Shreyan Pa
     }
   }
 
+  // Strict polarization rule for ALL boy cards EXCEPT SHREYAN PANDA & DOOMARKO
+  // (while ALL girls including RISHIKA remain untouched!)
+  for (const c of BASE_PLAYER_CARDS) {
+    if (c.gender === 'F' || c.isGodarko || c.playerGroup === 'shreyan_panda' || c.playerGroup === 'rishika') continue;
+    if (c.role === 'Batsman') {
+      assert.ok(c.bowling <= 54 && c.batting - c.bowling >= 24, `${c.id} (${c.batting}/${c.bowling}) must have strong BAT and weak BOWL`);
+    } else if (c.role === 'Bowler') {
+      assert.ok(c.batting <= 54 && c.bowling - c.batting >= 24, `${c.id} (${c.batting}/${c.bowling}) must have strong BOWL and weak BAT`);
+    } else {
+      assert.fail(`${c.id} must be polarized Batsman or Bowler, got ${c.role}`);
+    }
+  }
+  // Confirm exempt cards stayed balanced / untouched
+  assert.equal(BASE_PLAYER_CARDS.find((c) => c.id === 'plr_03_shreyan_panda').role, 'All-Rounder');
+  assert.equal(BASE_PLAYER_CARDS.find((c) => c.id === 'card_shreyan_legend').batting, 99);
+  assert.equal(BASE_PLAYER_CARDS.find((c) => c.id === 'card_shreyan_legend').bowling, 99);
+  assert.equal(BASE_PLAYER_CARDS.find((c) => c.id === 'card_rishika_legend').batting, 100);
+  assert.equal(BASE_PLAYER_CARDS.find((c) => c.id === 'card_rishika_legend').bowling, 100);
+  assert.equal(BASE_PLAYER_CARDS.find((c) => c.id === 'plr_14_swara').role, 'All-Rounder');
+  assert.equal(BASE_PLAYER_CARDS.find((c) => c.id === 'card_ny27_manayataa').bowling, 86);
+
   // Rishika girl cards: BOTH Rare and Legendary (100 OVR — #1 best Chalk Coin card!)
   const rishikaRare = BASE_PLAYER_CARDS.find((c) => c.id === 'card_rishika_rare');
   const rishikaLegend = BASE_PLAYER_CARDS.find((c) => c.id === 'card_rishika_legend');

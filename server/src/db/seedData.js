@@ -1310,6 +1310,50 @@ STARTER_BASE_LIST.forEach((p, idx) => {
   }
 });
 
+// Strict specialist rule for ALL boy cards EXCEPT SHREYAN PANDA & DOOMARKO
+// (and ALL GIRLS including RISHIKA remain 100% unchanged!):
+// Every boy card is EITHER a strong Batsman with weak bowling OR a strong Bowler with weak batting!
+const BOY_SPECIALIST_ROLE = {
+  // Batting specialists (8)
+  shivansh_singh: 'Batsman',
+  shivansh_panda: 'Batsman',
+  joshua_gomez: 'Batsman',
+  sumojit_sil: 'Batsman',
+  jermiya_senju: 'Batsman',
+  swayam_prakash: 'Batsman',
+  ravi: 'Batsman',
+  prateek_mn: 'Batsman',
+  // Bowling specialists (6)
+  manavendra_singh: 'Bowler',
+  v_sheshant: 'Bowler',
+  ankan_pramanik: 'Bowler',
+  amit_raj: 'Bowler',
+  ayan_das_gupta: 'Bowler',
+  piyush_kumar: 'Bowler',
+};
+
+BASE_PLAYER_CARDS.forEach((c) => {
+  const isExempt =
+    c.gender === 'F' ||
+    c.isGodarko ||
+    c.playerGroup === 'shreyan_panda' ||
+    c.playerGroup === 'rishika';
+  if (isExempt) return;
+
+  const specRole = BOY_SPECIALIST_ROLE[c.playerGroup] || (c.role === 'Bowler' ? 'Bowler' : 'Batsman');
+  c.role = specRole;
+  const maxWeak = c.isNewYearEdition ? 54 : c.rarity === 'Legendary' ? 52 : c.rarity === 'Rare' ? 49 : 42;
+  const minStrong = c.isNewYearEdition ? 98 : c.rarity === 'Legendary' ? 88 : c.rarity === 'Rare' ? 77 : 66;
+
+  if (specRole === 'Batsman') {
+    c.batting = Math.max(c.batting, minStrong);
+    c.bowling = Math.min(c.bowling, maxWeak);
+  } else {
+    c.bowling = Math.max(c.bowling, minStrong);
+    c.batting = Math.min(c.batting, maxWeak);
+  }
+});
+
 // All 21 official starter classroom players (15 Boys + 6 Girls) are owned right away!
 export const STARTER_OWNED_CARD_IDS = BASE_PLAYER_CARDS.filter(
   (c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant
