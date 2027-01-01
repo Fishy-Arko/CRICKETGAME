@@ -144,6 +144,7 @@ export function MatchHUD({
   const toughBallsLeft = sb.toughBallsLeftInOver ?? 2;
   const maxToughBalls = sb.maxToughBallsPerOver ?? 2;
   const batterMomentum = sb.batterMomentum ?? 0;
+  const strikerJustHitSix = Boolean(sb.strikerJustHitSix);
   const maxMomentum = sb.maxMomentum ?? 4;
   const currentOdds = sb.shotOdds?.[shotDirection]?.[selectedShot] || { r6: 0, r4: 0, r2: 0, r1: 0, r0: 0, out: 0 };
 
@@ -704,9 +705,15 @@ export function MatchHUD({
                       ))}
                     </div>
                     <span className={`text-[8px] font-black uppercase sm:text-[9px] ${
-                      batterMomentum >= 3 ? 'text-amber-300' : batterMomentum >= 1 ? 'text-emerald-300' : 'text-slate-300'
+                      strikerJustHitSix
+                        ? 'text-cyan-300'
+                        : batterMomentum >= 3
+                          ? 'text-amber-300'
+                          : batterMomentum >= 1
+                            ? 'text-emerald-300'
+                            : 'text-slate-300'
                     }`}>
-                      {MOMENTUM_LABELS[batterMomentum] || 'Fresh'}
+                      {strikerJustHitSix ? 'COOLED ↓' : MOMENTUM_LABELS[batterMomentum] || 'Fresh'}
                     </span>
                   </div>
                 )}
@@ -775,12 +782,14 @@ export function MatchHUD({
                     <div className="flex flex-col justify-center rounded-xl border border-white/15 bg-black/45 px-2 py-1.5">
                       <div className="mb-1 flex items-center justify-between text-[8px] font-black uppercase tracking-wider text-slate-300 sm:text-[9px]">
                         <span>Run Chances • {selectedShot}</span>
-                        <span className="text-amber-300">
-                          {batterMomentum === 0
-                            ? '1s/2s High'
-                            : batterMomentum >= 3
-                              ? '4/6 Hot! (6 resets)'
-                              : 'Building 4/6 ↑'}
+                        <span className={strikerJustHitSix ? 'text-cyan-300' : 'text-amber-300'}>
+                          {strikerJustHitSix
+                            ? 'After 6: Lower ↓'
+                            : batterMomentum === 0
+                              ? '1s/2s High'
+                              : batterMomentum >= 3
+                                ? '4/6 Hot! (6 resets)'
+                                : 'Building 4/6 ↑'}
                         </span>
                       </div>
                       {/* Stacked probability bar */}

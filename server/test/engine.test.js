@@ -896,7 +896,7 @@ test('Live Run Odds & Momentum Rhythm: 1/2 start high, 4/6 climb with rhythm, Si
   const tb3 = resolveDelivery(m, { delivery: del, toughBall: true }, { shot: 'Defend', shotDirection: 'straight' });
   assert.equal(tb3.toughBall, false, '3rd Tough Ball in same over must be rejected!');
 
-  // Verify hitting a Six resets batter momentum back to 0!
+  // Verify hitting a Six resets batter momentum back to 0 AND applies post-Six cooldown drop even over On-Fire!
   const mGod = createMatch({ mode: 'local', maxOvers: 3, player1: { name: 'Reset XI', godarkoUnlocked: true }, player2: { name: 'Bowlers XI' } });
   performToss(mGod, 'Heads');
   mGod.toss.winnerSlot = 0;
@@ -910,6 +910,20 @@ test('Live Run Odds & Momentum Rhythm: 1/2 start high, 4/6 climb with rhythm, Si
   assert.equal(bSix.runs, 6);
   assert.equal(bSix.momentumReset, true);
   assert.equal(innGod.battingStats[godSlot].momentum, 0);
+  assert.equal(innGod.battingStats[godSlot].justHitSix, true);
+
+  // Confirm even on a NORMAL batter with consecutiveSixes >= 2 (On-Fire), justHitSix DROPS Six & Four chances below fresh baseline!
+  inn.battingStats[inn.strikerSlot].momentum = 0;
+  inn.battingStats[inn.strikerSlot].justHitSix = false;
+  inn.consecutiveSixes = 0;
+  const normSixBase = buildClientView(m).scoreboard.shotOdds.straight.Six.r6;
+  const normFourBase = buildClientView(m).scoreboard.shotOdds.straight.Four.r4;
+  inn.consecutiveSixes = 2; // On Fire!
+  inn.battingStats[inn.strikerSlot].justHitSix = true;
+  const cooledView = buildClientView(m).scoreboard;
+  assert.equal(cooledView.strikerJustHitSix, true);
+  assert.ok(cooledView.shotOdds.straight.Six.r6 < normSixBase, `Expected cooled Six (${cooledView.shotOdds.straight.Six.r6}%) < fresh (${normSixBase}%)`);
+  assert.ok(cooledView.shotOdds.straight.Four.r4 < normFourBase, `Expected cooled Four (${cooledView.shotOdds.straight.Four.r4}%) < fresh (${normFourBase}%)`);
 
   // Verify AI bowler returns boolean toughBall
   const aiBowl = chooseAIMove(m, 'bowl');

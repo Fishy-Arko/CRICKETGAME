@@ -232,6 +232,7 @@ function createInningsState(battingIdx, bowlingIdx, battingTeam, bowlingTeam, ta
       fours: 0,
       sixes: 0,
       momentum: 0,
+      justHitSix: false,
       out: false,
       dismissal: 'not out',
       didBat: false,
@@ -785,13 +786,15 @@ function computeShotOddsSingle({
   wasFreeHit = false,
   isGodarkoSlayerDuel = false,
   effectiveMomentum = 0,
+  justHitSix = false,
 }) {
   const pitchCfg = match.pitchCondition || PITCH_CONDITIONS[0];
   const fieldCfg = FIELD_PRESETS[innings.fieldPreset] || FIELD_PRESETS.balanced;
   const isSpinDelivery = ['Googly', 'Doosra', 'Leg Spin', 'Off Spin'].includes(delivery);
   const pitchWktMod = isSpinDelivery ? (pitchCfg.spinWktMod || 0) : (pitchCfg.paceWktMod || 0);
   const sixesFrenzy = Array.isArray(match.chaosRules) && match.chaosRules.includes('sixes_only');
-  const batterOnFire = (innings.consecutiveSixes || 0) + (innings.consecutiveFours || 0) >= 2;
+  // Post-Six cooldown disables On-Fire carryover so chances genuinely drop after hitting a 6!
+  const batterOnFire = !justHitSix && (innings.consecutiveSixes || 0) + (innings.consecutiveFours || 0) >= 2;
   const onFireBonus = batterOnFire ? 0.08 : 0;
   const curBowlerBalls = innings.bowlingStats[innings.bowlerSlot]?.balls || 0;
   const fatiguePenalty = curBowlerBalls >= Math.max(12, Math.floor((match.maxLegalBalls || 30) * 0.45)) ? 0.05 : 0;
@@ -813,11 +816,14 @@ function computeShotOddsSingle({
   const batSuperHit = hasActivePowerUp(innings, batSlot, 'super_hit') || hasActivePowerUp(innings, batSlot, 'ultimate_power');
   const batCalmFocus = hasActivePowerUp(innings, batSlot, 'time_extension');
 
-  // Rhythm momentum: starts at 0 (high 1/2, lower 4/6), builds +1 per non-6 ball up to 4 (high 4/6!), resets to 0 after a 6!
-  const mom = clamp(effectiveMomentum + (batCalmFocus ? 2 : 0), 0, MAX_MOMENTUM);
-  const momSixBoost = mom * 0.09;      // 0 -> +0.00, 4 -> +0.36
+  // Rhythm momentum: starts at 0 (high 1/2, lower 4/6), builds +1 per non-6 ball up to 4 (high 4/6!),
+  // and resets straight to 0 + brief cooldown right after hitting a 6!
+  const mom = justHitSix ? 0 : clamp(effectiveMomentum + (batCalmFocus ? 2 : 0), 0, MAX_MOMENTUM);
+  const momSixBoost = mom * 0.095;     // 0 -> +0.00, 4 -> +0.38
   const momFourBoost = mom * 0.095;    // 0 -> +0.00, 4 -> +0.38
   const momOutDrop = mom * 0.025;      // 0 -> -0.00, 4 -> -0.10
+  const postSixPenalty = justHitSix ? 0.08 : 0;
+  const postSixWktBoost = justHitSix ? 0.05 : 0;
 
   // Bowler's Tough Ball weapon: cuts 4/6 chances & boosts wicket/dot threat (at higher Wide/No Ball risk!)
   const toughPenalty = toughBall ? 0.14 : 0;
@@ -868,6 +874,7 @@ function computeShotOddsSingle({
         fieldCfg.wicketMod * 0.70 +
         totalBowlEdge * 0.70 +
         toughWktBoost +
+        postSixWktBoost +
         Math.max(0, -matchup) * 0.45 -
         statDiff * 0.22 -
         batSafetyBonus -
@@ -892,7 +899,8 @@ function computeShotOddsSingle({
         (timingAccuracy - 0.5) * 0.18 +
         (wasFreeHit ? 0.18 : 0) -
         totalBowlEdge * 0.40 -
-        toughPenalty,
+        toughPenalty -
+        postSixPenalty,
       0.06,
       0.72
     );
@@ -910,6 +918,7 @@ function computeShotOddsSingle({
       fieldCfg.wicketMod * 0.70 +
       totalBowlEdge * 0.65 +
       toughWktBoost +
+      postSixWktBoost +
       Math.max(0, -matchup) * 0.40 -
       statDiff * 0.18 -
       batSafetyBonus -
@@ -958,7 +967,7 @@ function computeShotOddsSingle({
     r0 = Math.max(0, safe - r2 - r1);
   } else if (shot === 'Four') {
     // At mom=0: 4 is modest (~28%), 1 & 2 are HIGH (~56% combined!). As mom climbs -> 4 climbs strongly up to ~66%!
-    const p4 = clamp(0.28 + momFourBoost + (scorePower - 0.58) * 0.45 - (toughBall ? 0.10 : 0), 0.14, 0.76);
+    const p4 = clamp(0.28 + momFourBoost + (scorePower - 0.58) * 0.45 - (toughBall ? 0.10 : 0) - postSixPenalty, 0.10, 0.76);
     const rem = Math.max(0, 1 - p4);
     const p2 = rem * 0.44;
     const p1 = rem * 0.38;
@@ -989,6 +998,7 @@ export function computePreviewShotOdds(match, innings) {
   const outMap = {};
   const allowed = getDeliveriesForStyle(bowler.bowlingStyle).map((d) => d.id);
   const mom = innings.battingStats[innings.strikerSlot]?.momentum || 0;
+  const justHitSix = Boolean(innings.battingStats[innings.strikerSlot]?.justHitSix);
 
   for (const dir of SHOT_DIRECTIONS) {
     outMap[dir.id] = {};
@@ -1019,6 +1029,7 @@ export function computePreviewShotOdds(match, innings) {
           wasFreeHit: Boolean(innings.freeHit),
           isGodarkoSlayerDuel: isSlayer,
           effectiveMomentum: mom,
+          justHitSix,
         });
         acc.r6 += p.r6;
         acc.r4 += p.r4;
@@ -1269,6 +1280,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     innings.toughBallsLeftInOver = Math.max(0, (innings.toughBallsLeftInOver ?? TOUGH_BALLS_PER_OVER) - 1);
   }
   const batterMomentumBefore = innings.battingStats[innings.strikerSlot]?.momentum || 0;
+  const batterJustHitSixBefore = Boolean(innings.battingStats[innings.strikerSlot]?.justHitSix);
 
   match.patternMemory.playerShots.push(shot);
   match.patternMemory.playerDeliveries.push(delivery);
@@ -1339,6 +1351,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
         wasFreeHit,
         isGodarkoSlayerDuel,
         effectiveMomentum: batterMomentumBefore,
+        justHitSix: batterJustHitSixBefore,
       });
 
       const roll = Math.random();
@@ -1443,15 +1456,19 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
   batterStat.didBat = true;
 
   // Update batter momentum rhythm!
-  // Hitting a Six resets rhythm back to 0 ("back to normal"); other legal non-wicket balls build rhythm +1 (max 4)!
+  // Hitting a Six resets rhythm back to 0 + sets justHitSix cooldown so chances visibly drop right away!
+  // Other legal non-wicket balls clear cooldown and build rhythm +1 (max 4)!
   let momentumReset = false;
   if (!isExtra && legalDelivery) {
     if (isWicket) {
       batterStat.momentum = 0;
+      batterStat.justHitSix = false;
     } else if (rawScoredRuns >= 6) {
       batterStat.momentum = 0;
+      batterStat.justHitSix = true;
       momentumReset = true;
     } else {
+      batterStat.justHitSix = false;
       batterStat.momentum = Math.min(MAX_MOMENTUM, (batterStat.momentum || 0) + 1);
     }
   }
@@ -1959,6 +1976,7 @@ export function buildClientView(match) {
       toughBallsLeftInOver: activeInn.toughBallsLeftInOver ?? TOUGH_BALLS_PER_OVER,
       maxToughBallsPerOver: TOUGH_BALLS_PER_OVER,
       batterMomentum: activeInn.battingStats[activeInn.strikerSlot]?.momentum || 0,
+      strikerJustHitSix: Boolean(activeInn.battingStats[activeInn.strikerSlot]?.justHitSix),
       maxMomentum: MAX_MOMENTUM,
       shotOdds: computePreviewShotOdds(match, activeInn),
       drsReviews: activeInn.drsReviews ?? 1,
