@@ -32,6 +32,7 @@ import { PowerUpBanner } from './components/PowerUpBanner.jsx';
 import { RotateOverlay } from './components/RotateOverlay.jsx';
 import { NewYearPopupModal } from './components/NewYearPopupModal.jsx';
 import { ReviewModal } from './components/ReviewModal.jsx';
+import { ReviewPopupModal } from './components/ReviewPopupModal.jsx';
 import { api, getProfileId, saveProfileSnapshot } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
@@ -52,6 +53,9 @@ export default function App() {
   const [starterDismissed, setStarterDismissed] = useState(false);
   const [nyPopupSeen, setNyPopupSeen] = useState(
     () => localStorage.getItem('arko_ny27_popup_seen_v1') === '1'
+  );
+  const [reviewPopupSeen, setReviewPopupSeen] = useState(
+    () => localStorage.getItem('arko_review_popup_seen_v1') === '1'
   );
   const [lowGraphics, setLowGraphics] = useState(() => {
     const saved = localStorage.getItem('cricket_low_gfx');
@@ -1914,6 +1918,33 @@ export default function App() {
             onClose={() => {
               localStorage.setItem('arko_ny27_popup_seen_v1', '1');
               setNyPopupSeen(true);
+            }}
+          />
+        )}
+
+      {/* Review Announcement Popup (shows once, right AFTER the Happy New Year 2027 popup!) */}
+      {!showIntro &&
+        screen === 'home' &&
+        nyPopupSeen &&
+        !reviewPopupSeen &&
+        !showReviewModal &&
+        !(
+          profile &&
+          !profile.starterLegendClaimed &&
+          !starterClaimedLocal &&
+          !starterDismissed &&
+          (profile.matchesPlayed || 0) === 0
+        ) && (
+          <ReviewPopupModal
+            onOpenReview={() => {
+              localStorage.setItem('arko_review_popup_seen_v1', '1');
+              setReviewPopupSeen(true);
+              soundEngine.click();
+              setShowReviewModal(true);
+            }}
+            onClose={() => {
+              localStorage.setItem('arko_review_popup_seen_v1', '1');
+              setReviewPopupSeen(true);
             }}
           />
         )}
