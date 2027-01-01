@@ -35,16 +35,16 @@ export function HomeScreen({
     (profile?.dailyQuests?.quests || []).some((q) => q.progress >= q.goal && !q.claimed);
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between overflow-y-auto p-3 pt-16 sm:p-8 sm:pt-24">
+    <div className="ls-home-wrap pointer-events-none fixed inset-0 z-20 flex flex-col justify-between overflow-y-auto p-3 pt-16 sm:p-8 sm:pt-24">
       {/* Top hero title floating over live 3D classroom */}
-      <div className="mx-auto mt-1 max-w-2xl text-center">
-        <h1 className="font-display text-3xl font-black tracking-tight text-white drop-shadow-[0_8px_28px_rgba(0,0,0,0.85)] xs:text-4xl sm:text-6xl">
+      <div className="mx-auto mt-0.5 max-w-2xl text-center">
+        <h1 className="ls-title font-display text-3xl font-black tracking-tight text-white drop-shadow-[0_8px_28px_rgba(0,0,0,0.85)] xs:text-4xl sm:text-6xl">
           CRICKET
-          <span className="chalk-text ml-2 block bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 bg-clip-text text-2xl font-bold text-transparent sm:inline sm:text-5xl">
+          <span className="chalk-text ls-title ml-2 block bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 bg-clip-text text-2xl font-bold text-transparent sm:inline sm:text-5xl">
             : Classroom Edition
           </span>
         </h1>
-        <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/55 px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-100/95 backdrop-blur-sm sm:text-xs">
+        <p className="ls-subtitle mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/55 px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-100/95 backdrop-blur-sm sm:text-xs">
           21 Stars • Rare & Legendary Packs • Live 3D Arena
         </p>
       </div>
@@ -52,7 +52,7 @@ export function HomeScreen({
       {/* Fluid Team Name + Mode Selector */}
       <div className="pointer-events-auto mx-auto w-full max-w-3xl pb-20 sm:pb-0">
         {/* Step 1: Enter Team Name + Team Kit Colors */}
-        <div className="glass-dark mb-3 rounded-2xl border border-amber-300/35 p-3 shadow-2xl sm:p-4">
+        <div className="ls-home-card glass-dark mb-2 rounded-2xl border border-amber-300/35 p-3 shadow-2xl sm:mb-3 sm:p-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <label className="shrink-0 text-[11px] font-black uppercase tracking-[0.18em] text-amber-300">
               Your Team Name
@@ -120,16 +120,16 @@ export function HomeScreen({
               onSaveTeamName();
               onOpenRegister('ai');
             }}
-            className="group relative overflow-hidden rounded-2xl border-2 border-amber-300/80 bg-gradient-to-br from-amber-400 via-amber-500 to-orange-600 p-4 text-left text-slate-950 shadow-[0_12px_36px_rgba(245,158,11,0.45)] transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50"
+            className="ls-home-btn group relative overflow-hidden rounded-2xl border-2 border-amber-300/80 bg-gradient-to-br from-amber-400 via-amber-500 to-orange-600 p-4 text-left text-slate-950 shadow-[0_12px_36px_rgba(245,158,11,0.45)] transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50"
           >
             <div className="flex items-center justify-between">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-950/15">
-                <Play className="h-5 w-5 fill-slate-950" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-950/15 sm:h-10 sm:w-10">
+                <Play className="h-4 w-4 fill-slate-950 sm:h-5 sm:w-5" />
               </div>
               <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
             </div>
-            <div className="mt-2.5 font-display text-xl font-extrabold">Single Player</div>
-            <div className="text-xs font-semibold text-slate-900/80">Challenge the smart AI</div>
+            <div className="ls-home-btn-title mt-2.5 font-display text-xl font-extrabold">Single Player</div>
+            <div className="ls-hide text-xs font-semibold text-slate-900/80">Challenge the smart AI</div>
           </button>
 
           <button
@@ -138,18 +138,18 @@ export function HomeScreen({
               onSaveTeamName();
               onOpenRegister('multiplayer');
             }}
-            className="group relative overflow-hidden rounded-2xl border-2 border-sky-300/60 bg-gradient-to-br from-blue-600/90 to-indigo-800/90 p-4 text-left text-white shadow-[0_12px_36px_rgba(37,99,235,0.4)] backdrop-blur-md transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50"
+            className="ls-home-btn group relative overflow-hidden rounded-2xl border-2 border-sky-300/60 bg-gradient-to-br from-blue-600/90 to-indigo-800/90 p-4 text-left text-white shadow-[0_12px_36px_rgba(37,99,235,0.4)] transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50"
           >
             <div className="flex items-center justify-between">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15">
-                <Globe className="h-5 w-5" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 sm:h-10 sm:w-10">
+                <Globe className="h-4 w-4 sm:h-5 sm:w-5" />
               </div>
               <span className="rounded-full bg-sky-300/25 px-2 py-0.5 text-[10px] font-extrabold uppercase text-sky-200">
                 Room Code
               </span>
             </div>
-            <div className="mt-2.5 font-display text-xl font-extrabold">Multiplayer</div>
-            <div className="text-xs font-medium text-sky-100/85">Play friends across devices</div>
+            <div className="ls-home-btn-title mt-2.5 font-display text-xl font-extrabold">Multiplayer</div>
+            <div className="ls-hide text-xs font-medium text-sky-100/85">Play friends across devices</div>
           </button>
 
           <button
@@ -158,18 +158,18 @@ export function HomeScreen({
               onSaveTeamName();
               onOpenRegister('local');
             }}
-            className="group relative overflow-hidden rounded-2xl border-2 border-emerald-300/50 bg-gradient-to-br from-emerald-600/90 to-teal-800/90 p-4 text-left text-white shadow-[0_12px_36px_rgba(16,185,129,0.35)] backdrop-blur-md transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50"
+            className="ls-home-btn group relative overflow-hidden rounded-2xl border-2 border-emerald-300/50 bg-gradient-to-br from-emerald-600/90 to-teal-800/90 p-4 text-left text-white shadow-[0_12px_36px_rgba(16,185,129,0.35)] transition duration-200 hover:-translate-y-1 active:scale-[0.98] disabled:opacity-50"
           >
             <div className="flex items-center justify-between">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15">
-                <Swords className="h-5 w-5" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 sm:h-10 sm:w-10">
+                <Swords className="h-4 w-4 sm:h-5 sm:w-5" />
               </div>
               <span className="rounded-full bg-emerald-300/25 px-2 py-0.5 text-[10px] font-extrabold uppercase text-emerald-100">
                 2P Local
               </span>
             </div>
-            <div className="mt-2.5 font-display text-xl font-extrabold">Pass & Play</div>
-            <div className="text-xs font-medium text-emerald-100/85">Same device showdown</div>
+            <div className="ls-home-btn-title mt-2.5 font-display text-xl font-extrabold">Pass & Play</div>
+            <div className="ls-hide text-xs font-medium text-emerald-100/85">Same device showdown</div>
           </button>
         </div>
 

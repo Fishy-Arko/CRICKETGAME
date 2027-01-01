@@ -574,7 +574,7 @@ export function MatchHUD({
               </div>
             </div>
           ) : activeRole === 'bowl' ? (
-            <div className="glass-dark rounded-2xl border border-cyan-400/30 p-2 shadow-2xl sm:rounded-3xl sm:p-3.5">
+            <div className="ls-hud-console glass-dark rounded-2xl border border-cyan-400/30 p-2 shadow-2xl sm:rounded-3xl sm:p-3.5">
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
                 <span className="truncate rounded-md bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-cyan-300 sm:text-[10px]">
                   BOWL • {sb.bowler?.name} ({styleLabel})
@@ -667,7 +667,7 @@ export function MatchHUD({
               <button
                 disabled={busy}
                 onClick={handleConfirmBowl}
-                className={`mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-xl py-2 font-display text-xs font-extrabold shadow-lg transition hover:brightness-110 disabled:opacity-50 sm:mt-2 sm:rounded-2xl sm:py-2.5 sm:text-sm ${
+                className={`ls-hud-btn mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-xl py-2 font-display text-xs font-extrabold shadow-lg transition hover:brightness-110 disabled:opacity-50 sm:mt-2 sm:rounded-2xl sm:py-2.5 sm:text-sm ${
                   bowlerIsGod
                     ? 'godarko-foil border border-yellow-300 text-yellow-100'
                     : toughBall && toughBallsLeft > 0
@@ -684,7 +684,7 @@ export function MatchHUD({
               </button>
             </div>
           ) : (
-            <div className="glass-dark rounded-2xl border border-amber-400/30 p-2 shadow-2xl sm:rounded-3xl sm:p-3.5">
+            <div className="ls-hud-console glass-dark rounded-2xl border border-amber-400/30 p-2 shadow-2xl sm:rounded-3xl sm:p-3.5">
               {/* Compact header row with live Rhythm / Momentum meter */}
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
                 <span className="truncate rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-amber-300 sm:text-[10px]">
@@ -827,7 +827,7 @@ export function MatchHUD({
               <button
                 disabled={busy}
                 onClick={handleConfirmBat}
-                className={`mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-xl py-2 font-display text-xs font-extrabold shadow-lg transition hover:brightness-110 disabled:opacity-50 sm:mt-2 sm:rounded-2xl sm:py-2.5 sm:text-sm ${
+                className={`ls-hud-btn mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-xl py-2 font-display text-xs font-extrabold shadow-lg transition hover:brightness-110 disabled:opacity-50 sm:mt-2 sm:rounded-2xl sm:py-2.5 sm:text-sm ${
                   strikerIsGod
                     ? 'godarko-foil border border-yellow-300 text-yellow-100'
                     : 'bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 text-slate-950'

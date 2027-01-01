@@ -1143,8 +1143,9 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       ballVfxRef.current.scale.setScalar(flicker);
     }
 
-    // Auto-adapt FOV on portrait mobile screens so the entire pitch, stumps, batsman, bowler & blackboard fit!
-    const targetFov = isPortrait ? 68 : 50;
+    // Auto-adapt FOV on portrait AND short horizontal phones so the entire pitch, stumps, batsman, bowler & blackboard fit!
+    const isLandscapePhone = size.width > size.height && size.height < 520;
+    const targetFov = isPortrait ? 68 : isLandscapePhone ? 56 : 50;
     if (Math.abs(camera.fov - targetFov) > 0.5) {
       camera.fov = targetFov;
       camera.updateProjectionMatrix();
@@ -1559,32 +1560,32 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       <Stumps position={[0, 0, BOWLING_Z + 0.45]} shattered={false} shatterTimeRef={null} />
 
       {/* ==================== DESKS, BENCHES & STUDENT SPECTATORS ==================== */}
-      {/* Left side rows */}
-      {[-8.2, -4.4, -0.6, 3.2, 7.0].map((z, idx) => (
+      {/* Left side rows (trimmed on mobile Eco mode for massive FPS boost!) */}
+      {(lowGraphics ? [-6.5, 0.5] : [-8.2, -4.4, -0.6, 3.2, 7.0]).map((z, idx) => (
         <DeskSet
           key={`L_${idx}`}
           position={[-10.4, 0, z]}
           rotation={[0, Math.PI / 2, 0]}
-          hasStudent
+          hasStudent={!lowGraphics || idx === 0}
           cheer={crowdCheer}
           studentColor={studentPalette[idx % studentPalette.length]}
           skin={skinPalette[idx % skinPalette.length]}
         />
       ))}
       {/* Right side rows */}
-      {[-8.2, -4.4, -0.6, 3.2, 7.0].map((z, idx) => (
+      {(lowGraphics ? [-6.5, 0.5] : [-8.2, -4.4, -0.6, 3.2, 7.0]).map((z, idx) => (
         <DeskSet
           key={`R_${idx}`}
           position={[10.4, 0, z]}
           rotation={[0, -Math.PI / 2, 0]}
-          hasStudent
+          hasStudent={!lowGraphics || idx === 0}
           cheer={crowdCheer}
           studentColor={studentPalette[(idx + 3) % studentPalette.length]}
           skin={skinPalette[(idx + 2) % skinPalette.length]}
         />
       ))}
-      {/* Back wall gallery desks */}
-      {[-6.5, -2.2, 2.2, 6.5].map((x, idx) => (
+      {/* Back wall gallery desks (hidden behind camera on mobile Eco mode!) */}
+      {!lowGraphics && [-6.5, -2.2, 2.2, 6.5].map((x, idx) => (
         <DeskSet
           key={`B_${idx}`}
           position={[x, 0, 12.6]}
@@ -1903,11 +1904,13 @@ export function ClassroomScene({ match, themeKey = 'classic_green', animEvent = 
     <div className="relative h-full w-full overflow-hidden">
       <Canvas
         shadows={!lowGraphics}
+        flat={lowGraphics}
         dpr={lowGraphics ? 1 : [1, 1.5]}
-        camera={{ position: [0, 4.35, 11.4], fov: 50, near: 0.2, far: 72 }}
+        camera={{ position: [0, 4.35, 11.4], fov: 50, near: 0.2, far: 68 }}
         gl={{
           antialias: !lowGraphics,
           stencil: false,
+          preserveDrawingBuffer: false,
           powerPreference: lowGraphics ? 'default' : 'high-performance',
         }}
       >
