@@ -51,12 +51,8 @@ export default function App() {
     () => localStorage.getItem('arko_starter_legend_claimed_v1') === '1'
   );
   const [starterDismissed, setStarterDismissed] = useState(false);
-  const [nyPopupSeen, setNyPopupSeen] = useState(
-    () => localStorage.getItem('arko_ny27_popup_seen_v1') === '1'
-  );
-  const [reviewPopupSeen, setReviewPopupSeen] = useState(
-    () => localStorage.getItem('arko_review_popup_seen_v1') === '1'
-  );
+  const [nyPopupSeen, setNyPopupSeen] = useState(false);
+  const [reviewPopupSeen, setReviewPopupSeen] = useState(false);
   const [lowGraphics, setLowGraphics] = useState(() => {
     const saved = localStorage.getItem('cricket_low_gfx');
     if (saved === '1') return true;
@@ -1895,7 +1891,7 @@ export default function App() {
         />
       )}
 
-      {/* Happy New Year 2027 Edition Announcement Popup (shows once, after Starter Picker if applicable) */}
+      {/* Happy New Year 2027 Edition Announcement Popup (shows every time the website is opened!) */}
       {!showIntro &&
         screen === 'home' &&
         !nyPopupSeen &&
@@ -1910,19 +1906,15 @@ export default function App() {
           <NewYearPopupModal
             cards={cards}
             onCheckItOut={() => {
-              localStorage.setItem('arko_ny27_popup_seen_v1', '1');
               setNyPopupSeen(true);
               soundEngine.click();
               navigateTo('shop');
             }}
-            onClose={() => {
-              localStorage.setItem('arko_ny27_popup_seen_v1', '1');
-              setNyPopupSeen(true);
-            }}
+            onClose={() => setNyPopupSeen(true)}
           />
         )}
 
-      {/* Review Announcement Popup (shows once, right AFTER the Happy New Year 2027 popup!) */}
+      {/* Review Announcement Popup (shows every visit, right AFTER the Happy New Year 2027 popup!) */}
       {!showIntro &&
         screen === 'home' &&
         nyPopupSeen &&
@@ -1937,15 +1929,11 @@ export default function App() {
         ) && (
           <ReviewPopupModal
             onOpenReview={() => {
-              localStorage.setItem('arko_review_popup_seen_v1', '1');
               setReviewPopupSeen(true);
               soundEngine.click();
               setShowReviewModal(true);
             }}
-            onClose={() => {
-              localStorage.setItem('arko_review_popup_seen_v1', '1');
-              setReviewPopupSeen(true);
-            }}
+            onClose={() => setReviewPopupSeen(true)}
           />
         )}
 
