@@ -1317,6 +1317,7 @@ export default function App() {
       setStarterClaimedLocal(true);
       setProfile(res.profile);
       if (res.cards) setCards(res.cards);
+      if (res.card) setRevealData({ card: res.card });
       soundEngine.godarkoFanfare();
       showQuickToast(`Welcome, Legendary ${res.card.name}! Added to your XI!`);
       return res;

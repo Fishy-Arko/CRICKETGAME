@@ -215,12 +215,7 @@ apiRouter.get('/meta', (_req, res) => {
 
 function mergeProfileSnapshot(profile, snap) {
   if (!snap || typeof snap !== 'object' || snap.id !== profile.id) return false;
-  // One-way latch: NEVER forget a claimed starter legend or unlocked secret code!
-  let latched = false;
-  if (snap.starterLegendClaimed && !profile.starterLegendClaimed) {
-    profile.starterLegendClaimed = true;
-    latched = true;
-  }
+  // Evaluate freshness BEFORE latching starterLegendClaimed so ownedCardIds/activeTeamIds still restore!
   const serverFresh =
     profile.matchesPlayed === 0 &&
     !profile.starterLegendClaimed &&
@@ -229,9 +224,25 @@ function mergeProfileSnapshot(profile, snap) {
     !profile.infiniteCoins &&
     (profile.ownedCardIds?.length || 0) <= 21;
   const snapNewer = Boolean(snap.updatedAt && profile.updatedAt && new Date(snap.updatedAt).getTime() > new Date(profile.updatedAt).getTime() + 1000);
+
+  // One-way latch: NEVER lose a claimed starter legend or unlocked card!
+  let latched = false;
+  if (snap.starterLegendClaimed && !profile.starterLegendClaimed) {
+    profile.starterLegendClaimed = true;
+    latched = true;
+  }
+  const validCardIds = new Set(BASE_PLAYER_CARDS.map((c) => c.id));
+  if (Array.isArray(snap.ownedCardIds)) {
+    const ownedSet = new Set(profile.ownedCardIds || []);
+    const beforeSize = ownedSet.size;
+    snap.ownedCardIds.forEach((id) => { if (validCardIds.has(id)) ownedSet.add(id); });
+    if (ownedSet.size > beforeSize) {
+      profile.ownedCardIds = [...ownedSet];
+      latched = true;
+    }
+  }
   if (!serverFresh && !snapNewer) return latched;
 
-  const validCardIds = new Set(BASE_PLAYER_CARDS.map((c) => c.id));
   const validItemIds = new Set(SHOP_ITEMS.map((i) => i.id));
 
   if (snap.displayName) profile.displayName = sanitizeName(snap.displayName, profile.displayName);
