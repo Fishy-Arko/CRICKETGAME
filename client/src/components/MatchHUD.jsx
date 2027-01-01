@@ -14,13 +14,12 @@ import {
   Music,
   RotateCcw,
   Smile,
-  Target,
   CheckCircle2,
   Volume2,
   VolumeX,
   WifiOff,
 } from 'lucide-react';
-import { getDeliveriesForStyle, REACTION_EMOJIS, SHOTS } from '../data/constants.js';
+import { getDeliveriesForStyle, REACTION_EMOJIS, SHOT_DIRECTIONS, SHOTS } from '../data/constants.js';
 import { TimingMeter } from './TimingMeter.jsx';
 import { PowerUpDock } from './PowerUpDock.jsx';
 
@@ -73,24 +72,29 @@ export function MatchHUD({
 
   const [selectedDelivery, setSelectedDelivery] = useState(allowedDeliveries[0]?.id || 'Inswing');
   const [selectedShot, setSelectedShot] = useState('Four');
-  const [prediction, setPrediction] = useState(allowedDeliveries[0]?.id || 'Inswing');
+  const [shotDirection, setShotDirection] = useState('straight');
   const [lockedTiming, setLockedTiming] = useState(null);
   const [showEmojiBar, setShowEmojiBar] = useState(false);
 
   useEffect(() => {
     const ids = new Set(allowedDeliveries.map((d) => d.id));
     if (!ids.has(selectedDelivery)) setSelectedDelivery(allowedDeliveries[0]?.id || 'Inswing');
-    if (!ids.has(prediction)) setPrediction(allowedDeliveries[0]?.id || 'Inswing');
-  }, [sb?.bowlerSlot, sb?.bowler?.bowlingStyle, allowedDeliveries, selectedDelivery, prediction]);
+  }, [sb?.bowlerSlot, sb?.bowler?.bowlingStyle, allowedDeliveries, selectedDelivery]);
 
-  // Desktop Pro Keyboard Controls: 1-5 picks shot (batting) or delivery (bowling)!
+  // Desktop Pro Keyboard Controls: 1-5 picks shot/delivery, Q/W/E or Arrows pick shot side!
   useEffect(() => {
     if (isSpectator || animationHold) return;
     const onKey = (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      const roleNow = match?.mode === 'local' ? 'bat' : (sb?.battingTeamSlot === mySlot ? 'bat' : 'bowl');
+      const k = e.key.toLowerCase();
+      if (roleNow === 'bat') {
+        if (k === 'q' || e.key === 'ArrowLeft') { setShotDirection('off'); return; }
+        if (k === 'w' || e.key === 'ArrowUp') { setShotDirection('straight'); return; }
+        if (k === 'e' || e.key === 'ArrowRight') { setShotDirection('leg'); return; }
+      }
       const num = parseInt(e.key, 10);
       if (!(num >= 1 && num <= 5)) return;
-      const roleNow = match?.mode === 'local' ? 'bat' : (sb?.battingTeamSlot === mySlot ? 'bat' : 'bowl');
       if (roleNow === 'bat' && SHOTS[num - 1]) {
         setSelectedShot(SHOTS[num - 1].id);
       } else if (roleNow === 'bowl' && allowedDeliveries[num - 1]) {
@@ -149,7 +153,7 @@ export function MatchHUD({
     const finalTiming = lockedTiming ?? 0.5;
     const move = {
       shot: selectedShot,
-      prediction,
+      shotDirection,
       timing: finalTiming,
     };
     setLockedTiming(null);
@@ -654,26 +658,30 @@ export function MatchHUD({
                 )}
               </div>
 
-              {/* When GODARKO bats vs normal bowler, skip Prediction/Shots/Timing to leave 80% of the classroom open! */}
+              {/* When GODARKO bats vs normal bowler, skip Direction/Shots/Timing to leave 80% of the classroom open! */}
               {!strikerIsGod && (
                 <>
-                  {/* Compact single-row prediction strip */}
-                  <div className="mb-1.5 flex items-center gap-1 overflow-x-auto pb-0.5">
-                    <Target className="h-3 w-3 shrink-0 text-fuchsia-300" />
-                    {allowedDeliveries.map((d) => (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => setPrediction(d.id)}
-                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[9px] font-bold transition sm:px-2.5 sm:py-1 sm:text-[10px] ${
-                          prediction === d.id
-                            ? 'border-fuchsia-400 bg-fuchsia-500/30 text-fuchsia-100'
-                            : 'border-white/10 bg-white/5 text-slate-300'
-                        }`}
-                      >
-                        {d.label}
-                      </button>
-                    ))}
+                  {/* Shot side selector (Off Side / Straight / Leg Side) */}
+                  <div className="mb-1.5 grid grid-cols-3 gap-1">
+                    {SHOT_DIRECTIONS.map((dir) => {
+                      const active = shotDirection === dir.id;
+                      return (
+                        <button
+                          key={dir.id}
+                          type="button"
+                          onClick={() => setShotDirection(dir.id)}
+                          className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-extrabold transition active:scale-95 sm:py-1.5 sm:text-xs ${
+                            active
+                              ? 'border-cyan-300 bg-gradient-to-r from-cyan-500/35 to-sky-500/35 text-white shadow-[0_0_12px_rgba(56,189,248,0.45)]'
+                              : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25 hover:text-white'
+                          }`}
+                        >
+                          <span className="text-xs leading-none" style={{ color: active ? dir.color : undefined }}>{dir.arrow}</span>
+                          <span>{dir.label}</span>
+                          <span className="hidden text-[9px] font-semibold opacity-70 sm:inline">• {dir.tip}</span>
+                        </button>
+                      );
+                    })}
                   </div>
 
                   {/* Shot selector + compact timing bar */}
@@ -722,7 +730,7 @@ export function MatchHUD({
                 {strikerIsGod ? <Crown className="h-4 w-4 text-yellow-300" /> : <Lock className="h-3.5 w-3.5" />}
                 {strikerIsGod
                   ? 'DOOMARKO SWING — SIX!'
-                  : `Play ${selectedShot} • Guess ${prediction}`}
+                  : `Play ${selectedShot} • ${SHOT_DIRECTIONS.find((d) => d.id === shotDirection)?.label || 'Straight'}`}
               </button>
             </div>
           )}

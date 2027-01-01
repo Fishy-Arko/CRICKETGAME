@@ -31,6 +31,12 @@ export const SHOTS = [
   { id: 'Six', label: 'Six', risk: '6 / 0 / OUT', runs: '6', color: '#d946ef', gradient: 'from-fuchsia-500 to-purple-700' },
 ];
 
+export const SHOT_DIRECTIONS = [
+  { id: 'off', label: 'Off Side', arrow: '←', tip: 'Windows', keyHint: 'Q', color: '#38bdf8' },
+  { id: 'straight', label: 'Straight', arrow: '↑', tip: 'Down pitch', keyHint: 'W', color: '#facc15' },
+  { id: 'leg', label: 'Leg Side', arrow: '→', tip: 'Door side', keyHint: 'E', color: '#f472b6' },
+];
+
 export const DIFFICULTIES = [
   { id: 'Easy', label: 'Easy', desc: 'Casual classroom warmup' },
   { id: 'Medium', label: 'Medium', desc: 'Balanced tactical play' },

@@ -1,4 +1,4 @@
-import { BASE_PLAYER_CARDS, DELIVERIES, getDeliveriesForStyle, PITCH_CONDITIONS, SHOTS } from '../db/seedData.js';
+import { BASE_PLAYER_CARDS, DELIVERIES, getDeliveriesForStyle, PITCH_CONDITIONS, SHOT_DIRECTIONS, SHOTS } from '../db/seedData.js';
 import {
   activatePowerUpOnInnings,
   buildPowerUpClientView,
@@ -16,6 +16,30 @@ export const MAX_WICKETS = 10;
 
 const DELIVERY_SET = new Set(DELIVERIES.map((d) => d.id));
 const SHOT_SET = new Set(SHOTS.map((s) => s.id));
+const SHOT_DIRECTION_SET = new Set(SHOT_DIRECTIONS.map((d) => d.id));
+const DIRECTION_LABELS = { off: 'Off Side', straight: 'Straight', leg: 'Leg Side' };
+
+// Which side the batsman plays vs where each delivery moves!
+// 'sweet' = perfect line match, 'good' = playable, 'mismatch' = hitting across the line!
+export const DIRECTION_MATCHUP = {
+  // Pace
+  Inswing:         { off: 'mismatch', straight: 'good',     leg: 'sweet' },
+  Outswing:        { off: 'sweet',    straight: 'good',     leg: 'mismatch' },
+  Bouncer:         { off: 'good',     straight: 'mismatch', leg: 'sweet' },
+  'Reverse Swing': { off: 'sweet',    straight: 'good',     leg: 'mismatch' },
+  Yorker:          { off: 'mismatch', straight: 'sweet',    leg: 'good' },
+  // Spin
+  Googly:          { off: 'mismatch', straight: 'good',     leg: 'sweet' },
+  Doosra:          { off: 'sweet',    straight: 'mismatch', leg: 'good' },
+  'Leg Spin':      { off: 'sweet',    straight: 'good',     leg: 'mismatch' },
+  'Off Spin':      { off: 'mismatch', straight: 'sweet',    leg: 'good' },
+};
+
+function computeShotAngle(shotDirection) {
+  if (shotDirection === 'off') return Math.round(135 + Math.random() * 90);       // 135°–225° (Windows / Left)
+  if (shotDirection === 'leg') return Math.round((315 + Math.random() * 90) % 360); // 315°–45° (Door / Right)
+  return Math.round(62 + Math.random() * 56);                                      // 62°–118° (Straight / Down pitch)
+}
 
 // Balanced Matchup Matrix across Pace (5) and Spin (4) deliveries
 // Fair rock-paper-scissors tradeoffs so EVERY delivery & shot has balanced play!
@@ -743,6 +767,7 @@ function maybePickUnexpectedEvent(match, isGodarkoEvent, hasChaos, hasMilestone)
 function pickCommentary({
   delivery,
   shot,
+  shotDirection = 'straight',
   runs,
   isWicket,
   wicketType,
@@ -839,20 +864,22 @@ function pickCommentary({
       `Big gamble, zero contact! ${batterName} wanted six, got pure classroom breeze!`,
     ]);
   } else if (runs === 6) {
+    const dirWord = DIRECTION_LABELS[shotDirection] || 'Straight';
     base = pickRandom([
-      `Huge six! ${batterName} launches the ${delivery} over the back benches! ${predictionCorrect ? 'Read like a topper!' : 'Pure muscle!'}`,
-      `Outta the room! ${batterName} crushes ${bowlerName} for a colossal six!`,
-      `Kaboom! Six runs! That ${delivery} is flying over the school courtyard!`,
-      `Maximum! Textbook power from ${batterName} — the benches are bouncing!`,
+      `Huge six toward ${dirWord}! ${batterName} launches the ${delivery} over the ${shotDirection === 'off' ? 'windows' : shotDirection === 'leg' ? 'classroom door' : 'back benches'}! ${predictionCorrect ? 'Cleanest line pickup!' : 'Pure muscle!'}`,
+      `Outta the room on the ${dirWord}! ${batterName} crushes ${bowlerName} for a colossal six!`,
+      `Kaboom! Six runs! That ${delivery} is flying over the ${shotDirection === 'off' ? 'window ledge' : shotDirection === 'leg' ? 'corridor door' : 'school courtyard'}!`,
+      `Maximum! Textbook ${dirWord} power from ${batterName} — the benches are bouncing!`,
       `Goodbye ball! That ${delivery} just vanished into the afternoon sky for six!`,
     ]);
   } else if (runs === 4) {
+    const dirWord = DIRECTION_LABELS[shotDirection] || 'Straight';
     base = pickRandom([
-      `Cracking four! ${batterName} smashes the ${delivery} past the front row to the wall!`,
-      `Bullet to the boundary! Sweet drive by ${batterName} for four runs!`,
-      `Pierced the desks! Glorious classroom four!`,
+      `Cracking four to the ${dirWord}! ${batterName} smashes the ${delivery} past the front row!`,
+      `Bullet to the ${dirWord} boundary! Sweet shot by ${batterName} for four runs!`,
+      `Pierced the desks on the ${dirWord}! Glorious classroom four!`,
       `Crunched! Sounded like pure thunder off the bat — racing away for four!`,
-      `Precision! Right through the aisle gap for a sizzling boundary!`,
+      `Precision! Right through the ${dirWord} gap for a sizzling boundary!`,
     ]);
   } else if (runs === 2) {
     base = pickRandom([
@@ -925,6 +952,8 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
 
   const delivery = bowlerMove?.delivery;
   const shot = batterMove?.shot;
+  const rawDir = batterMove?.shotDirection ? String(batterMove.shotDirection).toLowerCase() : null;
+  const shotDirection = SHOT_DIRECTION_SET.has(rawDir) ? rawDir : 'straight';
   const prediction = batterMove?.prediction || null;
 
   if (!DELIVERY_SET.has(delivery)) {
@@ -958,7 +987,12 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
   if (match.patternMemory.playerShots.length > 24) match.patternMemory.playerShots.shift();
   if (match.patternMemory.playerDeliveries.length > 24) match.patternMemory.playerDeliveries.shift();
 
-  const predictionCorrect = Boolean(prediction && prediction === delivery);
+  // Batsman plays a chosen side (Off Side / Straight / Leg Side) instead of guessing the delivery!
+  // Fallback to legacy `prediction` only if an old client omits `shotDirection`.
+  const directionQuality = rawDir
+    ? (DIRECTION_MATCHUP[delivery]?.[shotDirection] || 'good')
+    : (prediction ? (prediction === delivery ? 'sweet' : 'mismatch') : 'good');
+  const predictionCorrect = directionQuality === 'sweet';
 
   let runs = 0;
   let isExtra = false;
@@ -1076,7 +1110,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
           fatiguePenalty * 0.6 +
           (pitchCfg.sixMod || 0) +
           (sixesFrenzy ? 0.22 : 0) +
-          (predictionCorrect ? 0.15 : -0.05) +
+          (directionQuality === 'sweet' ? 0.14 : directionQuality === 'mismatch' ? -0.06 : 0) +
           (timingAccuracy - 0.5) * 0.28 +
           (wasFreeHit ? 0.18 : 0) -
           totalBowlEdge * 0.45,
@@ -1092,7 +1126,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
           statDiff * 0.22 -
           batSafetyBonus +
           (sixesFrenzy ? -0.10 : 0) +
-          (predictionCorrect ? -0.11 : 0.05) +
+          (directionQuality === 'sweet' ? -0.10 : directionQuality === 'mismatch' ? 0.05 : 0) +
           (0.5 - timingAccuracy) * 0.24,
         0.09,
         0.44
@@ -1117,7 +1151,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
         Four: 0.135,
       }[shot];
 
-      const predictionModifier = predictionCorrect ? -0.08 : prediction ? 0.03 : 0;
+      const predictionModifier = directionQuality === 'sweet' ? -0.07 : directionQuality === 'mismatch' ? 0.04 : 0;
       const timingModifier = (0.5 - timingAccuracy) * 0.15;
 
       const wicketChance = clamp(
@@ -1154,7 +1188,7 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
             (shot === 'Four' ? fieldCfg.fourMod * 0.75 + (pitchCfg.fourMod || 0) : 0) +
             (sixesFrenzy ? 0.14 : 0) -
             totalBowlEdge * 0.45 +
-            (predictionCorrect ? 0.18 : -0.04) +
+            (directionQuality === 'sweet' ? 0.16 : directionQuality === 'mismatch' ? -0.05 : 0) +
             (timingAccuracy - 0.5) * 0.34,
           0.22,
           0.95
@@ -1416,6 +1450,8 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     overDisplay: formatOvers(innings.legalBalls),
     delivery,
     shot,
+    shotDirection,
+    directionQuality,
     prediction,
     predictionCorrect,
     timing: Number(rawTiming.toFixed(2)),
@@ -1448,12 +1484,13 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
     powerUpEvents,
     expiredPowerUps: [],
     powerOverType: innings.powerOverType,
-    shotAngle: Math.round(Math.random() * 360),
+    shotAngle: computeShotAngle(shotDirection),
     overEnded: false,
     strikeRotated: false,
     commentary: pickCommentary({
       delivery,
       shot,
+      shotDirection,
       runs,
       isWicket,
       wicketType,

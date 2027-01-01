@@ -23,6 +23,12 @@ export const SHOTS = [
   { id: 'Six', label: 'Six', risk: 'Very High', baseRuns: 6, color: '#d946ef' },
 ];
 
+export const SHOT_DIRECTIONS = [
+  { id: 'off', label: 'Off Side', short: 'OFF', tip: 'Windows side (Cut / Drive)' },
+  { id: 'straight', label: 'Straight', short: 'STR', tip: 'Down the pitch (Loft / Push)' },
+  { id: 'leg', label: 'Leg Side', short: 'LEG', tip: 'Door side (Pull / Sweep)' },
+];
+
 export function getDeliveriesForStyle(bowlingStyle) {
   if (bowlingStyle === 'spin') return SPIN_DELIVERIES;
   if (bowlingStyle === 'all') return DELIVERIES;
@@ -648,7 +654,7 @@ export const SHOP_ITEMS = [
     rarity: 'Rare',
     price: 300,
     isSecretLocked: false,
-    description: 'Batting Ability: +10% timing power on Four & Six shots when prediction matches.',
+    description: 'Batting Ability: +10% timing power on Four & Six shots when your chosen shot side matches the ball line.',
     metadata: { effectKey: 'blackboard_smash' },
   },
   {

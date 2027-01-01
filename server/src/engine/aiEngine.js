@@ -1,5 +1,5 @@
 import { getDeliveriesForStyle, SHOTS } from '../db/seedData.js';
-import { MAX_LEGAL_BALLS, getActiveInnings } from './matchEngine.js';
+import { DIRECTION_MATCHUP, MAX_LEGAL_BALLS, getActiveInnings } from './matchEngine.js';
 
 const DIFFICULTY_PROFILES = {
   Easy:      { patternWeight: 0.15, predictionAccuracy: 0.20, timingRange: [0.22, 0.78], tacticalAwareness: 0.2 },
@@ -124,9 +124,12 @@ export function chooseAIMove(match, role /* 'bowl' | 'bat' */) {
   const delFreq = countFrequency(recentDels);
   const mostCommonDel = Object.entries(delFreq).sort((a, b) => b[1] - a[1])[0]?.[0];
 
-  let prediction = allowedDeliveries[Math.floor(Math.random() * allowedDeliveries.length)].id;
+  // Choose which side to play (off / straight / leg) strategically based on opponent's line patterns!
+  const sides = ['off', 'straight', 'leg'];
+  let shotDirection = sides[Math.floor(Math.random() * sides.length)];
   if (mostCommonDel && Math.random() < profile.predictionAccuracy) {
-    prediction = mostCommonDel;
+    const sweetSide = sides.find((side) => DIRECTION_MATCHUP[mostCommonDel]?.[side] === 'sweet');
+    if (sweetSide) shotDirection = sweetSide;
   }
 
   const [tMin, tMax] = profile.timingRange;
@@ -134,7 +137,7 @@ export function chooseAIMove(match, role /* 'bowl' | 'bat' */) {
 
   return {
     shot: weightedPick(weights),
-    prediction,
+    shotDirection,
     timing: Number(timing.toFixed(2)),
   };
 }

@@ -51,10 +51,10 @@ export function HowToPlayModal({ initialTab = 'bat', onClose }) {
             <>
               <div className="rounded-2xl border border-amber-300/30 bg-amber-500/10 p-3.5">
                 <div className="flex items-center gap-1.5 font-display text-sm font-black text-amber-300">
-                  <Target className="h-4 w-4" /> Step 1: Predict the Delivery
+                  <Target className="h-4 w-4" /> Step 1: Choose Which Side to Play
                 </div>
                 <p className="mt-1 text-slate-200">
-                  Before swinging, guess which ball the bowler is about to bowl (only their style shows: <strong>Pace</strong> or <strong>Spin</strong>). A correct guess boosts runs and cuts wicket risk!
+                  Instead of guessing the ball, pick your shot direction: <strong>← Off Side</strong> (windows), <strong>↑ Straight</strong> (down the pitch), or <strong>Leg Side →</strong> (door). Playing with the ball&apos;s line boosts power &amp; cuts wicket risk!
                 </p>
               </div>
 
@@ -116,7 +116,7 @@ export function HowToPlayModal({ initialTab = 'bat', onClose }) {
               <div className="rounded-2xl border border-purple-300/30 bg-purple-500/10 p-3.5">
                 <div className="font-display text-sm font-black text-purple-300">Step 3: Mind Games &amp; Fatigue</div>
                 <ul className="mt-1.5 space-y-1 text-slate-200">
-                  <li><strong>Mix Your Deliveries:</strong> Don&apos;t spam one ball — opponents (and hard AI!) will predict it.</li>
+                  <li><strong>Mix Your Lines:</strong> Don&apos;t spam one ball — opponents who swing to the right side crush predictable lines!</li>
                   <li><strong>Watch for SIX Hunters:</strong> Hit batters chasing 6s with <em>Yorker</em>, <em>Reverse Swing</em>, or <em>Googly</em>!</li>
                   <li><strong>Rotate Bowlers:</strong> Overused bowlers show <strong>TIRED</strong> and lose sharpness.</li>
                   <li><strong>Thunder Over (1x/innings):</strong> Boosts wicket chances for 6 straight balls!</li>
@@ -140,6 +140,7 @@ export function HowToPlayModal({ initialTab = 'bat', onClose }) {
                 <div className="font-display text-sm font-black text-amber-300">Desktop Keyboard Hotkeys</div>
                 <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px]">
                   <span><kbd className="rounded bg-white/15 px-1.5 py-0.5 font-mono">1–5</kbd> Pick Shot / Delivery</span>
+                  <span><kbd className="rounded bg-white/15 px-1.5 py-0.5 font-mono">Q / W / E</kbd> Off / Straight / Leg</span>
                   <span><kbd className="rounded bg-white/15 px-1.5 py-0.5 font-mono">R</kbd> Slow-Mo Replay</span>
                   <span><kbd className="rounded bg-white/15 px-1.5 py-0.5 font-mono">C</kbd> Cycle 3D Camera</span>
                   <span><kbd className="rounded bg-white/15 px-1.5 py-0.5 font-mono">S</kbd> Full Scorecard</span>

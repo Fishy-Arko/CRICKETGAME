@@ -339,6 +339,7 @@ class RoomManager {
             : {
                 role: 'bat',
                 shot: String(payload.shot || ''),
+                shotDirection: payload.shotDirection ? String(payload.shotDirection) : null,
                 prediction: payload.prediction ? String(payload.prediction) : null,
                 timing: Number.isFinite(Number(payload.timing)) ? Number(payload.timing) : 0.5,
               };

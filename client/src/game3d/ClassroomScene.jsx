@@ -735,26 +735,27 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         dustRef.current.scale.setScalar(1 + (p - bounceP + 0.15) * 4);
       }
 
-      // Trigger authentic delivery-matched bat swing shortly before ball arrives!
+      // Trigger authentic side- & delivery-matched bat swing shortly before ball arrives!
       if (p > 0.70 && ev) {
         const isSpin = ['Googly', 'Doosra', 'Leg Spin', 'Off Spin'].includes(ev.delivery);
+        const dir = ev.shotDirection || 'straight';
         if (ev.missedSix) {
           setBatterState('bat_miss');
         } else if (ev.isWicket) {
-          setBatterState(ev.delivery === 'Bouncer' ? 'bat_pull' : isSpin ? 'bat_sweep' : 'bat_drive');
+          setBatterState(dir === 'leg' ? 'bat_pull' : dir === 'off' ? 'bat_cut' : isSpin ? 'bat_sweep' : 'bat_drive');
         } else if (ev.runs >= 6) {
           if (ev.delivery === 'Yorker' || ev.godarkoEvent) setBatterState('bat_helicopter');
-          else if (ev.delivery === 'Bouncer') setBatterState('bat_pull');
-          else if (isSpin) setBatterState('bat_sweep');
+          else if (dir === 'leg') setBatterState(isSpin ? 'bat_sweep' : 'bat_pull');
+          else if (dir === 'off') setBatterState('bat_loft');
           else setBatterState('bat_loft');
         } else if (ev.runs === 4) {
-          if (ev.delivery === 'Bouncer') setBatterState('bat_pull');
-          else if (isSpin) setBatterState('bat_sweep');
+          if (dir === 'leg') setBatterState(isSpin ? 'bat_sweep' : 'bat_pull');
+          else if (dir === 'off') setBatterState('bat_cut');
           else setBatterState('bat_drive');
         } else if (ev.runs === 2) {
-          setBatterState('bat_cut');
+          setBatterState(dir === 'leg' ? 'bat_flick' : dir === 'off' ? 'bat_cut' : 'bat_drive');
         } else if (ev.runs === 1) {
-          setBatterState('bat_flick');
+          setBatterState(dir === 'off' ? 'bat_cut' : 'bat_flick');
         } else {
           setBatterState('bat_defend');
         }
@@ -1008,26 +1009,41 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
             );
           }
         }
-      } else if (ev?.runs === 6) {
+      } else if (ev?.runs >= 6) {
+        const dir = ev.shotDirection || 'straight';
         const k = Math.min(1, tOut / 1.55);
+        const sixTargetX = ev.chaosEvent?.type === 'WINDOW_BROKEN'
+          ? -10.8
+          : ev.godarkoEvent
+            ? (dir === 'off' ? -6.5 : dir === 'leg' ? 6.5 : 1.0)
+            : dir === 'off'
+              ? -8.6
+              : dir === 'leg'
+                ? 8.6
+                : 0.8;
+        const sixTargetZ = dir === 'straight' ? 12.6 : 9.2;
         if (ballRef.current) {
           ballRef.current.position.set(
-            THREE.MathUtils.lerp(0, ev.godarkoEvent ? 1.5 : 4.2, k),
+            THREE.MathUtils.lerp(0, sixTargetX, k),
             1.2 + Math.sin(k * Math.PI) * 6.5,
-            THREE.MathUtils.lerp(BATTING_Z, 12.2, k)
+            THREE.MathUtils.lerp(BATTING_Z, sixTargetZ, k)
           );
         }
       } else if (ev?.runs === 4) {
+        const dir = ev.shotDirection || 'straight';
         const k = Math.min(1, tOut / 1.25);
+        const fourTargetX = dir === 'off' ? -9.2 : dir === 'leg' ? 9.2 : -1.0;
+        const fourTargetZ = dir === 'straight' ? 10.6 : 4.2;
         if (ballRef.current) {
           ballRef.current.position.set(
-            THREE.MathUtils.lerp(0, -8.5, k),
+            THREE.MathUtils.lerp(0, fourTargetX, k),
             0.16 + Math.abs(Math.sin(k * Math.PI * 3)) * 0.45 * (1 - k),
-            THREE.MathUtils.lerp(BATTING_Z, 4.0, k)
+            THREE.MathUtils.lerp(BATTING_Z, fourTargetZ, k)
           );
         }
       } else if (ev?.runs === 2) {
         // Double: BOTH batters sprint across to opposite crease AND sprint back!
+        const dir = ev.shotDirection || 'straight';
         const k = Math.min(1, tOut / 1.65);
         const leg = k <= 0.5 ? k * 2 : (1 - k) * 2;
         if (strikerGroupRef.current) {
@@ -1039,14 +1055,16 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           nonStrikerGroupRef.current.position.x = -0.85;
         }
         if (ballRef.current) {
+          const dblX = dir === 'off' ? -6.4 : dir === 'leg' ? 6.4 : 1.2;
           ballRef.current.position.set(
-            THREE.MathUtils.lerp(0, 6.2, Math.min(1, tOut / 1.2)),
+            THREE.MathUtils.lerp(0, dblX, Math.min(1, tOut / 1.2)),
             0.18 + Math.abs(Math.sin(k * Math.PI * 2)) * 0.3,
-            THREE.MathUtils.lerp(BATTING_Z, 1.5, Math.min(1, tOut / 1.2))
+            THREE.MathUtils.lerp(BATTING_Z, dir === 'straight' ? 4.8 : 1.5, Math.min(1, tOut / 1.2))
           );
         }
       } else if (ev?.runs === 1) {
         // Single: BOTH batters visibly sprint and SWAP ENDS (strike change animation)!
+        const dir = ev.shotDirection || 'straight';
         const k = Math.min(1, tOut / 1.25);
         if (strikerGroupRef.current) {
           strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.25, BOWLING_Z - 0.45, k);
@@ -1057,10 +1075,11 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           nonStrikerGroupRef.current.position.x = THREE.MathUtils.lerp(-1.05, 0.38, k);
         }
         if (ballRef.current) {
+          const sglX = dir === 'off' ? -4.8 : dir === 'leg' ? 4.8 : 0.8;
           ballRef.current.position.set(
-            THREE.MathUtils.lerp(0, 4.6, k),
+            THREE.MathUtils.lerp(0, sglX, k),
             0.18 + Math.abs(Math.sin(k * Math.PI * 2)) * 0.25,
-            THREE.MathUtils.lerp(BATTING_Z, 0.6, k)
+            THREE.MathUtils.lerp(BATTING_Z, dir === 'straight' ? 3.2 : 0.6, k)
           );
         }
       } else if (ev?.isExtra) {

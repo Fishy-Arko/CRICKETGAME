@@ -822,3 +822,35 @@ test('Power-Up gameplay effects: 2x Double Score, 3x Multiplier, Ultimate Power,
   assert.ok(view.scoreboard.powerUps);
   assert.ok(Array.isArray(view.scoreboard.powerUps.activeBySlot));
 });
+
+test('Shot direction selection (Off / Straight / Leg) replaces delivery guessing, aligns Wagon Wheel angles, and works with AI', () => {
+  const m = createMatch({ mode: 'local', maxOvers: 5, player1: { name: 'Line XI' }, player2: { name: 'AI' } });
+  performToss(m, 'Heads');
+  m.toss.winnerSlot = 0;
+  applyTossDecision(m, 0, 'BAT');
+  selectOpeners(m, 0, 0, 1);
+  const pacerSlot = m.players[1].squad.findIndex((p) => p.bowlingStyle === 'pace');
+  selectBowler(m, 1, pacerSlot >= 0 ? pacerSlot : 0);
+
+  // Off Side vs Outswing -> sweet spot + angle in 135..225 (Windows / Left)
+  const bOff = resolveDelivery(m, { delivery: 'Outswing' }, { shot: 'Four', shotDirection: 'off', timing: 0.5 });
+  assert.equal(bOff.shotDirection, 'off');
+  assert.equal(bOff.directionQuality, 'sweet');
+  assert.ok(bOff.shotAngle >= 135 && bOff.shotAngle <= 225, `Expected off angle 135..225, got ${bOff.shotAngle}`);
+
+  // Straight vs Yorker -> sweet spot + angle in 62..118 (Down pitch)
+  const bStr = resolveDelivery(m, { delivery: 'Yorker' }, { shot: 'Double', shotDirection: 'straight', timing: 0.5 });
+  assert.equal(bStr.shotDirection, 'straight');
+  assert.equal(bStr.directionQuality, 'sweet');
+  assert.ok(bStr.shotAngle >= 62 && bStr.shotAngle <= 118, `Expected straight angle 62..118, got ${bStr.shotAngle}`);
+
+  // Leg Side vs Outswing -> mismatch + angle on Door side (315..360 or 0..45)
+  const bLeg = resolveDelivery(m, { delivery: 'Outswing' }, { shot: 'Single', shotDirection: 'leg', timing: 0.5 });
+  assert.equal(bLeg.shotDirection, 'leg');
+  assert.equal(bLeg.directionQuality, 'mismatch');
+  assert.ok(bLeg.shotAngle >= 315 || bLeg.shotAngle <= 45, `Expected leg angle 315..45, got ${bLeg.shotAngle}`);
+
+  // AI batting move chooses a valid shotDirection
+  const aiBat = chooseAIMove(m, 'bat');
+  assert.ok(['off', 'straight', 'leg'].includes(aiBat.shotDirection));
+});
