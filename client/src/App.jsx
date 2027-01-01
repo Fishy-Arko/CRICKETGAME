@@ -30,6 +30,7 @@ import { PackOpenModal } from './components/PackOpenModal.jsx';
 import { HowToPlayModal } from './components/HowToPlayModal.jsx';
 import { PowerUpBanner } from './components/PowerUpBanner.jsx';
 import { RotateOverlay } from './components/RotateOverlay.jsx';
+import { NewYearPopupModal } from './components/NewYearPopupModal.jsx';
 import { api, getProfileId, saveProfileSnapshot } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
@@ -48,6 +49,9 @@ export default function App() {
     () => localStorage.getItem('arko_starter_legend_claimed_v1') === '1'
   );
   const [starterDismissed, setStarterDismissed] = useState(false);
+  const [nyPopupSeen, setNyPopupSeen] = useState(
+    () => localStorage.getItem('arko_ny27_popup_seen_v1') === '1'
+  );
   const [lowGraphics, setLowGraphics] = useState(() => {
     const saved = localStorage.getItem('cricket_low_gfx');
     if (saved === '1') return true;
@@ -1873,6 +1877,33 @@ export default function App() {
           onDismiss={() => setStarterDismissed(true)}
         />
       )}
+
+      {/* Happy New Year 2027 Edition Announcement Popup (shows once, after Starter Picker if applicable) */}
+      {!showIntro &&
+        screen === 'home' &&
+        !nyPopupSeen &&
+        cards.some((c) => c.isNewYearEdition) &&
+        !(
+          profile &&
+          !profile.starterLegendClaimed &&
+          !starterClaimedLocal &&
+          !starterDismissed &&
+          (profile.matchesPlayed || 0) === 0
+        ) && (
+          <NewYearPopupModal
+            cards={cards}
+            onCheckItOut={() => {
+              localStorage.setItem('arko_ny27_popup_seen_v1', '1');
+              setNyPopupSeen(true);
+              soundEngine.click();
+              navigateTo('shop');
+            }}
+            onClose={() => {
+              localStorage.setItem('arko_ny27_popup_seen_v1', '1');
+              setNyPopupSeen(true);
+            }}
+          />
+        )}
 
       {/* Dramatic Card-Flip / Crate Reveal */}
       {revealData && (
