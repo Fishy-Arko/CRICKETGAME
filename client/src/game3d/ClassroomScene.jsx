@@ -618,7 +618,9 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
   const [batterState, setBatterState] = useState('idle');
   const [nonStrikerState, setNonStrikerState] = useState('idle');
   const [catchFielderState, setCatchFielderState] = useState('idle');
+  const [fielderStates, setFielderStates] = useState(['idle', 'idle', 'idle']);
   const [keeperState, setKeeperState] = useState('idle');
+  const fielderStageRef = useRef('idle');
   const [activeUnexpected, setActiveUnexpected] = useState(null);
   const [crowdCheer, setCrowdCheer] = useState(false);
   const [stumpsShattered, setStumpsShattered] = useState(false);
@@ -643,6 +645,8 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
     setBatterState('idle');
     setNonStrikerState('idle');
     setCatchFielderState('idle');
+    setFielderStates(['walk_in', 'walk_in', 'walk_in']);
+    fielderStageRef.current = 'runup';
     setKeeperState('idle');
     setStumpsShattered(false);
     shatterTimeRef.current = 0;
@@ -1101,6 +1105,8 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         setBatterState('idle');
         setNonStrikerState('idle');
         setCatchFielderState('idle');
+        setFielderStates(['idle', 'idle', 'idle']);
+        fielderStageRef.current = 'idle';
         setKeeperState('idle');
         setCrowdCheer(false);
         setGodBeam(false);
@@ -1151,7 +1157,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       camera.updateProjectionMatrix();
     }
 
-    // Live 3D Field Placement shifting smoothly based on Attacking / Balanced / Boundary preset!
+    // Live 3D Field Placement + Reactive Fielder Chase / Dive / Throw / Despair / Walk-In!
     if (fieldersGroupRef.current && !(activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL')) {
       const fPreset = sb?.fieldPreset || 'balanced';
       const fTargets = fPreset === 'attacking'
@@ -1159,11 +1165,77 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         : fPreset === 'boundary'
           ? [[7.5, -1.5], [-7.5, 6.2], [7.6, 6.4]]
           : [[5.9, -2.0], [-5.6, 4.4], [6.1, 4.6]];
+      const isRunupOrDel = phaseRef.current === 'runup' || phaseRef.current === 'delivery';
+      const isOutcome = phaseRef.current === 'outcome';
+      const dir = ev?.shotDirection || 'straight';
+      // Match ball direction to closest outfielder (0: leg-square, 1: off-deep, 2: leg-deep)
+      const chaserIdx = dir === 'off' ? 1 : dir === 'leg' ? (ev?.runs === 1 ? 0 : 2) : (ev?.runs >= 4 ? 1 : 2);
+      const tOut = phaseTimeRef.current;
+
+      // Update discrete fielder animation states ONLY when stage changes (zero GC lag!)
+      let nextStage = 'idle';
+      let nextStates = null;
+      if (isRunupOrDel) {
+        nextStage = 'walk_in';
+        nextStates = ['walk_in', 'walk_in', 'walk_in'];
+      } else if (isOutcome && ev?.isWicket) {
+        if (ev.wicketType === 'Run Out' && tOut < 0.72) {
+          nextStage = 'runout_throw';
+          nextStates = [tOut < 0.52 ? 'run' : 'throw', 'walk_in', 'walk_in'];
+        } else {
+          nextStage = 'wkt_cheer';
+          nextStates = ['cheer', 'cheer', 'cheer'];
+        }
+      } else if (isOutcome && ev?.runs >= 6) {
+        nextStage = tOut < 0.9 ? 'six_watch' : 'six_despair';
+        nextStates = tOut < 0.9
+          ? ['walk_in', 'walk_in', 'walk_in']
+          : ['despair', chaserIdx === 1 ? 'despair' : 'idle', chaserIdx === 2 ? 'despair' : 'idle'];
+      } else if (isOutcome && ev?.runs === 4) {
+        nextStage = tOut < 0.65 ? 'four_chase' : tOut < 1.15 ? 'four_dive' : 'four_despair';
+        const act = tOut < 0.65 ? 'run' : tOut < 1.15 ? 'dive' : 'despair';
+        nextStates = [0, 1, 2].map((i) => (i === chaserIdx ? act : 'walk_in'));
+      } else if (isOutcome && (ev?.runs === 1 || ev?.runs === 2)) {
+        nextStage = tOut < 0.78 ? 'run_chase' : 'run_throw';
+        const act = tOut < 0.78 ? 'run' : 'throw';
+        nextStates = [0, 1, 2].map((i) => (i === chaserIdx ? act : 'walk_in'));
+      }
+      if (nextStates && fielderStageRef.current !== nextStage) {
+        fielderStageRef.current = nextStage;
+        setFielderStates(nextStates);
+      }
+
       fieldersGroupRef.current.children.forEach((child, idx) => {
-        const tgt = fTargets[idx];
-        if (!tgt) return;
-        child.position.x = THREE.MathUtils.lerp(child.position.x, tgt[0], 0.06);
-        child.position.z = THREE.MathUtils.lerp(child.position.z, tgt[1], 0.06);
+        const base = fTargets[idx];
+        if (!base) return;
+        let tx = base[0];
+        let tz = base[1];
+        if (isRunupOrDel) {
+          // Creep briskly inward toward the pitch as the bowler runs in!
+          tx = base[0] * 0.87;
+          tz = base[1] - 0.65;
+        } else if (isOutcome && ev?.isWicket && ev.wicketType === 'Run Out' && idx === 0 && tOut < 0.85) {
+          tx = 4.2;
+          tz = 0.5;
+        } else if (isOutcome && ev?.isWicket) {
+          // Sprint inward to celebrate wickets with the bowler!
+          tx = base[0] * 0.72;
+          tz = THREE.MathUtils.lerp(base[1], BATTING_Z * 0.4, 0.35);
+        } else if (isOutcome && idx === chaserIdx && (ev?.runs === 4 || ev?.runs === 2 || ev?.runs === 1)) {
+          // Sprint toward the ball intercept point!
+          const bx = ballRef.current?.position.x ?? base[0];
+          const bz = ballRef.current?.position.z ?? base[1];
+          tx = THREE.MathUtils.clamp(THREE.MathUtils.lerp(base[0], bx, ev.runs === 4 ? 0.72 : 0.68), -8.4, 8.4);
+          tz = THREE.MathUtils.clamp(THREE.MathUtils.lerp(base[1], bz, 0.72), -5.0, 8.5);
+        }
+        const lerpRate = isOutcome ? 0.11 : 0.06;
+        child.position.x = THREE.MathUtils.lerp(child.position.x, tx, lerpRate);
+        child.position.z = THREE.MathUtils.lerp(child.position.z, tz, lerpRate);
+        // Smoothly face either the flying/rolling ball or the batter's crease!
+        const lookX = isOutcome && ballRef.current ? ballRef.current.position.x : 0;
+        const lookZ = isOutcome && ballRef.current ? ballRef.current.position.z : BATTING_Z;
+        const targetYaw = Math.atan2(lookX - child.position.x, lookZ - child.position.z);
+        child.rotation.y = THREE.MathUtils.lerp(child.rotation.y, targetYaw, 0.12);
       });
     }
 
@@ -1719,7 +1791,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
                   <CharacterRig
                     role="fielder"
                     position={[0, 0, 0]}
-                    rotation={[0, Math.atan2(-pos[0], BATTING_Z - pos[2]), 0]}
+                    rotation={[0, 0, 0]}
                     jerseyColor={bowlTeamColor}
                     accentColor="#cbd5e1"
                     skinColor={skinPalette[(idx + 1) % skinPalette.length]}
@@ -1729,7 +1801,9 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
                         ? 'dance'
                         : activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL'
                           ? 'run'
-                          : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')
+                          : fielderStates[idx] !== 'idle'
+                            ? fielderStates[idx]
+                            : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')
                     }
                   />
                 </group>

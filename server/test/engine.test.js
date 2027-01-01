@@ -270,6 +270,10 @@ test('EVERY player (15 boys + 6 girls) has a Rare AND Legendary card, Shreyan Pa
   assert.ok(boys.some((b) => b.name === 'Ravi'));
   assert.ok(boys.some((b) => b.name === 'Amit Raj'));
   assert.ok(godarko);
+  assert.equal(godarko.batting, 101);
+  assert.equal(godarko.bowling, 101);
+  assert.equal(godarko.fielding, 101);
+  assert.equal(godarko.overall, 101);
   assert.ok(shreyan);
   assert.equal(shreyan.batting, 99);
   assert.equal(shreyan.bowling, 99);

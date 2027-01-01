@@ -148,19 +148,20 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
   }
 
   return unique.slice(0, 11).map((src, i) => {
-    const batting = clamp(src.batting ?? 68, 25, 100);
-    const bowling = clamp(src.bowling ?? 62, 25, 100);
-    const fielding = clamp(src.fielding ?? 65, 25, 100);
     const isGod = Boolean(src.isGodarko);
+    const statCap = isGod ? 101 : 100;
+    const batting = clamp(src.batting ?? 68, 25, statCap);
+    const bowling = clamp(src.bowling ?? 62, 25, statCap);
+    const fielding = clamp(src.fielding ?? 65, 25, statCap);
     const isShreyan = Boolean(src.isShreyanLegend);
     const isCaptain = Boolean(captainId && src.id === captainId);
-    // Pre-match random Form Arrows (DOOMARKO is always steady 99!)
+    // Pre-match random Form Arrows (DOOMARKO is always steady 101!)
     const formRoll = Math.random();
     const form = isGod ? 'steady' : formRoll < 0.22 ? 'hot' : formRoll > 0.88 ? 'cold' : 'steady';
     const formDelta = form === 'hot' ? 4 : form === 'cold' ? -3 : 0;
-    const adjBat = clamp(batting + formDelta, 25, 100);
-    const adjBowl = clamp(bowling + formDelta, 25, 100);
-    const sigPowerUp = getSignaturePowerUp({ ...src, overall: clamp(Math.round((adjBat + adjBowl + fielding) / 3), 25, 100), isGodarko: isGod, isShreyanLegend: isShreyan });
+    const adjBat = clamp(batting + formDelta, 25, statCap);
+    const adjBowl = clamp(bowling + formDelta, 25, statCap);
+    const sigPowerUp = getSignaturePowerUp({ ...src, overall: clamp(Math.round((adjBat + adjBowl + fielding) / 3), 25, statCap), isGodarko: isGod, isShreyanLegend: isShreyan });
     return {
       id: `${src.id}_s${i}`,
       cardId: src.id,
@@ -177,7 +178,7 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
       fielding,
       form,
       isCaptain,
-      overall: clamp(Math.round((adjBat + adjBowl + fielding) / 3), 25, 100),
+      overall: clamp(Math.round((adjBat + adjBowl + fielding) / 3), 25, statCap),
       specialAbility: sigPowerUp.name,
       signaturePowerUpId: sigPowerUp.id,
       signaturePowerUp: sigPowerUp,

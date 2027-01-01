@@ -102,7 +102,23 @@ class DataStore {
       is_godarko: Boolean(c.isGodarko),
       shop_price: c.shopPrice,
     }));
-    const { error: cardErr } = await this.supabase.from('player_cards').upsert(cardRows, { onConflict: 'id' });
+    let { error: cardErr } = await this.supabase.from('player_cards').upsert(cardRows, { onConflict: 'id' });
+    if (cardErr && /check constraint/i.test(cardErr.message || '')) {
+      // Fallback for older Supabase databases whose CHECK constraint is still 1..100:
+      // keep seeding working smoothly while the live app still serves DOOMARKO as 101!
+      const clampedRows = cardRows.map((r) => ({
+        ...r,
+        batting: Math.min(100, r.batting),
+        bowling: Math.min(100, r.bowling),
+        fielding: Math.min(100, r.fielding),
+        overall: Math.min(100, r.overall),
+      }));
+      const retry = await this.supabase.from('player_cards').upsert(clampedRows, { onConflict: 'id' });
+      cardErr = retry.error;
+      if (!cardErr) {
+        console.warn('[DB] Seeded player_cards clamped to 100 (run supabase/schema.sql check upgrade for raw 101 storage).');
+      }
+    }
     if (cardErr) console.warn('[DB] Supabase player_cards seed error:', cardErr.message);
 
     const shopRows = SHOP_ITEMS.map((s) => ({

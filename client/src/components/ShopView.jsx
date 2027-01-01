@@ -253,7 +253,7 @@ export function ShopView({
                 <span className="text-emerald-300">SHREYAN PANDA</span>
               </h3>
               <p className="mt-1 max-w-xl text-sm font-semibold text-purple-100/95">
-                <strong>DOOMARKO (99 OVR):</strong> Cannot get out, hits every ball for 6, and takes wickets every ball bowling.
+                <strong>DOOMARKO (101 OVR):</strong> Cannot get out, hits every ball for 6, and takes wickets every ball bowling.
                 <br />
                 <strong>SHREYAN PANDA (99 OVR):</strong> Now available in the Store (or via Vault Code) — the <em>ONLY</em> bowler who can dismiss DOOMARKO!
               </p>
@@ -326,10 +326,10 @@ export function ShopView({
                       role: 'Legend',
                       rarity: 'Legendary',
                       bowlingStyle: 'all',
-                      batting: 99,
-                      bowling: 99,
-                      fielding: 99,
-                      overall: 99,
+                      batting: 101,
+                      bowling: 101,
+                      fielding: 101,
+                      overall: 101,
                       specialAbility: 'Always 6 / Always W',
                       isGodarko: true,
                       avatarConfig: { skin: '#e8bc8a', hair: '#3b0764', jersey: '#4c1d95', accent: '#facc15', style: 'royal' },

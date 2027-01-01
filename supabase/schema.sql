@@ -59,10 +59,10 @@ create table if not exists public.player_cards (
   nickname text not null default '',
   role text not null check (role in ('Batsman', 'Bowler', 'All-Rounder', 'Legend')),
   rarity text not null check (rarity in ('Common', 'Rare', 'Epic', 'Legendary')),
-  batting integer not null check (batting between 1 and 100),
-  bowling integer not null check (bowling between 1 and 100),
-  fielding integer not null check (fielding between 1 and 100),
-  overall integer not null check (overall between 1 and 100),
+  batting integer not null check (batting between 1 and 105),
+  bowling integer not null check (bowling between 1 and 105),
+  fielding integer not null check (fielding between 1 and 105),
+  overall integer not null check (overall between 1 and 105),
   special_ability text not null default 'Steady Hands',
   ability_key text,
   avatar_config jsonb not null default '{}'::jsonb,
@@ -187,3 +187,13 @@ alter table public.profiles add column if not exists difficulty_stats jsonb not 
 alter table public.profiles add column if not exists chalk_dust integer not null default 0;
 alter table public.profiles add column if not exists golden_pack_pity integer not null default 0;
 alter table public.profiles add column if not exists power_up_inventory jsonb not null default '{}'::jsonb;
+
+-- Allow DOOMARKO 101/101/101/101 stats in existing Supabase databases
+alter table public.player_cards drop constraint if exists player_cards_batting_check;
+alter table public.player_cards drop constraint if exists player_cards_bowling_check;
+alter table public.player_cards drop constraint if exists player_cards_fielding_check;
+alter table public.player_cards drop constraint if exists player_cards_overall_check;
+alter table public.player_cards add constraint player_cards_batting_check check (batting between 1 and 105);
+alter table public.player_cards add constraint player_cards_bowling_check check (bowling between 1 and 105);
+alter table public.player_cards add constraint player_cards_fielding_check check (fielding between 1 and 105);
+alter table public.player_cards add constraint player_cards_overall_check check (overall between 1 and 105);

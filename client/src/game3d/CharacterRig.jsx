@@ -252,21 +252,66 @@ export function CharacterRig({
         rArmX = -2.92;
         lArmX = -2.92;
         bodyTiltX = -0.18;
+      } else if (animState === 'dive') {
+        // Athletic full-body forward/horizontal dive along facing direction toward the ball!
+        bob = 0.06 + Math.abs(Math.sin(t * 10)) * 0.07;
+        bodyTiltX = 1.05;
+        bodyTiltZ = 0.25 * Math.sin(t * 4);
+        rArmX = -2.9;
+        lArmX = -2.75;
+        rArmZ = 0.22;
+        lArmZ = -0.22;
+        lLegX = 0.48;
+        rLegX = -0.28;
+      } else if (animState === 'throw') {
+        // Crisp overarm throwing follow-through back to the stumps!
+        const whip = Math.sin(t * 16);
+        bodyTiltX = 0.28;
+        bodyTiltY = -0.35 + whip * 0.32;
+        rArmX = -2.4 + whip * 1.45;
+        rArmZ = 0.25;
+        lArmX = -0.95;
+        lArmZ = -0.45;
+        lLegX = -0.42;
+        rLegX = 0.38;
+        bob = 0.05;
+      } else if (animState === 'despair') {
+        // Classic cricket hands-on-head reaction after a Four or Six!
+        bob = -0.06 + Math.sin(t * 5) * 0.03;
+        bodyTiltX = 0.22;
+        rArmX = -2.65;
+        lArmX = -2.65;
+        rArmZ = -0.32;
+        lArmZ = 0.32;
+      } else if (animState === 'walk_in') {
+        // Brisk bowler-runup walk-in crouch on the balls of the feet!
+        const step = t * 11 + position[0] * 0.9;
+        lLegX = Math.sin(step) * 0.36;
+        rLegX = -Math.sin(step) * 0.36;
+        lArmX = -0.42 - Math.sin(step) * 0.22;
+        rArmX = -0.42 + Math.sin(step) * 0.22;
+        bodyTiltX = 0.22;
+        bob = Math.abs(Math.sin(step)) * 0.065;
       } else if (animState === 'run') {
-        lLegX = Math.sin(t * 19) * 0.75;
-        rLegX = -Math.sin(t * 19) * 0.75;
-        lArmX = -Math.sin(t * 19) * 0.66;
-        rArmX = Math.sin(t * 19) * 0.66;
-        bodyTiltX = 0.24;
-        bob = Math.abs(Math.sin(t * 19)) * 0.095;
+        lLegX = Math.sin(t * 19) * 0.78;
+        rLegX = -Math.sin(t * 19) * 0.78;
+        lArmX = -Math.sin(t * 19) * 0.68;
+        rArmX = Math.sin(t * 19) * 0.68;
+        bodyTiltX = 0.28;
+        bob = Math.abs(Math.sin(t * 19)) * 0.105;
       } else if (animState === 'cheer' || animState === 'celebrate') {
-        bob = Math.abs(Math.sin(t * 7.2 + position[0])) * 0.2;
-        rArmX = -2.45;
-        lArmX = -2.45;
+        bob = Math.abs(Math.sin(t * 8.2 + position[0])) * 0.24;
+        rArmX = -2.55 + Math.sin(t * 14 + position[2]) * 0.28;
+        lArmX = -2.55 - Math.sin(t * 14 + position[2]) * 0.28;
+        bodyTiltY = Math.sin(t * 5 + position[0]) * 0.2;
       } else {
-        bodyTiltX = 0.18;
-        rArmX = -0.38;
-        lArmX = -0.38;
+        // Ready athletic bounce so fielders feel alive between deliveries!
+        const ready = t * 4.4 + position[0] * 1.3;
+        bob = Math.abs(Math.sin(ready)) * 0.055;
+        bodyTiltX = 0.18 + Math.sin(ready * 0.5) * 0.03;
+        bodyTiltZ = Math.sin(ready * 0.5) * 0.04;
+        rArmX = -0.42 + Math.sin(ready) * 0.08;
+        lArmX = -0.42 + Math.sin(ready) * 0.08;
       }
     } else if (role === 'umpire') {
       if (animState === 'celebrate') {
