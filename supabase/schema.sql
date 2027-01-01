@@ -164,3 +164,26 @@ create policy "Public read shop_items"
 drop policy if exists "Public read base cards" on public.player_cards;
 create policy "Public read base cards"
   on public.player_cards for select using (is_custom = false);
+
+-- Safe idempotent upgrades for existing databases (adds any newer columns without deleting data!)
+alter table public.profiles add column if not exists shreyan_unlocked boolean not null default false;
+alter table public.profiles add column if not exists infinite_coins boolean not null default false;
+alter table public.profiles add column if not exists starter_legend_claimed boolean not null default false;
+alter table public.profiles add column if not exists selected_bat_skin text not null default 'default_bat';
+alter table public.profiles add column if not exists selected_ball_skin text not null default 'default_ball';
+alter table public.profiles add column if not exists team_jersey_color text not null default '#2563eb';
+alter table public.profiles add column if not exists team_accent_color text not null default '#fde047';
+alter table public.profiles add column if not exists equipped_bat_ability text;
+alter table public.profiles add column if not exists equipped_bowl_ability text;
+alter table public.profiles add column if not exists card_levels jsonb not null default '{}'::jsonb;
+alter table public.profiles add column if not exists achievements jsonb not null default '[]'::jsonb;
+alter table public.profiles add column if not exists tournament jsonb not null default '{"active":false,"round":1,"completedCups":0,"maxOvers":3}'::jsonb;
+alter table public.profiles add column if not exists daily_quests jsonb not null default '{"date":"","quests":[]}'::jsonb;
+alter table public.profiles add column if not exists login_streak jsonb not null default '{"days":0,"lastClaimDate":""}'::jsonb;
+alter table public.profiles add column if not exists career_stats jsonb not null default '{}'::jsonb;
+alter table public.profiles add column if not exists captain_id text;
+alter table public.profiles add column if not exists match_history jsonb not null default '[]'::jsonb;
+alter table public.profiles add column if not exists difficulty_stats jsonb not null default '{}'::jsonb;
+alter table public.profiles add column if not exists chalk_dust integer not null default 0;
+alter table public.profiles add column if not exists golden_pack_pity integer not null default 0;
+alter table public.profiles add column if not exists power_up_inventory jsonb not null default '{}'::jsonb;

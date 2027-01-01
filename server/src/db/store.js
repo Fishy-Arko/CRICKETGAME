@@ -15,6 +15,7 @@ class DataStore {
   constructor() {
     this.mode = 'local';
     this.supabase = null;
+    this.lastError = null;
     this.state = {
       profiles: {},
       customCards: {},
@@ -169,13 +170,21 @@ class DataStore {
       : generateId('plr');
 
     if (this.mode === 'supabase') {
-      const { data } = await this.supabase.from('profiles').select('*').eq('id', safeId).maybeSingle();
+      const { data, error: selErr } = await this.supabase.from('profiles').select('*').eq('id', safeId).maybeSingle();
+      if (selErr) {
+        this.lastError = `profiles select: ${selErr.message}`;
+        console.warn('[DB] Supabase profile select error:', selErr.message);
+      }
       if (data) {
-        const { data: owned } = await this.supabase.from('owned_cards').select('card_id').eq('profile_id', safeId);
+        const { data: owned, error: ownErr } = await this.supabase.from('owned_cards').select('card_id').eq('profile_id', safeId);
+        if (ownErr) {
+          this.lastError = `owned_cards select: ${ownErr.message}`;
+          console.warn('[DB] Supabase owned_cards select error:', ownErr.message);
+        }
         return this.mapSupabaseProfile(data, (owned || []).map((o) => o.card_id));
       }
       const created = this.defaultProfile(safeId, displayName);
-      await this.supabase.from('profiles').insert({
+      const { error: insErr } = await this.supabase.from('profiles').upsert({
         id: created.id,
         display_name: created.displayName,
         chalk_coins: created.chalkCoins,
@@ -184,11 +193,19 @@ class DataStore {
         selected_cosmetic: created.selectedCosmetic,
         owned_items: created.ownedItemIds,
         active_team_ids: created.activeTeamIds,
-      });
-      await this.supabase.from('owned_cards').upsert(
+      }, { onConflict: 'id' });
+      if (insErr) {
+        this.lastError = `profiles insert: ${insErr.message}`;
+        console.warn('[DB] Supabase profile insert error:', insErr.message);
+      }
+      const { error: ownInsErr } = await this.supabase.from('owned_cards').upsert(
         STARTER_OWNED_CARD_IDS.map((card_id) => ({ profile_id: safeId, card_id })),
         { onConflict: 'profile_id,card_id' }
       );
+      if (ownInsErr) {
+        this.lastError = `owned_cards insert: ${ownInsErr.message}`;
+        console.warn('[DB] Supabase owned_cards insert error:', ownInsErr.message);
+      }
       return created;
     }
 
@@ -295,12 +312,13 @@ class DataStore {
   async saveProfile(profile) {
     profile.updatedAt = new Date().toISOString();
     if (this.mode === 'supabase') {
-      const { error: updErr } = await this.supabase.from('profiles').update({
+      const payload = {
+        id: profile.id,
         display_name: profile.displayName,
         chalk_coins: profile.chalkCoins,
         infinite_coins: Boolean(profile.infiniteCoins),
         starter_legend_claimed: Boolean(profile.starterLegendClaimed),
-        godarko_unlocked: profile.godarkoUnlocked,
+        godarko_unlocked: Boolean(profile.godarkoUnlocked),
         shreyan_unlocked: Boolean(profile.shreyanUnlocked),
         selected_theme: profile.selectedTheme,
         selected_cosmetic: profile.selectedCosmetic,
@@ -322,27 +340,64 @@ class DataStore {
         chalk_dust: Number(profile.chalkDust || 0),
         golden_pack_pity: Number(profile.goldenPackPity || 0),
         power_up_inventory: normalizeInventory(profile.powerUpInventory),
-        wins: profile.wins,
-        losses: profile.losses,
-        ties: profile.ties,
-        matches_played: profile.matchesPlayed,
-        total_runs: profile.totalRuns,
-        total_wickets: profile.totalWickets,
-        sixes_hit: profile.sixesHit,
-        highest_score: profile.highestScore,
-        owned_items: profile.ownedItemIds,
-        active_team_ids: profile.activeTeamIds,
+        wins: profile.wins || 0,
+        losses: profile.losses || 0,
+        ties: profile.ties || 0,
+        matches_played: profile.matchesPlayed || 0,
+        total_runs: profile.totalRuns || 0,
+        total_wickets: profile.totalWickets || 0,
+        sixes_hit: profile.sixesHit || 0,
+        highest_score: profile.highestScore || 0,
+        owned_items: profile.ownedItemIds || ['theme_classic_green'],
+        active_team_ids: profile.activeTeamIds || [],
         updated_at: profile.updatedAt,
-      }).eq('id', profile.id);
-      if (updErr) {
-        console.warn('[DB] Supabase profile update error (run updated supabase/schema.sql!):', updErr.message);
+      };
+
+      // Self-healing upsert: if an older Supabase table is missing a newer column,
+      // strip just that unknown column and retry so progress/cards STILL save!
+      let lastUpdErr = null;
+      for (let attempt = 0; attempt < 16; attempt++) {
+        const { error: updErr } = await this.supabase.from('profiles').upsert(payload, { onConflict: 'id' });
+        if (!updErr) {
+          lastUpdErr = null;
+          break;
+        }
+        lastUpdErr = updErr;
+        const msg = updErr.message || '';
+        const missingMatch =
+          msg.match(/Could not find the '([^']+)' column/i) ||
+          msg.match(/column "([^"]+)" of relation "profiles" does not exist/i);
+        if (missingMatch && missingMatch[1] && missingMatch[1] in payload) {
+          console.warn(`[DB] Missing Supabase column '${missingMatch[1]}' — retrying without it. Run supabase/schema.sql to add it!`);
+          this.lastError = `Missing column: ${missingMatch[1]} (run supabase/schema.sql)`;
+          delete payload[missingMatch[1]];
+          continue;
+        }
+        break;
       }
+      if (lastUpdErr) {
+        this.lastError = `profiles upsert: ${lastUpdErr.message}`;
+        console.warn('[DB] Supabase profile upsert error:', lastUpdErr.message);
+      }
+
       if (profile.ownedCardIds?.length) {
-        const { error: ownedErr } = await this.supabase.from('owned_cards').upsert(
+        let { error: ownedErr } = await this.supabase.from('owned_cards').upsert(
           profile.ownedCardIds.map((card_id) => ({ profile_id: profile.id, card_id })),
           { onConflict: 'profile_id,card_id' }
         );
-        if (ownedErr) console.warn('[DB] Supabase owned_cards upsert error:', ownedErr.message);
+        if (ownedErr && (ownedErr.code === '23503' || /foreign key/i.test(ownedErr.message || ''))) {
+          // Re-seed player_cards in case catalog wasn't fully populated yet, then retry!
+          await this.seedSupabaseCatalog();
+          const retry = await this.supabase.from('owned_cards').upsert(
+            profile.ownedCardIds.map((card_id) => ({ profile_id: profile.id, card_id })),
+            { onConflict: 'profile_id,card_id' }
+          );
+          ownedErr = retry.error;
+        }
+        if (ownedErr) {
+          this.lastError = `owned_cards upsert: ${ownedErr.message}`;
+          console.warn('[DB] Supabase owned_cards upsert error:', ownedErr.message);
+        }
       }
       return profile;
     }
@@ -530,6 +585,10 @@ class DataStore {
 
   getDbMode() {
     return this.mode;
+  }
+
+  getLastError() {
+    return this.lastError;
   }
 }
 

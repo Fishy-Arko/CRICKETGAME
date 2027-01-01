@@ -905,14 +905,22 @@ test('Live Run Odds & Momentum Rhythm: 1/2 start high, 4/6 climb with rhythm, Si
 
   // Verify Tough Ball consumes 2/over limit and ignores 3rd attempt
   const del = getDeliveriesForStyle(m.players[1].squad[inn.bowlerSlot].bowlingStyle)[0].id;
+  const pickReadyBatter = () => {
+    if (inn.needsNextBatter) {
+      const next = inn.battingStats.find((b) => !b.out && b.slot !== inn.nonStrikerSlot);
+      if (next) selectNextBatter(m, 0, next.slot);
+    }
+  };
   const tb1 = resolveDelivery(m, { delivery: del, toughBall: true }, { shot: 'Defend', shotDirection: 'straight' });
   assert.equal(tb1.toughBall, true);
   assert.equal(inn.toughBallsLeftInOver, 1);
 
+  pickReadyBatter();
   const tb2 = resolveDelivery(m, { delivery: del, toughBall: true }, { shot: 'Defend', shotDirection: 'straight' });
   assert.equal(tb2.toughBall, true);
   assert.equal(inn.toughBallsLeftInOver, 0);
 
+  pickReadyBatter();
   const tb3 = resolveDelivery(m, { delivery: del, toughBall: true }, { shot: 'Defend', shotDirection: 'straight' });
   assert.equal(tb3.toughBall, false, '3rd Tough Ball in same over must be rejected!');
 

@@ -198,6 +198,7 @@ apiRouter.get('/health', (_req, res) => {
     ok: true,
     service: 'CRICKET: Classroom Edition API',
     dbMode: db.getDbMode(),
+    dbLastError: db.getLastError(),
     time: new Date().toISOString(),
   });
 });
