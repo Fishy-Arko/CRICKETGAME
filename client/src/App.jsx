@@ -29,6 +29,7 @@ import { CardRevealModal } from './components/CardRevealModal.jsx';
 import { PackOpenModal } from './components/PackOpenModal.jsx';
 import { HowToPlayModal } from './components/HowToPlayModal.jsx';
 import { PowerUpBanner } from './components/PowerUpBanner.jsx';
+import { RotateOverlay } from './components/RotateOverlay.jsx';
 import { api, getProfileId, saveProfileSnapshot } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
@@ -43,7 +44,13 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [teamName, setTeamName] = useState(() => localStorage.getItem('cricket_team_name') || '');
   const [teamEmblem, setTeamEmblem] = useState(() => localStorage.getItem('cricket_team_emblem') || '🦁');
-  const [lowGraphics, setLowGraphics] = useState(() => localStorage.getItem('cricket_low_gfx') === '1');
+  const [lowGraphics, setLowGraphics] = useState(() => {
+    const saved = localStorage.getItem('cricket_low_gfx');
+    if (saved === '1') return true;
+    if (saved === '0') return false;
+    // Auto-enable Eco 60fps mode on mobile/touch devices to eliminate lag!
+    return typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 900);
+  });
   const [showPracticeNets, setShowPracticeNets] = useState(false);
   const [guideTab, setGuideTab] = useState(null); // null | 'bat' | 'bowl' | 'tips'
   const [installPromptEvent, setInstallPromptEvent] = useState(null);
@@ -477,6 +484,17 @@ export default function App() {
       socket.off('player:reconnected', onReconnected);
     };
   }, [mySlot, triggerBallFeedback, refreshProfile, showQuickToast, showPowerUpNotice]);
+
+  // Auto-attempt landscape orientation lock when entering a live match on Android/PWA
+  useEffect(() => {
+    if (screen === 'match') {
+      try {
+        window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {});
+      } catch {
+        // gracefully ignored on unsupported browsers
+      }
+    }
+  }, [screen]);
 
   // Clear timers on unmount
   useEffect(() => {
@@ -1422,6 +1440,9 @@ export default function App() {
     <div className="relative h-[100dvh] w-full overflow-hidden bg-slate-950 text-white">
       {/* OPENING INTRO ANIMATION */}
       {showIntro && <IntroSplash onFinish={() => setShowIntro(false)} />}
+
+      {/* Mobile Rotate-to-Landscape Prompt */}
+      <RotateOverlay />
 
       {/* FULL-SCREEN LIVE 3D CLASSROOM ARENA */}
       <div className="absolute inset-0 z-0">

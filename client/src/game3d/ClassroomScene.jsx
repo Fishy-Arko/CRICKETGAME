@@ -1262,8 +1262,8 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         position={[-10, 13, 8]}
         color={theme.sunColor}
         intensity={powerFlicker ? 0.42 : theme.sunIntensity}
-        castShadow
-        shadow-mapSize={[1024, 1024]}
+        castShadow={!lowGraphics}
+        shadow-mapSize={[512, 512]}
         shadow-camera-left={-14}
         shadow-camera-right={14}
         shadow-camera-top={14}
@@ -1772,11 +1772,13 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       {/* Legendary Animated Ball VFX (Inferno Fire Ball / Thunderstorm Ball) */}
       {(activeBallLook.vfx === 'fire' || activeBallLook.vfx === 'lightning') && (
         <group ref={ballVfxRef} position={[0.32, 1.35, BOWLING_Z]}>
-          <pointLight
-            color={activeBallLook.vfx === 'fire' ? '#f97316' : '#38bdf8'}
-            intensity={3.5}
-            distance={6}
-          />
+          {!lowGraphics && (
+            <pointLight
+              color={activeBallLook.vfx === 'fire' ? '#f97316' : '#38bdf8'}
+              intensity={3.5}
+              distance={6}
+            />
+          )}
           {activeBallLook.vfx === 'fire' ? (
             <>
               <mesh>
@@ -1824,7 +1826,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
             <ringGeometry args={[0.72, 1.02, 24]} />
             <meshBasicMaterial color="#f97316" transparent opacity={0.88} side={2} />
           </mesh>
-          <pointLight color="#f97316" intensity={3.2} distance={5} />
+          {!lowGraphics && <pointLight color="#f97316" intensity={3.2} distance={5} />}
         </group>
       )}
 
@@ -1850,7 +1852,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
                 <meshBasicMaterial color="#facc15" transparent opacity={0.14} side={2} depthWrite={false} />
               </mesh>
             )}
-            <pointLight color={puColor} intensity={hasUlt ? 4.5 : 2.6} distance={6} />
+            {!lowGraphics && <pointLight color={puColor} intensity={hasUlt ? 4.5 : 2.6} distance={6} />}
           </group>
         );
       })()}
@@ -1862,7 +1864,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
             <cylinderGeometry args={[1.4, 2.8, 8.8, 24, 1, true]} />
             <meshBasicMaterial color="#a855f7" transparent opacity={0.22} side={2} depthWrite={false} />
           </mesh>
-          <pointLight color="#facc15" intensity={5} distance={14} />
+          {!lowGraphics && <pointLight color="#facc15" intensity={5} distance={14} />}
         </group>
       )}
 
@@ -1878,13 +1880,15 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       {!lowGraphics && <AmbientMotes pitchId={pitchId} count={pitchId === 'chalk_dusty' ? 48 : 30} />}
 
       {/* 3D Victory Fireworks & Chalk Confetti on Match Win / Century / Hat-Trick! */}
-      <VictoryFireworks
-        active={
-          match?.status === 'completed' ||
-          animEvent?.ball?.milestone?.type === 'HUNDRED' ||
-          animEvent?.ball?.milestone?.type === 'HATTRICK'
-        }
-      />
+      {!lowGraphics && (
+        <VictoryFireworks
+          active={
+            match?.status === 'completed' ||
+            animEvent?.ball?.milestone?.type === 'HUNDRED' ||
+            animEvent?.ball?.milestone?.type === 'HATTRICK'
+          }
+        />
+      )}
 
       {/* Unexpected Classroom Chaos 3D Animations! */}
       <ClassroomDog active={activeUnexpected === 'DOG_ON_GROUND'} timeRef={eventTimeRef} />
@@ -1899,9 +1903,13 @@ export function ClassroomScene({ match, themeKey = 'classic_green', animEvent = 
     <div className="relative h-full w-full overflow-hidden">
       <Canvas
         shadows={!lowGraphics}
-        dpr={lowGraphics ? 1 : [1, 2]}
-        camera={{ position: [0, 4.35, 11.4], fov: 50, near: 0.2, far: 80 }}
-        gl={{ antialias: !lowGraphics, powerPreference: 'high-performance' }}
+        dpr={lowGraphics ? 1 : [1, 1.5]}
+        camera={{ position: [0, 4.35, 11.4], fov: 50, near: 0.2, far: 72 }}
+        gl={{
+          antialias: !lowGraphics,
+          stencil: false,
+          powerPreference: lowGraphics ? 'default' : 'high-performance',
+        }}
       >
         <ClassroomWorld
           match={match}

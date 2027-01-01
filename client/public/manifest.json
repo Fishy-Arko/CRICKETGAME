@@ -4,7 +4,7 @@
   "description": "3D classroom multiplayer cricket game with DOOMARKO, Shreyan Panda, DRS, Super Overs & Classroom Cup!",
   "start_url": "/",
   "display": "standalone",
-  "orientation": "portrait-primary",
+  "orientation": "landscape",
   "background_color": "#070d19",
   "theme_color": "#1c4230",
   "icons": [
