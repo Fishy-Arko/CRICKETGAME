@@ -29,7 +29,7 @@ export function ManOfTheMatchOverlay({ match, onContinue }) {
   return (
     <div
       onClick={onContinue}
-      className="fixed inset-0 z-[65] flex cursor-pointer items-center justify-center overflow-hidden bg-slate-950/92 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[65] flex cursor-pointer items-center justify-center overflow-y-auto bg-slate-950/92 p-3 backdrop-blur-md sm:p-4"
     >
       {/* Rotating stadium golden light burst */}
       <div

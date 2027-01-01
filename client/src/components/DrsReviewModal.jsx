@@ -24,9 +24,9 @@ export function DrsReviewModal({ tracking, onDone }) {
   return (
     <div
       onClick={() => step >= 4 && onDone?.()}
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/88 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/88 p-2 backdrop-blur-md sm:p-4"
     >
-      <div className="w-full max-w-md animate-pop-in overflow-hidden rounded-3xl border-4 border-amber-700/80 bg-[#143326] p-5 text-center shadow-[0_0_60px_rgba(0,0,0,0.85)]">
+      <div className="max-h-[94dvh] w-full max-w-md animate-pop-in overflow-y-auto rounded-3xl border-4 border-amber-700/80 bg-[#143326] p-3.5 text-center shadow-[0_0_60px_rgba(0,0,0,0.85)] sm:p-5">
         <div className="flex items-center justify-center gap-2 text-xs font-black uppercase tracking-[0.24em] text-yellow-300">
           <Eye className="h-4 w-4 animate-pulse" />
           Chalkboard DRS • Ball Tracking

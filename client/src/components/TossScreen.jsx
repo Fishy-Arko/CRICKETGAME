@@ -1,7 +1,43 @@
 import React, { useEffect, useState } from 'react';
-import { CoinToss3D } from '../game3d/CoinToss3D.jsx';
 import { Shield, Zap } from 'lucide-react';
 import { triggerHaptic } from '../utils/haptics.js';
+
+/**
+ * Silky-smooth GPU CSS 3D Coin (zero extra WebGL context!)
+ * Always lands flat facing HEADS or TAILS clearly — never stuck sideways!
+ */
+function TossCoinCSS({ flipping, result }) {
+  const isTails = result === 'Tails';
+  return (
+    <div className="relative flex h-24 w-24 items-center justify-center sm:h-32 sm:w-32" style={{ perspective: '600px' }}>
+      <div
+        className="relative h-full w-full rounded-full transition-transform duration-700"
+        style={{
+          transformStyle: 'preserve-3d',
+          animation: flipping ? 'coin-flip-3d 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards' : 'none',
+          transform: flipping ? undefined : isTails ? 'rotateY(180deg)' : 'rotateY(0deg)',
+        }}
+      >
+        {/* HEADS face */}
+        <div
+          className="absolute inset-0 flex flex-col items-center justify-center rounded-full border-4 border-amber-200 bg-gradient-to-br from-yellow-200 via-amber-400 to-amber-700 text-slate-950 shadow-[0_0_28px_rgba(250,204,21,0.55)]"
+          style={{ backfaceVisibility: 'hidden' }}
+        >
+          <span className="font-display text-xl font-black tracking-wider sm:text-2xl">H</span>
+          <span className="text-[9px] font-black uppercase tracking-widest sm:text-[10px]">HEADS</span>
+        </div>
+        {/* TAILS face */}
+        <div
+          className="absolute inset-0 flex flex-col items-center justify-center rounded-full border-4 border-purple-200 bg-gradient-to-br from-fuchsia-300 via-purple-600 to-indigo-900 text-white shadow-[0_0_28px_rgba(168,85,247,0.55)]"
+          style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
+        >
+          <span className="font-display text-xl font-black tracking-wider sm:text-2xl">T</span>
+          <span className="text-[9px] font-black uppercase tracking-widest sm:text-[10px]">TAILS</span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function TossScreen({ match, mySlot = 0, isMultiplayer = false, onFlip, onDecide }) {
   const [flipping, setFlipping] = useState(false);
@@ -34,100 +70,102 @@ export function TossScreen({ match, mySlot = 0, isMultiplayer = false, onFlip, o
     triggerHaptic('coin');
     setFlipping(true);
     await onFlip(choice);
-    setTimeout(() => setFlipping(false), 1250);
+    setTimeout(() => setFlipping(false), 1180);
   };
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[3px]">
-      <div className="glass-dark w-full max-w-lg animate-pop-in rounded-3xl border border-amber-400/40 p-6 text-center shadow-2xl">
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/70 p-2 sm:p-4">
+      <div className="glass-dark max-h-[94dvh] w-full max-w-xl animate-pop-in overflow-y-auto rounded-3xl border border-amber-400/45 p-3.5 text-center shadow-2xl sm:p-6">
         {/* Versus header */}
-        <div className="flex items-center justify-between rounded-2xl bg-white/5 px-4 py-2.5 text-sm font-extrabold">
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-1.5 text-xs font-extrabold sm:rounded-2xl sm:px-4 sm:py-2 sm:text-sm">
           <span className="truncate text-sky-300">{p1?.name}</span>
-          <span className="rounded-lg bg-amber-400/20 px-2 py-0.5 text-[10px] font-black text-amber-300">VS</span>
+          <span className="shrink-0 rounded-md bg-amber-400/20 px-2 py-0.5 text-[9px] font-black text-amber-300">VS</span>
           <span className="truncate text-rose-300">{p2?.name}</span>
         </div>
 
-        <h2 className="mt-4 font-display text-3xl font-extrabold text-amber-300">THE TOSS</h2>
-        <p className="text-xs font-medium text-slate-300">
-          {!toss.result
-            ? `${p1?.name} calls Heads or Tails`
-            : `Result: ${toss.result.toUpperCase()} — ${toss.winnerName} wins the toss!`}
-        </p>
-        {tossStats.total > 0 && (
-          <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300/90">
-            Toss Record: {tossStats.won}/{tossStats.total} Won
+        {/* Horizontal-friendly layout: coin sits beside controls on landscape phones! */}
+        <div className="mt-3 flex flex-col items-center gap-3 sm:mt-4 sm:flex-row sm:items-center sm:justify-around sm:gap-5">
+          <div className="flex flex-col items-center">
+            <TossCoinCSS flipping={flipping} result={toss.result || 'Heads'} />
+            {tossStats.total > 0 && (
+              <div className="mt-1.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300/90 sm:text-[10px]">
+                Toss Record: {tossStats.won}/{tossStats.total} Won
+              </div>
+            )}
           </div>
-        )}
 
-        {/* 3D Coin */}
-        <div className="my-2 flex justify-center">
-          <CoinToss3D flipping={flipping} result={toss.result || 'Heads'} />
+          <div className="w-full flex-1 space-y-2.5 text-center sm:text-left">
+            <div>
+              <h2 className="font-display text-2xl font-extrabold leading-tight text-amber-300 sm:text-3xl">THE TOSS</h2>
+              <p className="mt-0.5 text-[11px] font-medium text-slate-200 sm:text-xs">
+                {!toss.result
+                  ? `${p1?.name} calls Heads or Tails`
+                  : `Result: ${toss.result.toUpperCase()} — ${toss.winnerName} wins!`}
+              </p>
+            </div>
+
+            {/* Step 1: Call Heads / Tails */}
+            {!toss.result && (
+              canCall ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    disabled={flipping}
+                    onClick={() => handleCall('Heads')}
+                    className="rounded-xl border-2 border-amber-300 bg-gradient-to-br from-amber-400 to-yellow-600 py-2.5 font-display text-sm font-extrabold text-slate-950 shadow-lg transition hover:brightness-110 disabled:opacity-50 sm:rounded-2xl sm:py-3 sm:text-base"
+                  >
+                    HEADS
+                  </button>
+                  <button
+                    disabled={flipping}
+                    onClick={() => handleCall('Tails')}
+                    className="rounded-xl border-2 border-purple-400 bg-gradient-to-br from-purple-600 to-indigo-700 py-2.5 font-display text-sm font-extrabold text-white shadow-lg transition hover:brightness-110 disabled:opacity-50 sm:rounded-2xl sm:py-3 sm:text-base"
+                  >
+                    TAILS
+                  </button>
+                </div>
+              ) : (
+                <div className="rounded-xl bg-white/10 py-2.5 text-center text-xs font-semibold text-amber-200">
+                  Waiting for {p1?.name} to flip the coin...
+                </div>
+              )
+            )}
+
+            {/* Step 2: Winner picks BAT / BOWL */}
+            {toss.result && !flipping && (
+              match.players[toss.winnerSlot]?.isAI ? (
+                <div className="rounded-xl bg-white/10 py-2.5 text-center text-xs font-bold text-amber-200">
+                  {toss.winnerName} is deciding whether to BAT or BOWL...
+                </div>
+              ) : iWonToss ? (
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                    Choose your advantage!
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => onDecide('BAT')}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border-2 border-amber-300 bg-gradient-to-br from-amber-400 to-orange-500 py-2.5 font-display text-sm font-extrabold text-slate-950 shadow-lg transition hover:brightness-110 sm:rounded-2xl sm:py-3 sm:text-base"
+                    >
+                      <Zap className="h-4 w-4" />
+                      BAT FIRST
+                    </button>
+                    <button
+                      onClick={() => onDecide('BOWL')}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border-2 border-cyan-300 bg-gradient-to-br from-cyan-500 to-blue-700 py-2.5 font-display text-sm font-extrabold text-white shadow-lg transition hover:brightness-110 sm:rounded-2xl sm:py-3 sm:text-base"
+                    >
+                      <Shield className="h-4 w-4" />
+                      BOWL FIRST
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl bg-white/10 py-2.5 text-center text-xs font-semibold text-sky-200">
+                  Waiting for {toss.winnerName} to choose BAT or BOWL...
+                </div>
+              )
+            )}
+          </div>
         </div>
-
-        {/* Step 1: Call Heads / Tails */}
-        {!toss.result && (
-          <div className="space-y-3">
-            {canCall ? (
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  disabled={flipping}
-                  onClick={() => handleCall('Heads')}
-                  className="rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-400 to-yellow-600 py-3 font-display text-lg font-extrabold text-slate-950 shadow-lg transition hover:scale-[1.02] disabled:opacity-50"
-                >
-                  HEADS
-                </button>
-                <button
-                  disabled={flipping}
-                  onClick={() => handleCall('Tails')}
-                  className="rounded-2xl border-2 border-purple-400 bg-gradient-to-br from-purple-600 to-indigo-700 py-3 font-display text-lg font-extrabold text-white shadow-lg transition hover:scale-[1.02] disabled:opacity-50"
-                >
-                  TAILS
-                </button>
-              </div>
-            ) : (
-              <div className="rounded-xl bg-white/10 py-3 text-sm font-semibold text-amber-200">
-                Waiting for {p1?.name} to flip the coin...
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Step 2: Winner picks BAT / BOWL */}
-        {toss.result && !flipping && (
-          <div className="animate-pop-in space-y-3">
-            {match.players[toss.winnerSlot]?.isAI ? (
-              <div className="rounded-xl bg-white/10 py-3 text-sm font-bold text-amber-200">
-                {toss.winnerName} is deciding whether to BAT or BOWL...
-              </div>
-            ) : iWonToss ? (
-              <>
-                <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">
-                  Choose your advantage!
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    onClick={() => onDecide('BAT')}
-                    className="flex items-center justify-center gap-2 rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-400 to-orange-500 py-3 font-display text-lg font-extrabold text-slate-950 shadow-lg transition hover:scale-[1.02]"
-                  >
-                    <Zap className="h-5 w-5" />
-                    BAT FIRST
-                  </button>
-                  <button
-                    onClick={() => onDecide('BOWL')}
-                    className="flex items-center justify-center gap-2 rounded-2xl border-2 border-cyan-300 bg-gradient-to-br from-cyan-500 to-blue-700 py-3 font-display text-lg font-extrabold text-white shadow-lg transition hover:scale-[1.02]"
-                  >
-                    <Shield className="h-5 w-5" />
-                    BOWL FIRST
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="rounded-xl bg-white/10 py-3 text-sm font-semibold text-sky-200">
-                Waiting for {toss.winnerName} to choose BAT or BOWL...
-              </div>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

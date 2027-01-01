@@ -97,8 +97,8 @@ export function InningsBreakModal({ match, onNextInnings }) {
   const target = inn1.runs + 1;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
-      <div className="glass-dark w-full max-w-md animate-pop-in rounded-3xl border border-amber-400/50 p-6 text-center shadow-2xl">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 p-2 backdrop-blur-sm sm:p-4">
+      <div className="glass-dark max-h-[94dvh] w-full max-w-md animate-pop-in overflow-y-auto rounded-3xl border border-amber-400/50 p-4 text-center shadow-2xl sm:p-6">
         <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
           <Flame className="h-3.5 w-3.5" />
           Innings Break
@@ -144,8 +144,8 @@ export function MatchResultModal({ match, onRematch, onHome, onNextTournamentRou
   const nextStageLabel = cupRound === 1 ? 'Semifinal' : 'Grand Final';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-md">
-      <div className="glass-dark max-h-[90vh] w-full max-w-2xl animate-pop-in overflow-y-auto rounded-3xl border-2 border-amber-400/60 p-6 text-center shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/82 p-2 backdrop-blur-md sm:p-4">
+      <div className="glass-dark max-h-[94dvh] w-full max-w-2xl animate-pop-in overflow-y-auto rounded-3xl border-2 border-amber-400/60 p-4 text-center shadow-2xl sm:p-6">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-yellow-600 text-slate-950 shadow-xl">
           <Trophy className="h-9 w-9" />
         </div>
@@ -236,8 +236,8 @@ export function SuperOverBreakModal({ match, onStartSuperOver }) {
   const target = isPhase2 && match?.scoreboard ? match.scoreboard.runs + 1 : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-md">
-      <div className="godarko-foil w-full max-w-md animate-pop-in rounded-3xl border-2 border-yellow-300 p-6 text-center shadow-[0_0_60px_rgba(250,204,21,0.45)]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/82 p-2 backdrop-blur-md sm:p-4">
+      <div className="godarko-foil max-h-[94dvh] w-full max-w-md animate-pop-in overflow-y-auto rounded-3xl border-2 border-yellow-300 p-4 text-center shadow-[0_0_60px_rgba(250,204,21,0.45)] sm:p-6">
         <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/70 px-3 py-1 text-[11px] font-black uppercase tracking-[0.22em] text-yellow-300">
           <Flame className="h-3.5 w-3.5" />
           Sudden Death Tie-Breaker
