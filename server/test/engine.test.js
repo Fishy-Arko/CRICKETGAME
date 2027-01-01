@@ -949,3 +949,41 @@ test('Live Run Odds & Momentum Rhythm: 1/2 start high, 4/6 climb with rhythm, Si
   const aiBowl = chooseAIMove(m, 'bowl');
   assert.equal(typeof aiBowl.toughBall, 'boolean');
 });
+
+test('Man of the Match is ALWAYS selected from the winning team', () => {
+  const m = createMatch({ mode: 'local', maxOvers: 1, player1: { name: 'Losers XI' }, player2: { name: 'Winners XI' } });
+  performToss(m, 'Heads');
+  m.toss.winnerSlot = 0;
+  applyTossDecision(m, 0, 'BAT');
+  selectOpeners(m, 0, 0, 1);
+  selectBowler(m, 1, 0);
+
+  // Give Team 0 (LOSERS) an insane individual knock (100 runs!)
+  const inn1 = getActiveInnings(m);
+  inn1.battingStats[0].didBat = true;
+  inn1.battingStats[0].runs = 100;
+  inn1.battingStats[0].sixes = 14;
+  inn1.battingStats[0].balls = 20;
+  inn1.runs = 100;
+  m.status = 'innings_break';
+
+  // Team 1 (WINNERS) chases with modest spread scores -> total 101 wins the match!
+  startSecondInnings(m);
+  const inn2 = getActiveInnings(m);
+  selectOpeners(m, 1, 0, 1);
+  selectBowler(m, 0, 0);
+  inn2.runs = 100;
+  inn2.legalBalls = 5;
+  inn2.battingStats[0].didBat = true;
+  inn2.battingStats[0].runs = 24;
+  inn2.battingStats[0].balls = 6;
+  inn2.battingStats[1].didBat = true;
+  inn2.battingStats[1].runs = 22;
+  inn2.battingStats[1].balls = 6;
+  // Finish match via winning delivery
+  m.players[1].squad[0].isGodarko = true;
+  resolveDelivery(m, { delivery: getDeliveriesForStyle(m.players[0].squad[inn2.bowlerSlot].bowlingStyle)[0].id }, { shot: 'Six', shotDirection: 'straight' });
+  assert.equal(m.status, 'completed');
+  assert.equal(m.result.winnerSlot, 1);
+  assert.equal(m.result.mvp.teamName, 'Winners XI', 'MotM must ALWAYS belong to the winning team!');
+});

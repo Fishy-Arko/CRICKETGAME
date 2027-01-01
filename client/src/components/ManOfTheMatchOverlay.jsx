@@ -74,7 +74,7 @@ export function ManOfTheMatchOverlay({ match, onContinue }) {
           }`}
         >
           <div
-            className={`rounded-full p-2 shadow-[0_0_65px_rgba(250,204,21,0.65)] ${
+            className={`animate-bounce rounded-full p-2 shadow-[0_0_65px_rgba(250,204,21,0.65)] ${
               isGod
                 ? 'godarko-foil'
                 : isShreyan

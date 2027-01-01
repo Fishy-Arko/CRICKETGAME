@@ -1603,129 +1603,149 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       />
 
       {/* ==================== ACTIVE CRICKETERS ==================== */}
-      {/* Striker (Batsman) */}
-      <group ref={strikerGroupRef} position={[0.38, 0, BATTING_Z + 0.25]}>
-        <CharacterRig
-          role="batsman"
-          position={[0, 0, 0]}
-          rotation={[0, Math.PI - 0.35, 0]}
-          jerseyColor={batTeamColor}
-          accentColor="#fde047"
-          jerseyNumber={sb?.striker?.number ?? 7}
-          skinColor={sb?.striker?.avatarConfig?.skin || '#d9a06c'}
-          hairColor={sb?.striker?.avatarConfig?.hair || '#1e1b18'}
-          gender={sb?.striker?.gender || 'M'}
-          isGodarko={strikerIsGodarko}
-          goldBat={goldBat}
-          batSkin={batSkin}
-          animState={batterState}
-          animProgressRef={batProgressRef}
-        />
-      </group>
+      {(() => {
+        const matchWon = match?.status === 'completed';
+        const winSlot = match?.result?.winnerSlot;
+        const batDance = matchWon && (winSlot === null || winSlot === sb?.battingTeamSlot);
+        const bowlDance = matchWon && (winSlot === null || winSlot === sb?.bowlingTeamSlot);
+        return (
+          <>
+            {/* Striker (Batsman) */}
+            <group ref={strikerGroupRef} position={[0.38, 0, BATTING_Z + 0.25]}>
+              <CharacterRig
+                role="batsman"
+                position={[0, 0, 0]}
+                rotation={[0, Math.PI - 0.35, 0]}
+                jerseyColor={batTeamColor}
+                accentColor="#fde047"
+                jerseyNumber={sb?.striker?.number ?? 7}
+                skinColor={sb?.striker?.avatarConfig?.skin || '#d9a06c'}
+                hairColor={sb?.striker?.avatarConfig?.hair || '#1e1b18'}
+                gender={sb?.striker?.gender || 'M'}
+                isGodarko={strikerIsGodarko}
+                goldBat={goldBat}
+                batSkin={batSkin}
+                animState={batDance ? 'dance' : batterState}
+                animProgressRef={batProgressRef}
+              />
+            </group>
 
-      {/* Non-striker */}
-      <group ref={nonStrikerGroupRef} position={[-1.05, 0, BOWLING_Z - 0.45]}>
-        <CharacterRig
-          role="batsman"
-          position={[0, 0, 0]}
-          rotation={[0, Math.PI + 0.15, 0]}
-          jerseyColor={batTeamColor}
-          accentColor="#fde047"
-          skinColor={sb?.nonStriker?.avatarConfig?.skin || '#c68642'}
-          hairColor={sb?.nonStriker?.avatarConfig?.hair || '#2c1e16'}
-          gender={sb?.nonStriker?.gender || 'M'}
-          scale={0.94}
-          animState={nonStrikerState !== 'idle' ? nonStrikerState : (crowdCheer && !stumpsShattered ? 'celebrate' : 'idle')}
-        />
-      </group>
+            {/* Non-striker */}
+            <group ref={nonStrikerGroupRef} position={[-1.05, 0, BOWLING_Z - 0.45]}>
+              <CharacterRig
+                role="batsman"
+                position={[0, 0, 0]}
+                rotation={[0, Math.PI + 0.15, 0]}
+                jerseyColor={batTeamColor}
+                accentColor="#fde047"
+                skinColor={sb?.nonStriker?.avatarConfig?.skin || '#c68642'}
+                hairColor={sb?.nonStriker?.avatarConfig?.hair || '#2c1e16'}
+                gender={sb?.nonStriker?.gender || 'M'}
+                scale={0.94}
+                animState={batDance ? 'dance' : (nonStrikerState !== 'idle' ? nonStrikerState : (crowdCheer && !stumpsShattered ? 'celebrate' : 'idle'))}
+              />
+            </group>
 
-      {/* Bowler */}
-      <group ref={bowlerGroupRef} position={[0.1, 0, BOWLING_Z]}>
-        <CharacterRig
-          role="bowler"
-          position={[0, 0, 0]}
-          rotation={[0, Math.PI, 0]}
-          jerseyColor={bowlTeamColor}
-          accentColor="#93c5fd"
-          jerseyNumber={sb?.bowler?.number ?? 1}
-          skinColor={sb?.bowler?.avatarConfig?.skin || '#c68642'}
-          hairColor={sb?.bowler?.avatarConfig?.hair || '#1e1b18'}
-          gender={sb?.bowler?.gender || 'M'}
-          isGodarko={bowlerIsGodarko}
-          animState={bowlerState}
-          animProgressRef={bowlProgressRef}
-        />
-      </group>
+            {/* Bowler */}
+            <group ref={bowlerGroupRef} position={[0.1, 0, BOWLING_Z]}>
+              <CharacterRig
+                role="bowler"
+                position={[0, 0, 0]}
+                rotation={[0, Math.PI, 0]}
+                jerseyColor={bowlTeamColor}
+                accentColor="#93c5fd"
+                jerseyNumber={sb?.bowler?.number ?? 1}
+                skinColor={sb?.bowler?.avatarConfig?.skin || '#c68642'}
+                hairColor={sb?.bowler?.avatarConfig?.hair || '#1e1b18'}
+                gender={sb?.bowler?.gender || 'M'}
+                isGodarko={bowlerIsGodarko}
+                animState={bowlDance ? 'dance' : bowlerState}
+                animProgressRef={bowlProgressRef}
+              />
+            </group>
 
-      {/* Wicketkeeper behind stumps */}
-      <group ref={keeperGroupRef} position={[0.05, 0, BATTING_Z - 2.3]}>
-        <CharacterRig
-          role="fielder"
-          position={[0, 0, 0]}
-          rotation={[0, 0, 0]}
-          jerseyColor={bowlTeamColor}
-          accentColor="#f8fafc"
-          skinColor="#e0ac69"
-          animState={
-            activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL'
-              ? 'run'
-              : keeperState !== 'idle'
-                ? keeperState
-                : evCatchBehind(animEvent)
-                  ? 'catch'
-                  : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')
-          }
-        />
-      </group>
+            {/* Wicketkeeper behind stumps */}
+            <group ref={keeperGroupRef} position={[0.05, 0, BATTING_Z - 2.3]}>
+              <CharacterRig
+                role="fielder"
+                position={[0, 0, 0]}
+                rotation={[0, 0, 0]}
+                jerseyColor={bowlTeamColor}
+                accentColor="#f8fafc"
+                skinColor="#e0ac69"
+                animState={
+                  bowlDance
+                    ? 'dance'
+                    : activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL'
+                      ? 'run'
+                      : keeperState !== 'idle'
+                        ? keeperState
+                        : evCatchBehind(animEvent)
+                          ? 'catch'
+                          : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')
+                }
+              />
+            </group>
 
-      {/* Dynamic Catching Fielder (sprints & leaps on Caught wickets!) */}
-      <group ref={catchFielderRef} position={[-5.8, 0, -2.5]}>
-        <CharacterRig
-          role="fielder"
-          position={[0, 0, 0]}
-          rotation={[0, Math.atan2(5.8, BATTING_Z + 2.5), 0]}
-          jerseyColor={bowlTeamColor}
-          accentColor="#cbd5e1"
-          skinColor={skinPalette[0]}
-          scale={0.92}
-          animState={
-            catchFielderState !== 'idle'
-              ? catchFielderState
-              : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')
-          }
-        />
-      </group>
+            {/* Dynamic Catching Fielder (sprints & leaps on Caught wickets!) */}
+            <group ref={catchFielderRef} position={[-5.8, 0, -2.5]}>
+              <CharacterRig
+                role="fielder"
+                position={[0, 0, 0]}
+                rotation={[0, Math.atan2(5.8, BATTING_Z + 2.5), 0]}
+                jerseyColor={bowlTeamColor}
+                accentColor="#cbd5e1"
+                skinColor={skinPalette[0]}
+                scale={0.92}
+                animState={
+                  bowlDance
+                    ? 'dance'
+                    : catchFielderState !== 'idle'
+                      ? catchFielderState
+                      : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')
+                }
+              />
+            </group>
 
-      {/* Remaining Fielders (smoothly shift between Attacking / Balanced / Boundary!) */}
-      <group ref={fieldersGroupRef}>
-        {[
-          [5.9, 0, -2.0],
-          [-5.6, 0, 4.4],
-          [6.1, 0, 4.6],
-        ].map((pos, idx) => (
-          <group key={idx} position={pos}>
+            {/* Remaining Fielders (smoothly shift between Attacking / Balanced / Boundary!) */}
+            <group ref={fieldersGroupRef}>
+              {[
+                [5.9, 0, -2.0],
+                [-5.6, 0, 4.4],
+                [6.1, 0, 4.6],
+              ].map((pos, idx) => (
+                <group key={idx} position={pos}>
+                  <CharacterRig
+                    role="fielder"
+                    position={[0, 0, 0]}
+                    rotation={[0, Math.atan2(-pos[0], BATTING_Z - pos[2]), 0]}
+                    jerseyColor={bowlTeamColor}
+                    accentColor="#cbd5e1"
+                    skinColor={skinPalette[(idx + 1) % skinPalette.length]}
+                    scale={0.92}
+                    animState={
+                      bowlDance
+                        ? 'dance'
+                        : activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL'
+                          ? 'run'
+                          : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')
+                    }
+                  />
+                </group>
+              ))}
+            </group>
+
+            {/* Classroom Umpire */}
             <CharacterRig
-              role="fielder"
-              position={[0, 0, 0]}
-              rotation={[0, Math.atan2(-pos[0], BATTING_Z - pos[2]), 0]}
-              jerseyColor={bowlTeamColor}
-              accentColor="#cbd5e1"
-              skinColor={skinPalette[(idx + 1) % skinPalette.length]}
-              scale={0.92}
-              animState={activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL' ? 'run' : (crowdCheer && stumpsShattered ? 'cheer' : 'idle')}
+              role="umpire"
+              position={[0.95, 0, BOWLING_Z + 1.85]}
+              rotation={[0, Math.PI, 0]}
+              animState={matchWon ? 'dance' : umpireState}
+              scale={0.98}
             />
-          </group>
-        ))}
-      </group>
-
-      {/* Classroom Umpire */}
-      <CharacterRig
-        role="umpire"
-        position={[0.95, 0, BOWLING_Z + 1.85]}
-        rotation={[0, Math.PI, 0]}
-        animState={umpireState}
-        scale={0.98}
-      />
+          </>
+        );
+      })()}
 
       {/* ==================== CRICKET BALL & EFFECTS ==================== */}
       <mesh ref={ballRef} position={[0.32, 1.35, BOWLING_Z]} castShadow>

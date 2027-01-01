@@ -62,7 +62,23 @@ export function CharacterRig({
     let batRotY = 0;
     let batRotZ = 0;
 
-    if (role === 'batsman') {
+    // Universal joyful victory DANCE animation when a player wins the match!
+    if (animState === 'dance') {
+      const ph = position[0] * 1.7 + position[2] * 0.4;
+      const beat = t * 9.5 + ph;
+      bob = Math.abs(Math.sin(beat)) * 0.34;
+      bodyTiltZ = Math.sin(beat) * 0.22;
+      bodyTiltY = Math.sin(beat * 0.5) * 0.48;
+      bodyTiltX = -0.06 + Math.sin(beat * 2) * 0.08;
+      rArmX = -2.45 + Math.sin(beat) * 0.85;
+      lArmX = -2.45 - Math.sin(beat) * 0.85;
+      rArmZ = 0.28 + Math.sin(beat) * 0.42;
+      lArmZ = -0.28 - Math.sin(beat) * 0.42;
+      lLegX = Math.sin(beat) * 0.52;
+      rLegX = -Math.sin(beat) * 0.52;
+      batRotX = 0.35 + Math.sin(beat) * 0.4;
+      batRotZ = Math.sin(beat * 0.5) * 0.35;
+    } else if (role === 'batsman') {
       // Athletic ready stance
       bodyTiltX = 0.13;
       bodyTiltY = -0.1;

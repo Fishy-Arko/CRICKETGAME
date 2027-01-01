@@ -1839,42 +1839,51 @@ function finalizeMatch(match, afterSuperOver = false) {
   for (const inn of [inn1, inn2]) {
     const batTeam = match.players[inn.battingIdx];
     const bowlTeam = match.players[inn.bowlingIdx];
-    inn.battingStats.forEach((b) => {
-      if (b.didBat) {
-        const card = batTeam.squad[b.slot] || {};
-        candidates.push({
-          name: b.name,
-          gender: card.gender || 'M',
-          teamName: batTeam.name,
-          role: card.role || 'Batsman',
-          rarity: card.rarity || 'Common',
-          isGodarko: Boolean(card.isGodarko),
-          isShreyanLegend: Boolean(card.isShreyanLegend),
-          avatarConfig: card.avatarConfig || {},
-          score: b.runs * 1.4 + b.sixes * 6 + b.fours * 3,
-          stat: `${b.runs} (${b.balls})${b.sixes ? ` • ${b.sixes}x6` : ''}`,
-          headline: `${b.runs} Runs off ${b.balls} Balls`,
-        });
-      }
-    });
-    inn.bowlingStats.forEach((bw) => {
-      if (bw.balls > 0) {
-        const card = bowlTeam.squad[bw.slot] || {};
-        candidates.push({
-          name: bw.name,
-          gender: card.gender || 'M',
-          teamName: bowlTeam.name,
-          role: card.role || 'Bowler',
-          rarity: card.rarity || 'Common',
-          isGodarko: Boolean(card.isGodarko),
-          isShreyanLegend: Boolean(card.isShreyanLegend),
-          avatarConfig: card.avatarConfig || {},
-          score: bw.wickets * 24 + bw.dots * 2 - bw.runsConceded * 0.4,
-          stat: `${bw.wickets}/${bw.runsConceded}`,
-          headline: `${bw.wickets} Wicket${bw.wickets === 1 ? '' : 's'} for ${bw.runsConceded}`,
-        });
-      }
-    });
+    const batWonTeam = winnerSlot === null || inn.battingIdx === winnerSlot;
+    const bowlWonTeam = winnerSlot === null || inn.bowlingIdx === winnerSlot;
+
+    if (batWonTeam) {
+      inn.battingStats.forEach((b) => {
+        if (b.didBat) {
+          const card = batTeam.squad[b.slot] || {};
+          candidates.push({
+            name: b.name,
+            teamSlot: inn.battingIdx,
+            gender: card.gender || 'M',
+            teamName: batTeam.name,
+            role: card.role || 'Batsman',
+            rarity: card.rarity || 'Common',
+            isGodarko: Boolean(card.isGodarko),
+            isShreyanLegend: Boolean(card.isShreyanLegend),
+            avatarConfig: card.avatarConfig || {},
+            score: b.runs * 1.4 + b.sixes * 6 + b.fours * 3,
+            stat: `${b.runs} (${b.balls})${b.sixes ? ` • ${b.sixes}x6` : ''}`,
+            headline: `${b.runs} Runs off ${b.balls} Balls`,
+          });
+        }
+      });
+    }
+    if (bowlWonTeam) {
+      inn.bowlingStats.forEach((bw) => {
+        if (bw.balls > 0) {
+          const card = bowlTeam.squad[bw.slot] || {};
+          candidates.push({
+            name: bw.name,
+            teamSlot: inn.bowlingIdx,
+            gender: card.gender || 'M',
+            teamName: bowlTeam.name,
+            role: card.role || 'Bowler',
+            rarity: card.rarity || 'Common',
+            isGodarko: Boolean(card.isGodarko),
+            isShreyanLegend: Boolean(card.isShreyanLegend),
+            avatarConfig: card.avatarConfig || {},
+            score: bw.wickets * 24 + bw.dots * 2 - bw.runsConceded * 0.4,
+            stat: `${bw.wickets}/${bw.runsConceded}`,
+            headline: `${bw.wickets} Wicket${bw.wickets === 1 ? '' : 's'} for ${bw.runsConceded}`,
+          });
+        }
+      });
+    }
   }
   candidates.sort((a, b) => b.score - a.score);
   const mvp = candidates[0] || {
