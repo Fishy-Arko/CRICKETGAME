@@ -148,9 +148,9 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
   }
 
   return unique.slice(0, 11).map((src, i) => {
-    const batting = clamp(src.batting ?? 68, 25, 99);
-    const bowling = clamp(src.bowling ?? 62, 25, 99);
-    const fielding = clamp(src.fielding ?? 65, 25, 99);
+    const batting = clamp(src.batting ?? 68, 25, 100);
+    const bowling = clamp(src.bowling ?? 62, 25, 100);
+    const fielding = clamp(src.fielding ?? 65, 25, 100);
     const isGod = Boolean(src.isGodarko);
     const isShreyan = Boolean(src.isShreyanLegend);
     const isCaptain = Boolean(captainId && src.id === captainId);
@@ -158,9 +158,9 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
     const formRoll = Math.random();
     const form = isGod ? 'steady' : formRoll < 0.22 ? 'hot' : formRoll > 0.88 ? 'cold' : 'steady';
     const formDelta = form === 'hot' ? 4 : form === 'cold' ? -3 : 0;
-    const adjBat = clamp(batting + formDelta, 25, 99);
-    const adjBowl = clamp(bowling + formDelta, 25, 99);
-    const sigPowerUp = getSignaturePowerUp({ ...src, overall: clamp(Math.round((adjBat + adjBowl + fielding) / 3), 25, 99), isGodarko: isGod, isShreyanLegend: isShreyan });
+    const adjBat = clamp(batting + formDelta, 25, 100);
+    const adjBowl = clamp(bowling + formDelta, 25, 100);
+    const sigPowerUp = getSignaturePowerUp({ ...src, overall: clamp(Math.round((adjBat + adjBowl + fielding) / 3), 25, 100), isGodarko: isGod, isShreyanLegend: isShreyan });
     return {
       id: `${src.id}_s${i}`,
       cardId: src.id,
@@ -170,14 +170,14 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
       nickname: src.nickname || '',
       teamOwner: baseName,
       role: src.role || 'All-Rounder',
-      bowlingStyle: isGod || isShreyan ? 'all' : (src.bowlingStyle === 'spin' ? 'spin' : 'pace'),
+      bowlingStyle: isGod || isShreyan || src.bowlingStyle === 'all' ? 'all' : (src.bowlingStyle === 'spin' ? 'spin' : 'pace'),
       rarity: src.rarity || 'Common',
       batting: adjBat,
       bowling: adjBowl,
       fielding,
       form,
       isCaptain,
-      overall: clamp(Math.round((adjBat + adjBowl + fielding) / 3), 25, 99),
+      overall: clamp(Math.round((adjBat + adjBowl + fielding) / 3), 25, 100),
       specialAbility: sigPowerUp.name,
       signaturePowerUpId: sigPowerUp.id,
       signaturePowerUp: sigPowerUp,

@@ -45,10 +45,10 @@ class RoomManager {
       const level = Math.max(1, Math.min(MAX_CARD_LEVEL, Number(cardLevels[card.id] || 1)));
       if (level <= 1 || card.isGodarko) return { ...card, level };
       const bonus = (level - 1) * 2;
-      const batting = Math.min(98, card.batting + bonus);
-      const bowling = Math.min(98, card.bowling + bonus);
-      const fielding = Math.min(98, card.fielding + bonus);
-      return { ...card, level, batting, bowling, fielding, overall: Math.round((batting + bowling + fielding) / 3) };
+      const batting = Math.max(card.batting, Math.min(100, card.batting + bonus));
+      const bowling = Math.max(card.bowling, Math.min(100, card.bowling + bonus));
+      const fielding = Math.max(card.fielding, Math.min(100, card.fielding + bonus));
+      return { ...card, level, batting, bowling, fielding, overall: Math.max(card.overall, Math.round((batting + bowling + fielding) / 3)) };
     });
     const cardMap = new Map(allCards.map((c) => [c.id, c]));
 

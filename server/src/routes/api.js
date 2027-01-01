@@ -71,10 +71,10 @@ function enforceUniquePlayerGroups(teamIds, allCards) {
 function applyCardLevelBoost(card, cardLevels = {}) {
   const level = Math.max(1, Math.min(MAX_CARD_LEVEL, Number(cardLevels?.[card.id] || 1)));
   const bonus = level <= 1 || card.isGodarko ? 0 : (level - 1) * 2;
-  const batting = card.isGodarko ? card.batting : Math.min(98, card.batting + bonus);
-  const bowling = card.isGodarko ? card.bowling : Math.min(98, card.bowling + bonus);
-  const fielding = card.isGodarko ? card.fielding : Math.min(98, card.fielding + bonus);
-  const overall = card.isGodarko ? card.overall : Math.round((batting + bowling + fielding) / 3);
+  const batting = card.isGodarko ? card.batting : Math.max(card.batting, Math.min(100, card.batting + bonus));
+  const bowling = card.isGodarko ? card.bowling : Math.max(card.bowling, Math.min(100, card.bowling + bonus));
+  const fielding = card.isGodarko ? card.fielding : Math.max(card.fielding, Math.min(100, card.fielding + bonus));
+  const overall = card.isGodarko ? card.overall : Math.max(card.overall, Math.round((batting + bowling + fielding) / 3));
   const sigPowerUp = getSignaturePowerUp({ ...card, overall });
   return {
     ...card,

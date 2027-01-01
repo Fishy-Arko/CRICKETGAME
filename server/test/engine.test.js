@@ -286,15 +286,35 @@ test('EVERY player (15 boys + 6 girls) has a Rare AND Legendary card, Shreyan Pa
     assert.ok(hasLegend, `${p.name} is missing a Legendary card`);
   }
 
-  // All non-Shreyan Legendary cards are priced high (3400+) and strictly below Shreyan's 99 OVR
-  const otherLegends = BASE_PLAYER_CARDS.filter((c) => c.rarity === 'Legendary' && !c.isGodarko && !c.isShreyanLegend);
+  // All non-Shreyan / non-Rishika Legendary cards are priced high (3400+) and strictly below Shreyan's 99 OVR
+  const otherLegends = BASE_PLAYER_CARDS.filter((c) => c.rarity === 'Legendary' && !c.isGodarko && !c.isShreyanLegend && !c.isRishikaLegend);
   assert.equal(otherLegends.length, 20);
   for (const leg of otherLegends) {
     assert.ok(leg.shopPrice >= 3400, `${leg.name} shop price (${leg.shopPrice}) should be higher tier`);
     assert.ok(leg.overall < shreyan.overall, `${leg.name} (${leg.overall}) must not exceed Shreyan (99)`);
   }
 
-  // Starter login picker stays strictly at the 4 original starter Legends (not giving away 99 Shreyan!)
+  // Rishika girl cards: BOTH Rare and Legendary (100 OVR — #1 best Chalk Coin card!)
+  const rishikaRare = BASE_PLAYER_CARDS.find((c) => c.id === 'card_rishika_rare');
+  const rishikaLegend = BASE_PLAYER_CARDS.find((c) => c.id === 'card_rishika_legend');
+  assert.ok(rishikaRare && rishikaLegend, 'Rishika Rare & Legendary cards must exist');
+  assert.equal(rishikaRare.gender, 'F');
+  assert.equal(rishikaLegend.gender, 'F');
+  assert.equal(rishikaRare.playerGroup, 'rishika');
+  assert.equal(rishikaLegend.playerGroup, 'rishika');
+  assert.equal(rishikaRare.rarity, 'Rare');
+  assert.equal(rishikaLegend.rarity, 'Legendary');
+  assert.equal(rishikaLegend.overall, 100);
+  assert.equal(rishikaLegend.bowlingStyle, 'all');
+  assert.equal(rishikaLegend.isStarterPickerEligible, false);
+  const allCoinCards = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && c.shopPrice > 0);
+  const maxCoinOvr = Math.max(...allCoinCards.map((c) => c.overall));
+  const maxCoinPrice = Math.max(...allCoinCards.map((c) => c.shopPrice));
+  assert.equal(rishikaLegend.overall, maxCoinOvr, 'Rishika Legendary must be highest-rated Chalk Coin card');
+  assert.ok(rishikaLegend.overall > shreyan.overall, 'Rishika Legendary must exceed Shreyan (99)');
+  assert.equal(rishikaLegend.shopPrice, maxCoinPrice, 'Rishika Legendary should have top Chalk Coin price');
+
+  // Starter login picker stays strictly at the 4 original starter Legends (not giving away 99 Shreyan or 100 Rishika!)
   const pickerOptions = BASE_PLAYER_CARDS.filter((c) => c.isStarterPickerEligible);
   assert.equal(pickerOptions.length, 4);
 });

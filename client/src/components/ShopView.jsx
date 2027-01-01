@@ -106,7 +106,7 @@ export function ShopView({
   const coinLegends = cards
     .filter((c) => !c.isGodarko && c.rarity === 'Legendary' && c.shopPrice > 0)
     .filter((c) => matchesFilter(c, ownedCards.has(c.id) || (c.isShreyanLegend && profile?.shreyanUnlocked)))
-    .sort((a, b) => (b.isShreyanLegend ? 1 : 0) - (a.isShreyanLegend ? 1 : 0) || b.overall - a.overall);
+    .sort((a, b) => b.overall - a.overall || (b.isShreyanLegend ? 1 : 0) - (a.isShreyanLegend ? 1 : 0));
   const rareCards = cards
     .filter((c) => c.isRareVariant && c.shopPrice > 0)
     .filter((c) => matchesFilter(c, ownedCards.has(c.id)))

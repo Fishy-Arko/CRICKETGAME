@@ -19,12 +19,15 @@ export function PlayerCard({
 }) {
   const isGod = Boolean(card.isGodarko);
   const isShreyan = Boolean(card.isShreyanLegend);
+  const isRishika = Boolean(card.isRishikaLegend || card.id === 'card_rishika_legend');
   const rarityStyle = RARITY_COLORS[card.rarity] || RARITY_COLORS.Common;
   const rarityBg = isGod
     ? 'godarko-foil border-yellow-300 shadow-[0_0_28px_rgba(250,204,21,0.45)]'
-    : isShreyan
-      ? 'bg-gradient-to-br from-emerald-800 via-teal-900 to-amber-700 border-emerald-300 shadow-[0_0_26px_rgba(52,211,153,0.45)]'
-      : `card-rarity-${card.rarity.toLowerCase()} ${rarityStyle.border} ${rarityStyle.glow}`;
+    : isRishika
+      ? 'bg-gradient-to-br from-fuchsia-700 via-rose-700 to-amber-500 border-yellow-200 shadow-[0_0_28px_rgba(244,114,182,0.55)]'
+      : isShreyan
+        ? 'bg-gradient-to-br from-emerald-800 via-teal-900 to-amber-700 border-emerald-300 shadow-[0_0_26px_rgba(52,211,153,0.45)]'
+        : `card-rarity-${card.rarity.toLowerCase()} ${rarityStyle.border} ${rarityStyle.glow}`;
 
   return (
     <div
@@ -70,13 +73,13 @@ export function PlayerCard({
             {card.role}
           </span>
           <span className={`rounded px-1.5 py-0.5 text-[8px] font-black uppercase ${
-            isGod
+            isGod || card.bowlingStyle === 'all'
               ? 'bg-yellow-300/90 text-purple-950'
               : card.bowlingStyle === 'spin'
                 ? 'bg-purple-500/35 text-purple-200'
                 : 'bg-orange-500/35 text-orange-200'
           }`}>
-            {isGod ? 'ALL' : card.bowlingStyle === 'spin' ? 'SPIN' : 'PACE'}
+            {isGod || card.bowlingStyle === 'all' ? 'ALL' : card.bowlingStyle === 'spin' ? 'SPIN' : 'PACE'}
           </span>
         </div>
       </div>
