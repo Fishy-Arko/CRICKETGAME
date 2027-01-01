@@ -20,14 +20,17 @@ export function PlayerCard({
   const isGod = Boolean(card.isGodarko);
   const isShreyan = Boolean(card.isShreyanLegend);
   const isRishika = Boolean(card.isRishikaLegend || card.id === 'card_rishika_legend');
+  const isNewYear = Boolean(card.isNewYearEdition);
   const rarityStyle = RARITY_COLORS[card.rarity] || RARITY_COLORS.Common;
   const rarityBg = isGod
     ? 'godarko-foil border-yellow-300 shadow-[0_0_28px_rgba(250,204,21,0.45)]'
     : isRishika
       ? 'bg-gradient-to-br from-fuchsia-700 via-rose-700 to-amber-500 border-yellow-200 shadow-[0_0_28px_rgba(244,114,182,0.55)]'
-      : isShreyan
-        ? 'bg-gradient-to-br from-emerald-800 via-teal-900 to-amber-700 border-emerald-300 shadow-[0_0_26px_rgba(52,211,153,0.45)]'
-        : `card-rarity-${card.rarity.toLowerCase()} ${rarityStyle.border} ${rarityStyle.glow}`;
+      : isNewYear
+        ? 'bg-gradient-to-br from-slate-950 via-indigo-950 to-amber-700 border-yellow-300 shadow-[0_0_26px_rgba(253,224,71,0.45)]'
+        : isShreyan
+          ? 'bg-gradient-to-br from-emerald-800 via-teal-900 to-amber-700 border-emerald-300 shadow-[0_0_26px_rgba(52,211,153,0.45)]'
+          : `card-rarity-${card.rarity.toLowerCase()} ${rarityStyle.border} ${rarityStyle.glow}`;
 
   return (
     <div
@@ -64,10 +67,10 @@ export function PlayerCard({
 
         <div className="flex min-w-0 flex-1 flex-col items-end gap-0.5">
           <span className={`inline-flex max-w-full items-center gap-0.5 truncate rounded-full px-1.5 py-0.5 text-[8.5px] font-bold uppercase tracking-wide ${
-            isGod ? 'bg-yellow-300 text-purple-950' : rarityStyle.badge
+            isGod || isNewYear ? 'bg-yellow-300 text-indigo-950' : rarityStyle.badge
           }`}>
-            {isGod && <Crown className="h-2.5 w-2.5 shrink-0" />}
-            <span className="truncate">{card.rarity}</span>
+            {(isGod || isNewYear) && <Sparkles className="h-2.5 w-2.5 shrink-0" />}
+            <span className="truncate">{isNewYear ? "NY '27" : card.rarity}</span>
           </span>
           <span className="max-w-full truncate text-[9px] font-semibold uppercase tracking-wide text-slate-200/80">
             {card.role}

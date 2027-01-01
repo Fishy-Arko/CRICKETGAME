@@ -290,12 +290,35 @@ test('EVERY player (15 boys + 6 girls) has a Rare AND Legendary card, Shreyan Pa
     assert.ok(hasLegend, `${p.name} is missing a Legendary card`);
   }
 
-  // All non-Shreyan / non-Rishika Legendary cards are priced high (3400+) and strictly below Shreyan's 99 OVR
-  const otherLegends = BASE_PLAYER_CARDS.filter((c) => c.rarity === 'Legendary' && !c.isGodarko && !c.isShreyanLegend && !c.isRishikaLegend);
+  // All non-Shreyan / non-Rishika / non-NewYear Legendary cards are priced high (3400+) and strictly below Shreyan's 99 OVR
+  const otherLegends = BASE_PLAYER_CARDS.filter((c) => c.rarity === 'Legendary' && !c.isGodarko && !c.isShreyanLegend && !c.isRishikaLegend && !c.isNewYearEdition);
   assert.equal(otherLegends.length, 20);
   for (const leg of otherLegends) {
     assert.ok(leg.shopPrice >= 3400, `${leg.name} shop price (${leg.shopPrice}) should be higher tier`);
     assert.ok(leg.overall < shreyan.overall, `${leg.name} (${leg.overall}) must not exceed Shreyan (99)`);
+  }
+
+  // Happy New Year 2027 Edition: specialists rated 90–95 OVR, elite FLD, pure Batters OR Pacers/Spinners!
+  const nyCards = BASE_PLAYER_CARDS.filter((c) => c.isNewYearEdition);
+  assert.equal(nyCards.length, 8, 'Expected 8 Happy New Year 2027 Edition cards');
+  const nyBatters = nyCards.filter((c) => c.role === 'Batsman');
+  const nyBowlers = nyCards.filter((c) => c.role === 'Bowler');
+  const nyPacers = nyBowlers.filter((c) => c.bowlingStyle === 'pace');
+  const nySpinners = nyBowlers.filter((c) => c.bowlingStyle === 'spin');
+  assert.equal(nyBatters.length, 4);
+  assert.equal(nyBowlers.length, 4);
+  assert.equal(nyPacers.length, 2);
+  assert.equal(nySpinners.length, 2);
+  assert.ok(nyCards.some((c) => c.gender === 'F') && nyCards.some((c) => c.gender === 'M'));
+  for (const c of nyCards) {
+    assert.ok(c.overall >= 90 && c.overall <= 95, `${c.name} OVR (${c.overall}) must be 90..95`);
+    assert.ok(c.fielding >= 94, `${c.name} FLD (${c.fielding}) must be strong fielding`);
+    assert.equal(c.isStarterPickerEligible, false);
+    if (c.role === 'Batsman') {
+      assert.ok(c.batting >= 98 && c.batting - c.bowling >= 10, `${c.name} must be a batting specialist`);
+    } else {
+      assert.ok(c.bowling >= 98 && c.bowling - c.batting >= 10, `${c.name} must be a bowling specialist`);
+    }
   }
 
   // Rishika girl cards: BOTH Rare and Legendary (100 OVR — #1 best Chalk Coin card!)

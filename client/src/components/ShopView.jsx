@@ -103,8 +103,12 @@ export function ShopView({
     return `${c.name} ${c.role} ${c.bowlingStyle}`.toLowerCase().includes(q);
   };
 
+  const newYearCards = cards
+    .filter((c) => c.isNewYearEdition && c.shopPrice > 0)
+    .filter((c) => matchesFilter(c, ownedCards.has(c.id)))
+    .sort((a, b) => b.overall - a.overall);
   const coinLegends = cards
-    .filter((c) => !c.isGodarko && c.rarity === 'Legendary' && c.shopPrice > 0)
+    .filter((c) => !c.isGodarko && !c.isNewYearEdition && c.rarity === 'Legendary' && c.shopPrice > 0)
     .filter((c) => matchesFilter(c, ownedCards.has(c.id) || (c.isShreyanLegend && profile?.shreyanUnlocked)))
     .sort((a, b) => b.overall - a.overall || (b.isShreyanLegend ? 1 : 0) - (a.isShreyanLegend ? 1 : 0));
   const rareCards = cards
@@ -411,6 +415,70 @@ export function ShopView({
             Unowned Only
           </label>
         </div>
+
+        {/* ==================== HAPPY NEW YEAR 2027 EDITION ==================== */}
+        {newYearCards.length > 0 && (
+          <section className="space-y-3 rounded-3xl border-2 border-yellow-300/70 bg-gradient-to-br from-slate-950/90 via-indigo-950/85 to-amber-900/55 p-4 shadow-[0_0_36px_rgba(253,224,71,0.2)] sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="inline-flex items-center gap-1 rounded-full border border-yellow-300/60 bg-yellow-300/20 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-[0.2em] text-yellow-200">
+                  <Sparkles className="h-3 w-3" />
+                  Limited Edition • 2027
+                </span>
+                <h3 className="mt-1 font-display text-2xl font-black text-white sm:text-3xl">
+                  Happy New Year Edition
+                </h3>
+                <p className="text-xs text-amber-100/85">
+                  Specialists rated <strong>90–95 OVR</strong> with elite fielding (<strong>94–96 FLD</strong>) — pure <strong>Batters</strong>, <strong>Pace</strong> &amp; <strong>Spin</strong> Bowlers!
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-[10px] font-black uppercase">
+                <span className="rounded-full bg-amber-400/25 px-2.5 py-1 text-amber-200">4 Batters</span>
+                <span className="rounded-full bg-orange-500/25 px-2.5 py-1 text-orange-200">2 Pacers</span>
+                <span className="rounded-full bg-purple-500/25 px-2.5 py-1 text-purple-200">2 Spinners</span>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+              {newYearCards.map((card) => {
+                const owned = ownedCards.has(card.id);
+                return (
+                  <PlayerCard
+                    key={card.id}
+                    card={card}
+                    compact
+                    owned={owned}
+                    actionLabel={
+                      owned
+                        ? 'Owned ✓'
+                        : chalkDust >= 100 && onRedeemDust
+                          ? 'Craft (100 Dust)'
+                          : profile?.infiniteCoins
+                            ? 'Claim Free (∞)'
+                            : `Buy (${card.shopPrice} Coins)`
+                    }
+                    onAction={
+                      owned
+                        ? undefined
+                        : async () => {
+                            try {
+                              if (chalkDust >= 100 && onRedeemDust) {
+                                await onRedeemDust(card.id);
+                                showToast(`Crafted NY '27 ${card.name}!`, 'godarko');
+                              } else {
+                                await onBuyCard?.(card.id);
+                                showToast(`Unlocked NY '27 ${card.name}! Added to your XI!`, 'godarko');
+                              }
+                            } catch (err) {
+                              showToast(err.message, 'error');
+                            }
+                          }
+                    }
+                  />
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* ==================== COIN-EARNABLE LEGENDARY STARS ==================== */}
         {coinLegends.length > 0 && (
