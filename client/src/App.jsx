@@ -2346,7 +2346,7 @@ export default function App() {
         ) && (
           <MarvelPopupModal
             cards={cards}
-            onPreviewHero={(card) => {
+            onPreviewHero={(card, side = null) => {
               if (!card) {
                 setIsAdminPreviewing(false);
                 setPreviewEvent({ id: `clr_${Date.now()}`, kind: 'clear' });
@@ -2355,8 +2355,8 @@ export default function App() {
               }
               setIsAdminPreviewing(true);
               setAnimEvent(null);
-              const side = card.role === 'Bowler' ? 'bowl' : 'bat';
-              setPreviewEvent({ id: `mvp_${card.id}_${Date.now()}`, kind: 'marvel', theme: card.marvelTheme, side });
+              const targetSide = side || (card.role === 'Bowler' ? 'bowl' : 'bat');
+              setPreviewEvent({ id: `mvp_${card.id}_${targetSide}_${Date.now()}`, kind: 'marvel', theme: card.marvelTheme, side: targetSide });
               if (card.marvelTheme === 'hulk') soundEngine.wicketShatter();
               else soundEngine.milestoneFanfare();
             }}

@@ -20,6 +20,7 @@ const PREVIEW_BG = {
  */
 export function MarvelPopupModal({ cards = [], onCheckItOut, onPreviewHero, onClose }) {
   const [showAll, setShowAll] = useState(false);
+  const [previewSide, setPreviewSide] = useState('bat'); // 'bat' | 'bowl'
   const [previewingCard, setPreviewingCard] = useState(null);
 
   const allMarvelCards = cards
@@ -36,9 +37,11 @@ export function MarvelPopupModal({ cards = [], onCheckItOut, onPreviewHero, onCl
 
   const shownCards = showAll ? allMarvelCards : allMarvelCards.slice(0, 4);
 
-  const handleWatch = (card) => {
+  const handleWatch = (card, sideOverride = null) => {
+    const side = sideOverride || previewSide;
+    setPreviewSide(side);
     setPreviewingCard(card);
-    onPreviewHero?.(card);
+    onPreviewHero?.(card, side);
   };
 
   const handleBackToPopup = () => {
@@ -50,7 +53,7 @@ export function MarvelPopupModal({ cards = [], onCheckItOut, onPreviewHero, onCl
     if (!allMarvelCards.length || !previewingCard) return;
     const idx = allMarvelCards.findIndex((c) => c.id === previewingCard.id);
     const next = allMarvelCards[(idx + 1) % allMarvelCards.length];
-    handleWatch(next);
+    handleWatch(next, previewSide);
   };
 
   // Floating minimal bar while the blackout spotlight animation plays live on the 3D pitch!
@@ -60,15 +63,29 @@ export function MarvelPopupModal({ cards = [], onCheckItOut, onPreviewHero, onCl
         <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-red-400/80 bg-slate-950/92 px-4 py-2.5 shadow-[0_0_40px_rgba(239,68,68,0.5)]">
           <div className="text-left">
             <div className="text-[9px] font-black uppercase tracking-widest text-red-300">
-              Marvel Entrance Spotlight
+              {previewSide === 'bowl' ? 'Bowling Entry Spotlight' : 'Batting Entry Spotlight'}
             </div>
             <div className="font-display text-sm font-black text-white">
               {previewingCard.name}
             </div>
           </div>
+          <div className="flex items-center gap-0.5 rounded-xl bg-black/55 p-0.5 text-[10px] font-black uppercase">
+            {['bat', 'bowl'].map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => handleWatch(previewingCard, s)}
+                className={`rounded-lg px-2.5 py-1 transition ${
+                  previewSide === s ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {s === 'bat' ? 'Bat' : 'Bowl'}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
-            onClick={() => handleWatch(previewingCard)}
+            onClick={() => handleWatch(previewingCard, previewSide)}
             className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 transition hover:brightness-110 active:scale-95"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -144,8 +161,29 @@ export function MarvelPopupModal({ cards = [], onCheckItOut, onPreviewHero, onCl
             Cards Are Here!
           </h2>
           <p className="mx-auto mt-1 max-w-sm text-xs font-medium leading-relaxed text-slate-100/90">
-            Tap any hero card below to watch their <strong className="text-yellow-300">spotlight 3D entrance animation</strong> live! Rated <strong className="text-yellow-300">92–95 OVR</strong>.
+            All 8 heroes get <strong className="text-yellow-300">Batting &amp; Bowling</strong> spotlight entries! Pick a mode &amp; tap any card below.
           </p>
+
+          {/* Batting / Bowling Animation Toggle */}
+          <div className="mx-auto mt-2.5 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/45 p-1 text-[10px] font-black uppercase tracking-wider">
+            {[
+              { id: 'bat', label: 'Batting Entry' },
+              { id: 'bowl', label: 'Bowling Entry' },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setPreviewSide(opt.id)}
+                className={`rounded-full px-3 py-1 transition ${
+                  previewSide === opt.id
+                    ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
 
           {/* Hero preview cards (clickable to watch entrance animations!) */}
           {shownCards.length > 0 && (
@@ -166,7 +204,7 @@ export function MarvelPopupModal({ cards = [], onCheckItOut, onPreviewHero, onCl
                   </div>
                   <div className="mt-1 inline-flex items-center gap-0.5 rounded-full bg-black/50 px-1.5 py-0.5 text-[8px] font-black uppercase text-yellow-200">
                     <Play className="h-2.5 w-2.5 fill-current" />
-                    Watch
+                    {previewSide === 'bowl' ? 'Bowl' : 'Bat'}
                   </div>
                 </button>
               ))}
