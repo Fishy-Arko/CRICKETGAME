@@ -290,12 +290,28 @@ test('EVERY player (15 boys + 6 girls) has a Rare AND Legendary card, Shreyan Pa
     assert.ok(hasLegend, `${p.name} is missing a Legendary card`);
   }
 
-  // All non-Shreyan / non-Rishika / non-NewYear Legendary cards are priced high (3400+) and strictly below Shreyan's 99 OVR
-  const otherLegends = BASE_PLAYER_CARDS.filter((c) => c.rarity === 'Legendary' && !c.isGodarko && !c.isShreyanLegend && !c.isRishikaLegend && !c.isNewYearEdition);
+  // All non-Shreyan / non-Rishika / non-NewYear / non-Marvel Legendary cards are priced high (3400+) and strictly below Shreyan's 99 OVR
+  const otherLegends = BASE_PLAYER_CARDS.filter((c) => c.rarity === 'Legendary' && !c.isGodarko && !c.isShreyanLegend && !c.isRishikaLegend && !c.isNewYearEdition && !c.isMarvelEdition);
   assert.equal(otherLegends.length, 20);
   for (const leg of otherLegends) {
     assert.ok(leg.shopPrice >= 3400, `${leg.name} shop price (${leg.shopPrice}) should be higher tier`);
     assert.ok(leg.overall < shreyan.overall, `${leg.name} (${leg.overall}) must not exceed Shreyan (99)`);
+  }
+
+  // Marvel Edition: 8 hero specialists rated 92–95 OVR, each pure Bat or Bowl with custom hero theme!
+  const marvelCards = BASE_PLAYER_CARDS.filter((c) => c.isMarvelEdition);
+  assert.equal(marvelCards.length, 8, 'Expected 8 Marvel Edition cards');
+  assert.equal(marvelCards.filter((c) => c.role === 'Batsman').length, 4);
+  assert.equal(marvelCards.filter((c) => c.role === 'Bowler').length, 4);
+  assert.ok(marvelCards.some((c) => c.name === 'SPIDER WOMAN ANUSHKA' && c.marvelTheme === 'spider'));
+  for (const mc of marvelCards) {
+    assert.ok(mc.overall >= 92 && mc.overall <= 95, `${mc.name} overall ${mc.overall} must be 92–95`);
+    assert.ok(mc.marvelTheme, `${mc.name} must define marvelTheme`);
+    if (mc.role === 'Batsman') {
+      assert.ok(mc.batting >= 98 && mc.bowling <= 55, `${mc.name} should be a pure batting specialist`);
+    } else {
+      assert.ok(mc.bowling >= 98 && mc.batting <= 55, `${mc.name} should be a pure bowling specialist`);
+    }
   }
 
   // Happy New Year 2027 Edition: specialists rated 90–95 OVR, elite FLD, pure Batters OR Pacers/Spinners!
@@ -937,12 +953,20 @@ test('Shot direction selection (Off / Straight / Leg) replaces delivery guessing
   assert.equal(bOff.shotDirection, 'off');
   assert.equal(bOff.directionQuality, 'sweet');
   assert.ok(bOff.shotAngle >= 135 && bOff.shotAngle <= 225, `Expected off angle 135..225, got ${bOff.shotAngle}`);
+  if (m.innings[0].needsNextBatter) {
+    const nextSlot = m.innings[0].battingStats.find((b) => !b.out && !b.didBat)?.slot;
+    selectNextBatter(m, 0, nextSlot);
+  }
 
   // Straight vs Yorker -> sweet spot + angle in 62..118 (Down pitch)
   const bStr = resolveDelivery(m, { delivery: 'Yorker' }, { shot: 'Double', shotDirection: 'straight', timing: 0.5 });
   assert.equal(bStr.shotDirection, 'straight');
   assert.equal(bStr.directionQuality, 'sweet');
   assert.ok(bStr.shotAngle >= 62 && bStr.shotAngle <= 118, `Expected straight angle 62..118, got ${bStr.shotAngle}`);
+  if (m.innings[0].needsNextBatter) {
+    const nextSlot = m.innings[0].battingStats.find((b) => !b.out && !b.didBat)?.slot;
+    selectNextBatter(m, 0, nextSlot);
+  }
 
   // Leg Side vs Outswing -> mismatch + angle on Door side (315..360 or 0..45)
   const bLeg = resolveDelivery(m, { delivery: 'Outswing' }, { shot: 'Single', shotDirection: 'leg', timing: 0.5 });

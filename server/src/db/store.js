@@ -811,12 +811,12 @@ class DataStore {
       if (Boolean(raw.shreyanUnlocked ?? raw.shreyan_unlocked)) idSet.add('card_shreyan_legend');
       const allOwned = [...idSet].map((cid) => cardById.get(cid)).filter(Boolean);
       const unlockedSpecials = allOwned
-        .filter((c) => c.isGodarko || c.isShreyanLegend || c.isRishikaLegend || c.isNewYearEdition || c.rarity === 'Legendary' || c.isRareVariant)
+        .filter((c) => c.isGodarko || c.isShreyanLegend || c.isRishikaLegend || c.isMarvelEdition || c.isNewYearEdition || c.rarity === 'Legendary' || c.isRareVariant)
         .sort((a, b) => (b.overall || 0) - (a.overall || 0))
         .map((c) => ({
           id: c.id,
           name: c.name,
-          rarity: c.isNewYearEdition ? "NY '27" : c.rarity,
+          rarity: c.isMarvelEdition ? 'MARVEL' : c.isNewYearEdition ? "NY '27" : c.rarity,
           overall: c.overall,
           isGodarko: Boolean(c.isGodarko),
         }));

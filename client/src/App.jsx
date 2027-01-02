@@ -30,6 +30,7 @@ import { PackOpenModal } from './components/PackOpenModal.jsx';
 import { HowToPlayModal } from './components/HowToPlayModal.jsx';
 import { PowerUpBanner } from './components/PowerUpBanner.jsx';
 import { RotateOverlay } from './components/RotateOverlay.jsx';
+import { MarvelPopupModal } from './components/MarvelPopupModal.jsx';
 import { NewYearPopupModal } from './components/NewYearPopupModal.jsx';
 import { ReviewModal } from './components/ReviewModal.jsx';
 import { ReviewPopupModal } from './components/ReviewPopupModal.jsx';
@@ -54,6 +55,7 @@ export default function App() {
     () => localStorage.getItem('arko_starter_legend_claimed_v1') === '1'
   );
   const [starterDismissed, setStarterDismissed] = useState(false);
+  const [marvelPopupSeen, setMarvelPopupSeen] = useState(false);
   const [nyPopupSeen, setNyPopupSeen] = useState(false);
   const [reviewPopupSeen, setReviewPopupSeen] = useState(false);
   const [lowGraphics, setLowGraphics] = useState(() => {
@@ -2249,9 +2251,34 @@ export default function App() {
         />
       )}
 
+      {/* Marvel Edition Announcement Popup (shows first every time the website is opened!) */}
+      {!showIntro &&
+        screen === 'home' &&
+        !marvelPopupSeen &&
+        cards.some((c) => c.isMarvelEdition) &&
+        !(
+          profile &&
+          !profile.starterLegendClaimed &&
+          !starterClaimedLocal &&
+          !starterDismissed &&
+          (profile.matchesPlayed || 0) === 0
+        ) && (
+          <MarvelPopupModal
+            cards={cards}
+            onCheckItOut={() => {
+              setMarvelPopupSeen(true);
+              setNyPopupSeen(true);
+              soundEngine.click();
+              navigateTo('shop');
+            }}
+            onClose={() => setMarvelPopupSeen(true)}
+          />
+        )}
+
       {/* Happy New Year 2027 Edition Announcement Popup (shows every time the website is opened!) */}
       {!showIntro &&
         screen === 'home' &&
+        marvelPopupSeen &&
         !nyPopupSeen &&
         cards.some((c) => c.isNewYearEdition) &&
         !(
