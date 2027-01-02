@@ -734,6 +734,27 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
 
   const lastMarvelPreviewIdRef = useRef(null);
   const [previewDance, setPreviewDance] = useState(false);
+  const [victoryDanceReady, setVictoryDanceReady] = useState(false);
+
+  // Wait for the winning shot or winning bowl animation to finish BEFORE starting the victory dance!
+  useEffect(() => {
+    setVictoryDanceReady(false);
+  }, [match?.matchId]);
+
+  useEffect(() => {
+    if (match?.status !== 'completed') {
+      setVictoryDanceReady(false);
+      return;
+    }
+    if (match?.result?.reason === 'forfeit') {
+      setVictoryDanceReady(true);
+      return;
+    }
+    // If no ball animation is running (e.g., opened an already-finished match), allow dancing immediately
+    if (!animEvent && phaseRef.current === 'idle') {
+      setVictoryDanceReady(true);
+    }
+  }, [match?.status, match?.result?.reason, animEvent]);
 
   useEffect(() => {
     if (!previewEvent?.id || previewEvent.id === lastMarvelPreviewIdRef.current) return;
@@ -796,6 +817,7 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
       clearTimeout(marvelBowlDelayRef.current);
       marvelBowlDelayRef.current = null;
     }
+    setVictoryDanceReady(false);
     if (strikerGroupRef.current) strikerGroupRef.current.scale.setScalar(1);
     if (bowlerGroupRef.current) bowlerGroupRef.current.scale.setScalar(1);
     setMarvelBatFx((prev) => (prev.active ? { theme: null, active: false } : prev));
@@ -1266,6 +1288,9 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
 
       if (tOut > (activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL' ? 3.2 : 2.4)) {
         phaseRef.current = 'idle';
+        if (match?.status === 'completed') {
+          setVictoryDanceReady(true);
+        }
         setBowlerState('idle');
         setBatterState('idle');
         setNonStrikerState('idle');
@@ -1976,13 +2001,13 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
 
       {/* ==================== SIDELINE GIRL CHEERLEADERS (duck when Teacher/Principal arrives!) ==================== */}
       <CheerleaderSquad
-        cheer={crowdCheer || match?.status === 'completed'}
+        cheer={crowdCheer || (match?.status === 'completed' && victoryDanceReady)}
         hide={activeUnexpected === 'TEACHER_SCOLDING' || activeUnexpected === 'PRINCIPAL_PATROL'}
       />
 
       {/* ==================== ACTIVE CRICKETERS ==================== */}
       {(() => {
-        const matchWon = match?.status === 'completed' || previewDance;
+        const matchWon = (match?.status === 'completed' && victoryDanceReady) || previewDance;
         const winSlot = match?.result?.winnerSlot;
         const batDance = matchWon && (winSlot === null || winSlot === sb?.battingTeamSlot);
         const bowlDance = matchWon && (winSlot === null || winSlot === sb?.bowlingTeamSlot);
@@ -2296,7 +2321,7 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
       {!lowGraphics && (
         <VictoryFireworks
           active={
-            match?.status === 'completed' ||
+            (match?.status === 'completed' && victoryDanceReady) ||
             animEvent?.ball?.milestone?.type === 'HUNDRED' ||
             animEvent?.ball?.milestone?.type === 'HATTRICK'
           }

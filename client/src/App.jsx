@@ -199,7 +199,7 @@ export default function App() {
     }
   }, [showQuickToast]);
 
-  const triggerBallFeedback = useCallback((ball) => {
+  const triggerBallFeedback = useCallback((ball, opts = {}) => {
     if (!ball) return;
     const triggerId = `${Date.now()}_${ball.seq}`;
     const banner = ball.chaosEvent?.type === 'WINDOW_BROKEN'
@@ -237,7 +237,8 @@ export default function App() {
     setBannerEvent({ triggerId, ball });
 
     // Hold covering modals & slide bottom controls down so the full 3D animation shines!
-    const holdMs =
+    // On a match-winning ball, hold longer so players watch the winning shot/bowl AND the full victory dance!
+    const baseHoldMs =
       ball.milestone ||
       ball.chaosEvent?.type === 'WINDOW_BROKEN' ||
       ball.chaosEvent?.type === 'CEILING_FAN_HIT' ||
@@ -253,6 +254,7 @@ export default function App() {
               : ball.overEnded || ball.runs >= 4
                 ? 2400
                 : 1800;
+    const holdMs = opts?.isMatchEnd ? Math.max(baseHoldMs, 6400) : baseHoldMs;
 
     setAnimationHold(true);
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
@@ -647,7 +649,7 @@ export default function App() {
       }
       if (!ballKey || lastBallSeqRef.current !== ballKey) {
         if (ballKey) lastBallSeqRef.current = ballKey;
-        triggerBallFeedback(ball);
+        triggerBallFeedback(ball, { isMatchEnd: room?.match?.status === 'completed' });
       }
     };
 
@@ -1375,7 +1377,7 @@ export default function App() {
       const res = await api.playBall(match.matchId, bowlMove, batMove);
       setMatch(res.match);
       if (res.profile) setProfile(res.profile);
-      triggerBallFeedback(res.ball);
+      triggerBallFeedback(res.ball, { isMatchEnd: res.match?.status === 'completed' });
       if (Array.isArray(res.newlyUnlockedBadges) && res.newlyUnlockedBadges.length > 0) {
         const badgeNames = res.newlyUnlockedBadges.map((b) => b.title).join(', ');
         setTimeout(() => {
