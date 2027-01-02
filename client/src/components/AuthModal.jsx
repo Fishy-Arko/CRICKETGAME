@@ -20,6 +20,7 @@ import { api } from '../services/api.js';
  */
 export function AuthModal({ account = null, defaultRealName = '', onSuccess, onLogout, onOpenReview, onClose }) {
   const [mode, setMode] = useState('register'); // 'login' | 'register'
+  const [confirmGuest, setConfirmGuest] = useState(false);
   const [realName, setRealName] = useState(defaultRealName);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -67,7 +68,7 @@ export function AuthModal({ account = null, defaultRealName = '', onSuccess, onL
       <div className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-2 border-cyan-400/60 bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950 p-5 shadow-[0_0_55px_rgba(34,211,238,0.28)] sm:p-6">
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => (!account ? setConfirmGuest(true) : onClose())}
           aria-label="Close account modal"
           className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-slate-200 transition hover:bg-white/20 hover:text-white"
         >
@@ -230,6 +231,45 @@ export function AuthModal({ account = null, defaultRealName = '', onSuccess, onL
                 {busy ? 'Syncing...' : mode === 'register' ? 'Register & Sync Progress' : 'Login & Load Progress'}
               </button>
             </form>
+
+            {/* Guest Play Warning Confirmation Step */}
+            {confirmGuest ? (
+              <div className="mt-4 rounded-2xl border-2 border-amber-400/70 bg-amber-950/45 p-3.5 text-center">
+                <div className="text-xs font-black uppercase tracking-wider text-amber-300">
+                  ⚠ Warning: Play as Guest
+                </div>
+                <p className="mt-1.5 text-xs font-semibold leading-relaxed text-amber-100">
+                  Your data <strong className="text-rose-300">will NOT be saved across devices</strong>! If you switch phones or clear your browser, your cards, coins, ranks &amp; friends may be lost.
+                </p>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="flex-1 rounded-xl bg-amber-400 py-2 text-xs font-black text-slate-950 transition hover:brightness-110"
+                  >
+                    OK, Continue as Guest
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmGuest(false);
+                      setMode('register');
+                    }}
+                    className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20"
+                  >
+                    Register Instead
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmGuest(true)}
+                className="mt-3 w-full rounded-xl border border-white/15 bg-white/5 py-2 text-xs font-bold text-slate-300 transition hover:bg-white/10 hover:text-white"
+              >
+                Continue as Guest
+              </button>
+            )}
 
             {/* Forgot Password -> Ask in Review Section */}
             {mode === 'login' && (

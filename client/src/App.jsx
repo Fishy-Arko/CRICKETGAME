@@ -70,6 +70,8 @@ export default function App() {
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authAccount, setAuthAccount] = useState(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [guestConfirmed, setGuestConfirmed] = useState(false);
   const [guideTab, setGuideTab] = useState(null); // null | 'bat' | 'bowl' | 'tips'
   const [installPromptEvent, setInstallPromptEvent] = useState(null);
   const [cards, setCards] = useState([]);
@@ -338,7 +340,10 @@ export default function App() {
       if (!teamName && data.profile?.displayName && data.profile.displayName !== 'Challenger') {
         setTeamName(data.profile.displayName);
       }
-      api.authStatus().then((ar) => setAuthAccount(ar?.account || null)).catch(() => {});
+      api.authStatus()
+        .then((ar) => setAuthAccount(ar?.account || null))
+        .catch(() => {})
+        .finally(() => setAuthChecked(true));
     } catch (err) {
       console.warn('Could not connect to backend API yet:', err.message);
     } finally {
@@ -2262,7 +2267,8 @@ export default function App() {
         />
       )}
 
-      {showAuthModal && (
+      {/* Mandatory-First Cross-Device Auth Gate (Login / Register / Guest with Warning!) */}
+      {(showAuthModal || (!showIntro && screen === 'home' && authChecked && !authAccount && !guestConfirmed)) && (
         <AuthModal
           account={authAccount}
           defaultRealName={teamName.trim() || ''}
@@ -2277,6 +2283,7 @@ export default function App() {
               getSocket().emit('presence:join', { profileId: res.profile.id });
             }
             if (res?.account) setAuthAccount(res.account);
+            setGuestConfirmed(true);
             setShowAuthModal(false);
             showQuickToast(res?.message || 'Cross-device account synced!');
             refreshProfile();
@@ -2285,15 +2292,20 @@ export default function App() {
             const newGuestId = `plr_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
             switchProfileId(newGuestId);
             setAuthAccount(null);
+            setGuestConfirmed(false);
             setShowAuthModal(false);
             showQuickToast('Switched to a fresh guest profile.');
             refreshProfile();
           }}
           onOpenReview={() => {
+            setGuestConfirmed(true);
             setShowAuthModal(false);
             setShowReviewModal(true);
           }}
-          onClose={() => setShowAuthModal(false)}
+          onClose={() => {
+            setGuestConfirmed(true);
+            setShowAuthModal(false);
+          }}
         />
       )}
 
@@ -2378,9 +2390,11 @@ export default function App() {
         />
       )}
 
-      {/* Marvel Edition Announcement Popup (shows first every time the website is opened!) */}
+      {/* Marvel Edition Announcement Popup (shows first after Auth gate every time the website is opened!) */}
       {!showIntro &&
         screen === 'home' &&
+        (authAccount || guestConfirmed) &&
+        !showAuthModal &&
         !marvelPopupSeen &&
         cards.some((c) => c.isMarvelEdition) &&
         !(
