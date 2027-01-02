@@ -1198,3 +1198,31 @@ test('Player stats & rarity tier materially affect boundary chances and wicket d
   assert.ok(commonVsLeg.Four.out >= evenOdds.Four.out + 10, `Common vs Legend Four OUT% (${commonVsLeg.Four.out}) should be much higher than even (${evenOdds.Four.out})`);
   assert.ok(commonVsLeg.Four.r4 <= evenOdds.Four.r4 - 10, `Common vs Legend Four% (${commonVsLeg.Four.r4}) should drop sharply vs even (${evenOdds.Four.r4})`);
 });
+
+test('Marvel Edition metadata (isMarvelEdition & marvelTheme) is preserved in live match squads and scoreboard', () => {
+  const spiderCard = BASE_PLAYER_CARDS.find((c) => c.id === 'card_marvel_spider_anushka');
+  const ironManCard = BASE_PLAYER_CARDS.find((c) => c.id === 'card_marvel_ironman_prateek');
+  const hulkCard = BASE_PLAYER_CARDS.find((c) => c.id === 'card_marvel_hulk_shiva');
+  const filler = BASE_PLAYER_CARDS.filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isMarvelEdition);
+  assert.ok(spiderCard && ironManCard && hulkCard, 'Marvel Edition cards must exist');
+
+  const m = createMatch({
+    mode: 'local',
+    maxOvers: 2,
+    player1: { name: 'Marvel Bat XI', squad: [ironManCard, hulkCard, ...filler.slice(0, 9)] },
+    player2: { name: 'Marvel Bowl XI', squad: [spiderCard, ...filler.slice(0, 10)] },
+  });
+  performToss(m, 'Heads');
+  m.toss.winnerSlot = 0;
+  applyTossDecision(m, 0, 'BAT');
+  selectOpeners(m, 0, 0, 1);
+  selectBowler(m, 1, 0);
+
+  const view = buildClientView(m);
+  assert.equal(view.scoreboard.striker.isMarvelEdition, true);
+  assert.equal(view.scoreboard.striker.marvelTheme, 'ironman');
+  assert.equal(view.scoreboard.nonStriker.isMarvelEdition, true);
+  assert.equal(view.scoreboard.nonStriker.marvelTheme, 'hulk');
+  assert.equal(view.scoreboard.bowler.isMarvelEdition, true);
+  assert.equal(view.scoreboard.bowler.marvelTheme, 'spider');
+});

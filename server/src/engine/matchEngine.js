@@ -186,6 +186,9 @@ function buildPlayerSquad(customCards = [], baseName = 'Team', includeGodarko = 
       avatarConfig: src.avatarConfig || OFFICIAL_NON_LEGEND[0].avatarConfig,
       isGodarko: isGod,
       isShreyanLegend: isShreyan,
+      isMarvelEdition: Boolean(src.isMarvelEdition),
+      marvelTheme: src.marvelTheme || null,
+      isNewYearEdition: Boolean(src.isNewYearEdition),
     };
   });
 }

@@ -682,6 +682,12 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
   const marvelBowlDelayRef = useRef(null);
 
   useEffect(() => {
+    return () => {
+      if (marvelBowlDelayRef.current) clearTimeout(marvelBowlDelayRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
     const curSb = match?.scoreboard;
     if (!match || match.status !== 'active' || !curSb || curSb.needsOpeners) return;
     let batTriggeredNow = false;
@@ -704,6 +710,7 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
         marvelBowlKeyRef.current = key;
         if (marvelBowlDelayRef.current) clearTimeout(marvelBowlDelayRef.current);
         const startBowlerFx = () => {
+          marvelBowlDelayRef.current = null;
           marvelBowlStartRef.current = -1;
           marvelBowlShookRef.current = false;
           setMarvelBowlFx({ theme: curSb.bowler.marvelTheme, active: true });
@@ -716,11 +723,12 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
         }
       }
     } else if (!curSb.bowler?.marvelTheme && marvelBowlFx.active) {
+      if (marvelBowlDelayRef.current) {
+        clearTimeout(marvelBowlDelayRef.current);
+        marvelBowlDelayRef.current = null;
+      }
       setMarvelBowlFx({ theme: null, active: false });
     }
-    return () => {
-      if (marvelBowlDelayRef.current) clearTimeout(marvelBowlDelayRef.current);
-    };
   }, [match?.matchId, match?.status, match?.scoreboard?.inningsNumber, match?.scoreboard?.striker?.marvelTheme, match?.scoreboard?.strikerSlot, match?.scoreboard?.bowler?.marvelTheme, match?.scoreboard?.bowlerSlot, match?.scoreboard?.needsOpeners, match?.scoreboard?.needsNextBatter, match?.scoreboard?.needsBowler, match?.scoreboard?.legalBalls]);
 
   const lastMarvelPreviewIdRef = useRef(null);
@@ -783,6 +791,10 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
     authorityStageRef.current = 'none';
     recessTriggeredRef.current = false;
     catchOutAppliedRef.current = false;
+    if (marvelBowlDelayRef.current) {
+      clearTimeout(marvelBowlDelayRef.current);
+      marvelBowlDelayRef.current = null;
+    }
     if (strikerGroupRef.current) strikerGroupRef.current.scale.setScalar(1);
     if (bowlerGroupRef.current) bowlerGroupRef.current.scale.setScalar(1);
     setMarvelBatFx((prev) => (prev.active ? { theme: null, active: false } : prev));
@@ -2005,6 +2017,7 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
                 skinColor={sb?.nonStriker?.avatarConfig?.skin || '#c68642'}
                 hairColor={sb?.nonStriker?.avatarConfig?.hair || '#2c1e16'}
                 gender={sb?.nonStriker?.gender || 'M'}
+                marvelTheme={sb?.nonStriker?.marvelTheme || null}
                 scale={0.94}
                 animState={batDance ? 'dance' : (nonStrikerState !== 'idle' ? nonStrikerState : (crowdCheer && !stumpsShattered ? 'celebrate' : 'idle'))}
               />
