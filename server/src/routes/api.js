@@ -1059,8 +1059,11 @@ apiRouter.post('/shop/open-crate', async (req, res) => {
 
 apiRouter.get('/leaderboard', async (_req, res) => {
   try {
-    const leaders = await db.getLeaderboard();
-    res.json({ leaders });
+    const [leaders, activePlayers] = await Promise.all([
+      db.getLeaderboard(),
+      db.getActivePlayersForRank(),
+    ]);
+    res.json({ leaders, activePlayers });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

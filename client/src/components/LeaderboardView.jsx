@@ -9,9 +9,11 @@ import {
   Flame,
   Lock,
   Medal,
+  RefreshCw,
   Shield,
   Sparkles,
   Trophy,
+  Users,
   Zap,
 } from 'lucide-react';
 import { api } from '../services/api.js';
@@ -67,17 +69,37 @@ const SORT_MODES = [
 ];
 
 export function LeaderboardView({ profile, achievementsCatalog = [], onBack }) {
-  const [tab, setTab] = useState('ranks'); // ranks | badges | history
+  const [tab, setTab] = useState('ranks'); // ranks | active | badges | history
   const [sortBy, setSortBy] = useState('rankPoints');
   const [leaders, setLeaders] = useState([]);
+  const [activePlayers, setActivePlayers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchBoard = (showSpinner = false) => {
+    if (showSpinner) setRefreshing(true);
+    return api
+      .getLeaderboard()
+      .then((res) => {
+        setLeaders(res.leaders || []);
+        setActivePlayers(Array.isArray(res.activePlayers) ? res.activePlayers : []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        setLoading(false);
+        setRefreshing(false);
+      });
+  };
 
   useEffect(() => {
-    api
-      .getLeaderboard()
-      .then((res) => setLeaders(res.leaders || []))
-      .catch(() => {})
-      .finally(() => setLoading(false));
+    fetchBoard(false);
+    const interval = setInterval(() => fetchBoard(false), 12_000);
+    const onLive = () => fetchBoard(false);
+    window.addEventListener('arko-social-sync', onLive);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('arko-social-sync', onLive);
+    };
   }, []);
 
   const unlockedSet = new Set(profile?.achievements || []);
@@ -124,29 +146,47 @@ export function LeaderboardView({ profile, achievementsCatalog = [], onBack }) {
             </div>
             <div>
               <h2 className="font-display text-2xl font-extrabold text-white sm:text-3xl">
-                {tab === 'ranks' ? 'Classroom Rankings' : tab === 'badges' ? 'Trophies & Badges' : 'Match History'}
+                {tab === 'ranks'
+                  ? 'Classroom Rankings'
+                  : tab === 'active'
+                    ? 'Active Players Live'
+                    : tab === 'badges'
+                      ? 'Trophies & Badges'
+                      : 'Match History'}
               </h2>
               <p className="text-[11px] text-slate-300">
                 {tab === 'ranks'
                   ? 'Swipe nav paused here so you can freely explore every stat.'
-                  : `${unlockedSet.size}/${achievementsCatalog.length} Unlocked • ${completedCups} Cup${completedCups === 1 ? '' : 's'} Won`}
+                  : tab === 'active'
+                    ? `${activePlayers.length} player${activePlayers.length === 1 ? '' : 's'} online right now — updates automatically!`
+                    : `${unlockedSet.size}/${achievementsCatalog.length} Unlocked • ${completedCups} Cup${completedCups === 1 ? '' : 's'} Won`}
               </p>
             </div>
           </div>
 
-          <div className="flex gap-1 rounded-full bg-white/10 p-1">
+          <div className="flex flex-wrap gap-1 rounded-full bg-white/10 p-1">
             {[
               { id: 'ranks', label: 'Rankings' },
+              { id: 'active', label: `Active (${activePlayers.length})` },
               { id: 'badges', label: `Badges (${unlockedSet.size})` },
               { id: 'history', label: 'History' },
             ].map((t) => (
               <button
                 key={t.id}
                 onClick={() => setTab(t.id)}
-                className={`rounded-full px-3 py-1.5 text-xs font-extrabold transition ${
-                  tab === t.id ? 'bg-amber-400 text-slate-950 shadow' : 'text-slate-200 hover:text-white'
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-extrabold transition ${
+                  tab === t.id
+                    ? t.id === 'active'
+                      ? 'bg-emerald-400 text-slate-950 shadow'
+                      : 'bg-amber-400 text-slate-950 shadow'
+                    : t.id === 'active' && activePlayers.length > 0
+                      ? 'text-emerald-300 hover:bg-white/10 hover:text-emerald-200'
+                      : 'text-slate-200 hover:text-white'
                 }`}
               >
+                {t.id === 'active' && (
+                  <span className={`h-2 w-2 rounded-full ${activePlayers.length > 0 ? 'animate-pulse bg-emerald-400' : 'bg-slate-500'} ${tab === 'active' ? '!bg-slate-950' : ''}`} />
+                )}
                 {t.label}
               </button>
             ))}
@@ -235,7 +275,90 @@ export function LeaderboardView({ profile, achievementsCatalog = [], onBack }) {
           </div>
         )}
 
-        {tab === 'history' ? (
+        {tab === 'active' ? (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-300">
+                <Users className="h-4 w-4" />
+                {activePlayers.length} Online Right Now
+              </div>
+              <button
+                type="button"
+                onClick={() => fetchBoard(true)}
+                disabled={refreshing}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                Refresh
+              </button>
+            </div>
+
+            {loading ? (
+              <div className="glass-dark rounded-3xl border border-white/10 p-8 text-center text-sm text-slate-400">
+                Checking who&apos;s online...
+              </div>
+            ) : activePlayers.length === 0 ? (
+              <div className="glass-dark rounded-3xl border border-white/10 p-8 text-center text-sm text-slate-300">
+                No players active right now. Start a match or invite a friend!
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {activePlayers.map((p) => {
+                  const pt = getTierInfo(p.rankPoints);
+                  const isPlaying = p.presence?.status === 'playing';
+                  const isMe = profile?.id && p.id === profile.id;
+                  return (
+                    <div
+                      key={p.id}
+                      className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 ${
+                        p.banned
+                          ? 'border-rose-500/60 bg-rose-950/35'
+                          : isPlaying
+                            ? 'border-emerald-400/60 bg-gradient-to-br from-emerald-950/60 to-slate-950/90'
+                            : 'border-sky-400/45 bg-gradient-to-br from-sky-950/50 to-slate-950/90'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`truncate font-display text-sm font-black ${p.banned ? 'text-rose-300 line-through' : 'text-white'}`}>
+                            {p.displayName}
+                          </span>
+                          {isMe && (
+                            <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[8px] font-black text-slate-950">
+                              YOU
+                            </span>
+                          )}
+                          {p.banned && (
+                            <span className="inline-flex items-center gap-0.5 rounded bg-rose-600 px-1.5 py-0.5 text-[8px] font-black uppercase text-white">
+                              <Ban className="h-2.5 w-2.5" />
+                              BANNED
+                            </span>
+                          )}
+                          {p.godarkoUnlocked && !p.banned && <Crown className="h-3.5 w-3.5 text-yellow-300" />}
+                        </div>
+                        <div className="mt-0.5 text-[10px] font-bold" style={{ color: pt.color }}>
+                          {pt.name} • {p.rankPoints} RP • {p.wins}W-{p.losses}L
+                        </div>
+                      </div>
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[9px] font-black uppercase ${
+                          isPlaying
+                            ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/60'
+                            : 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/50'
+                        }`}
+                      >
+                        <span className={`h-1.5 w-1.5 rounded-full ${isPlaying ? 'animate-pulse bg-emerald-300' : 'bg-sky-300'}`} />
+                        {isPlaying
+                          ? (p.presence?.matchSummary || 'Playing')
+                          : `Online • ${p.presence?.screen || 'home'}`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : tab === 'history' ? (
           <div className="space-y-3">
             {profile?.difficultyStats && Object.keys(profile.difficultyStats).length > 0 && (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
@@ -447,6 +570,12 @@ export function LeaderboardView({ profile, achievementsCatalog = [], onBack }) {
                               <span className={p.banned ? 'text-rose-300 line-through' : 'text-white'}>
                                 {p.displayName}
                               </span>
+                              {(p.presence?.status === 'online' || p.presence?.status === 'playing') && !p.banned && (
+                                <span
+                                  title={p.presence.status === 'playing' ? `Playing${p.presence.matchSummary ? ` • ${p.presence.matchSummary}` : ''}` : `Online • ${p.presence.screen || 'home'}`}
+                                  className={`inline-block h-2 w-2 rounded-full ${p.presence.status === 'playing' ? 'animate-pulse bg-emerald-400' : 'bg-sky-400'}`}
+                                />
+                              )}
                               {p.banned && (
                                 <span
                                   title={p.banExpiresAt ? `Expires ${new Date(p.banExpiresAt).toLocaleString()}` : 'Permanent Ban'}

@@ -601,7 +601,7 @@ class DataStore {
   async getLeaderboard() {
     const SYSTEM_IDS = ['__arko_reviews_store__', '__arko_admin_meta__', '__arko_social_store__', '__arko_auth_store__'];
     const metaMap = await this.readAdminMetaMap();
-    const attachBan = (entry) => {
+    const attachMeta = (entry) => {
       const m = metaMap[entry.id];
       const active = this.isBanCurrentlyActive(m);
       return {
@@ -609,6 +609,7 @@ class DataStore {
         banned: active,
         banDurationLabel: active ? (m.banDurationLabel || 'PERMANENT') : '',
         banExpiresAt: active ? (m.banExpiresAt || null) : null,
+        presence: this.getPresence(entry.id),
       };
     };
     if (this.mode === 'supabase') {
@@ -616,18 +617,58 @@ class DataStore {
         .from('profiles')
         .select('id, display_name, wins, losses, ties, matches_played, total_runs, total_wickets, sixes_hit, highest_score, godarko_unlocked, tournament')
         .not('id', 'in', `(${SYSTEM_IDS.join(',')})`)
-        .limit(50);
+        .limit(100);
       return (data || [])
         .filter((r) => !SYSTEM_IDS.includes(r.id))
-        .map((r) => attachBan(this.computeRankEntry(r)))
+        .map((r) => attachMeta(this.computeRankEntry(r)))
         .sort((a, b) => (b.rankPoints - a.rankPoints) || (b.wins - a.wins) || (b.totalRuns - a.totalRuns))
-        .slice(0, 30);
+        .slice(0, 50);
     }
     return Object.values(this.state.profiles)
       .filter((p) => !SYSTEM_IDS.includes(p.id))
-      .map((p) => attachBan(this.computeRankEntry(p)))
+      .map((p) => attachMeta(this.computeRankEntry(p)))
       .sort((a, b) => (b.rankPoints - a.rankPoints) || (b.wins - a.wins) || (b.totalRuns - a.totalRuns))
-      .slice(0, 30);
+      .slice(0, 50);
+  }
+
+  async getActivePlayersForRank() {
+    const SYSTEM_IDS = new Set(['__arko_reviews_store__', '__arko_admin_meta__', '__arko_social_store__', '__arko_auth_store__']);
+    const activeIds = [];
+    for (const id of this.presence.keys()) {
+      if (!id || SYSTEM_IDS.has(id)) continue;
+      const p = this.getPresence(id);
+      if (p.status === 'online' || p.status === 'playing') activeIds.push(id);
+    }
+    if (activeIds.length === 0) return [];
+    const metaMap = await this.readAdminMetaMap();
+    const attach = (raw) => {
+      const entry = this.computeRankEntry(raw);
+      const m = metaMap[entry.id];
+      const activeBan = this.isBanCurrentlyActive(m);
+      return {
+        ...entry,
+        banned: activeBan,
+        banDurationLabel: activeBan ? (m.banDurationLabel || 'PERMANENT') : '',
+        banExpiresAt: activeBan ? (m.banExpiresAt || null) : null,
+        presence: this.getPresence(entry.id),
+      };
+    };
+    const sortActive = (a, b) => {
+      const w = (x) => (x.presence?.status === 'playing' ? 2 : 1);
+      return (w(b) - w(a)) || (b.rankPoints - a.rankPoints);
+    };
+    if (this.mode === 'supabase' && this.supabase) {
+      const { data } = await this.supabase
+        .from('profiles')
+        .select('id, display_name, wins, losses, ties, matches_played, total_runs, total_wickets, sixes_hit, highest_score, godarko_unlocked, tournament')
+        .in('id', activeIds);
+      return (data || []).filter((r) => !SYSTEM_IDS.has(r.id)).map(attach).sort(sortActive);
+    }
+    return activeIds
+      .map((id) => this.state.profiles?.[id])
+      .filter((p) => p && !SYSTEM_IDS.has(p.id))
+      .map(attach)
+      .sort(sortActive);
   }
 
   // ==================== ADMIN META (BAN STATUS + "ADMIN ARKO HAS BLESSED YOU!" GIFTS) ====================
