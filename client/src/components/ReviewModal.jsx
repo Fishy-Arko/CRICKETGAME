@@ -8,6 +8,7 @@ import {
   Crown,
   Gift,
   Lock,
+  Mail,
   MessageSquarePlus,
   RefreshCw,
   Send,
@@ -39,8 +40,11 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
   const [reviews, setReviews] = useState([]);
   const [players, setPlayers] = useState([]);
   const [playerSearch, setPlayerSearch] = useState('');
-  const [playerFilter, setPlayerFilter] = useState('all'); // all | banned | vault
+  const [playerFilter, setPlayerFilter] = useState('all'); // all | playing | online | banned | vault
   const [expandedPlayerId, setExpandedPlayerId] = useState(null);
+  const [msgTargetId, setMsgTargetId] = useState(null);
+  const [msgTitle, setMsgTitle] = useState('Message from Admin Arko');
+  const [msgBody, setMsgBody] = useState('');
   const [customCoins, setCustomCoins] = useState('2500');
   const [giftNote, setGiftNote] = useState('');
   const [banReason, setBanReason] = useState('Exploiting bugs');
@@ -156,6 +160,37 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
     }
   };
 
+  const handleSendMessage = async (targetId) => {
+    if (!msgBody.trim()) return setAdminError('Write a message before sending.');
+    setAdminBusy(true);
+    setAdminError('');
+    try {
+      const res = await api.adminSendMessage(
+        unlockedPassword,
+        targetId,
+        msgTitle.trim() || 'Message from Admin Arko',
+        msgBody.trim()
+      );
+      setPlayers(res.players || []);
+      setMsgBody('');
+      setMsgTargetId(null);
+      showAdminNotice(res.message || 'Custom popup message sent!');
+    } catch (err) {
+      setAdminError(err.message);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const formatLastSeen = (ms) => {
+    if (!ms) return 'Never seen';
+    const sec = Math.max(0, Math.round((Date.now() - ms) / 1000));
+    if (sec < 60) return `${sec}s ago`;
+    const min = Math.round(sec / 60);
+    if (min < 60) return `${min}m ago`;
+    return `${Math.round(min / 60)}h ago`;
+  };
+
   const handleToggleResolve = async (id, current) => {
     try {
       const res = await api.resolveAdminReview(unlockedPassword, id, !current);
@@ -176,8 +211,12 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
 
   const unresolvedCount = reviews.filter((r) => !r.resolved).length;
   const bannedCount = players.filter((p) => p.banned).length;
+  const playingCount = players.filter((p) => p.presence?.status === 'playing').length;
+  const onlineCount = players.filter((p) => p.presence?.status === 'online' || p.presence?.status === 'playing').length;
   const q = playerSearch.trim().toLowerCase();
   const filteredPlayers = players.filter((p) => {
+    if (playerFilter === 'playing' && p.presence?.status !== 'playing') return false;
+    if (playerFilter === 'online' && !['online', 'playing'].includes(p.presence?.status)) return false;
     if (playerFilter === 'banned' && !p.banned) return false;
     if (playerFilter === 'vault' && !(p.godarkoUnlocked || p.shreyanUnlocked || p.infiniteCoins)) return false;
     if (!q) return true;
@@ -458,6 +497,8 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
                   />
                   {[
                     { id: 'all', label: 'All' },
+                    { id: 'playing', label: `Playing (${playingCount})` },
+                    { id: 'online', label: `Online (${onlineCount})` },
                     { id: 'vault', label: 'Vault / ∞' },
                     { id: 'banned', label: 'Banned' },
                   ].map((f) => (
@@ -526,6 +567,21 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
                                 <span className="truncate font-display text-sm font-black text-white">
                                   {p.displayName}
                                 </span>
+                                {p.presence?.status === 'playing' ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/25 px-2 py-0.5 text-[9px] font-black uppercase text-emerald-300 ring-1 ring-emerald-400/60">
+                                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300" />
+                                    Playing{p.presence.matchSummary ? ` • ${p.presence.matchSummary}` : ''}
+                                  </span>
+                                ) : p.presence?.status === 'online' ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/25 px-2 py-0.5 text-[9px] font-black uppercase text-sky-300">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-sky-300" />
+                                    Online • {p.presence.screen || 'home'}
+                                  </span>
+                                ) : (
+                                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-slate-400">
+                                    Offline{p.presence?.lastSeenMs ? ` • ${formatLastSeen(p.presence.lastSeenMs)}` : ''}
+                                  </span>
+                                )}
                                 {p.banned && (
                                   <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">
                                     BANNED
@@ -561,6 +617,14 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
                             </div>
 
                             <div className="flex flex-wrap items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setMsgTargetId(msgTargetId === p.id ? null : p.id)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-purple-500/30 px-2 py-1 text-[10px] font-bold text-purple-100 hover:bg-purple-500/50"
+                              >
+                                <Mail className="h-3 w-3" />
+                                Message{p.pendingMessagesCount > 0 ? ` (${p.pendingMessagesCount})` : ''}
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => setExpandedPlayerId(isExpanded ? null : p.id)}
@@ -613,6 +677,47 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
                           {p.banned && p.banReason && (
                             <div className="mt-1.5 text-[10px] font-semibold text-rose-300">
                               Ban reason: {p.banReason}
+                            </div>
+                          )}
+
+                          {/* Inline Custom Popup Message Composer */}
+                          {msgTargetId === p.id && (
+                            <div className="mt-2.5 space-y-2 rounded-xl border border-purple-400/45 bg-purple-950/35 p-2.5">
+                              <div className="flex items-center justify-between text-[10px] font-black uppercase text-purple-200">
+                                <span>Send Popup Message to {p.displayName}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setMsgTargetId(null)}
+                                  className="text-slate-400 hover:text-white"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                              <input
+                                type="text"
+                                maxLength={80}
+                                value={msgTitle}
+                                onChange={(e) => setMsgTitle(e.target.value)}
+                                placeholder="Popup Title"
+                                className="w-full rounded-lg border border-purple-300/35 bg-slate-950 px-2.5 py-1.5 text-xs font-bold text-white outline-none focus:border-purple-300"
+                              />
+                              <textarea
+                                rows={2}
+                                maxLength={500}
+                                value={msgBody}
+                                onChange={(e) => setMsgBody(e.target.value)}
+                                placeholder="Write your custom popup message..."
+                                className="w-full resize-none rounded-lg border border-purple-300/35 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-purple-300"
+                              />
+                              <button
+                                type="button"
+                                disabled={adminBusy || !msgBody.trim()}
+                                onClick={() => handleSendMessage(p.id)}
+                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-purple-500 to-indigo-500 py-1.5 text-xs font-black text-white shadow hover:brightness-110 disabled:opacity-50"
+                              >
+                                <Send className="h-3 w-3" />
+                                Send Custom Popup
+                              </button>
                             </div>
                           )}
 

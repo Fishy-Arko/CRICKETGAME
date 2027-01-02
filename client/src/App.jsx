@@ -34,6 +34,7 @@ import { NewYearPopupModal } from './components/NewYearPopupModal.jsx';
 import { ReviewModal } from './components/ReviewModal.jsx';
 import { ReviewPopupModal } from './components/ReviewPopupModal.jsx';
 import { AdminBlessingModal } from './components/AdminBlessingModal.jsx';
+import { AdminMessageModal } from './components/AdminMessageModal.jsx';
 import { api, getProfileId, saveProfileSnapshot } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
@@ -347,11 +348,23 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Auto-check for Admin Arko blessings (+coins popup!) or ban status every 45s while not in a match
+  // Live presence heartbeat + auto-check for Admin Arko blessings (+coins) / custom popup messages / ban status!
+  const presenceRef = useRef({ screen: 'home', inMatch: false, matchSummary: '' });
+  useEffect(() => {
+    const inMatch = screen === 'match' && Boolean(match);
+    let summary = '';
+    if (inMatch && match) {
+      const opp = match.players?.[1]?.name || 'AI';
+      const ov = match.scoreboard?.oversDisplay || '0.0';
+      summary = `vs ${opp} • ${ov} ov`;
+    }
+    presenceRef.current = { screen, inMatch, matchSummary: summary };
+  }, [screen, match]);
+
   useEffect(() => {
     if (!profile?.id) return;
     const check = () => {
-      api.checkProfileStatus().then((res) => {
+      api.checkProfileStatus(presenceRef.current).then((res) => {
         if (!res?.ok) return;
         setProfile((prev) => {
           if (!prev) return prev;
@@ -364,9 +377,10 @@ export default function App() {
         });
       }).catch(() => {});
     };
-    const timer = setInterval(check, 45_000);
+    check();
+    const timer = setInterval(check, 25_000);
     return () => clearInterval(timer);
-  }, [profile?.id]);
+  }, [profile?.id, screen]);
 
   useEffect(() => {
     return () => {
@@ -2003,6 +2017,29 @@ export default function App() {
               );
               try {
                 await api.ackBlessings(ids);
+              } catch {}
+            }}
+          />
+        )}
+
+      {/* Custom Popup Message sent directly by Admin Arko */}
+      {!showIntro &&
+        !profile?.adminMeta?.banned &&
+        !(Array.isArray(profile?.adminMeta?.pendingGifts) && profile.adminMeta.pendingGifts.length > 0) &&
+        Array.isArray(profile?.adminMeta?.pendingMessages) &&
+        profile.adminMeta.pendingMessages.length > 0 && (
+          <AdminMessageModal
+            messages={profile.adminMeta.pendingMessages}
+            onAck={async () => {
+              const ids = profile.adminMeta.pendingMessages.map((m) => m.id);
+              soundEngine.click();
+              setProfile((prev) =>
+                prev
+                  ? { ...prev, adminMeta: { ...(prev.adminMeta || {}), pendingMessages: [] } }
+                  : prev
+              );
+              try {
+                await api.ackMessages(ids);
               } catch {}
             }}
           />

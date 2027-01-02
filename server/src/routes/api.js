@@ -56,7 +56,8 @@ apiRouter.use(async (req, res, next) => {
     p.startsWith('/reviews/admin') ||
     p === '/profile/init' ||
     p === '/profile/check-status' ||
-    p === '/profile/ack-blessings'
+    p === '/profile/ack-blessings' ||
+    p === '/profile/ack-messages'
   ) {
     return next();
   }
@@ -1492,10 +1493,22 @@ apiRouter.post('/profile/ack-blessings', async (req, res) => {
   }
 });
 
+apiRouter.post('/profile/ack-messages', async (req, res) => {
+  try {
+    const { profileId, messageIds } = req.body || {};
+    if (!profileId) return res.status(400).json({ error: 'Missing profileId.' });
+    const remaining = await db.acknowledgeMessages(profileId, messageIds);
+    res.json({ ok: true, pendingMessages: remaining });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 apiRouter.post('/profile/check-status', async (req, res) => {
   try {
-    const { profileId } = req.body || {};
+    const { profileId, screen, inMatch, matchSummary } = req.body || {};
     if (!profileId) return res.status(400).json({ error: 'Missing profileId.' });
+    db.recordPresence(profileId, { screen, inMatch, matchSummary });
     const profile = await db.getOrCreateProfile(profileId);
     const adminMeta = await db.getPlayerAdminMeta(profileId);
     res.json({ ok: true, chalkCoins: profile.chalkCoins, infiniteCoins: profile.infiniteCoins, adminMeta });
@@ -1539,6 +1552,24 @@ apiRouter.post('/admin/player/give-coins', async (req, res) => {
       message: `Blessed ${result.profile.displayName} with +${coins.toLocaleString()} Chalk Coins!`,
       players,
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/admin/player/send-message', async (req, res) => {
+  try {
+    const { password, targetProfileId, title, message } = req.body || {};
+    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+      return res.status(403).json({ ok: false, error: 'Wrong admin password.' });
+    }
+    if (!targetProfileId || !String(message || '').trim()) {
+      return res.status(400).json({ error: 'Please enter a message to send.' });
+    }
+    const sent = await db.sendCustomMessageToPlayer(targetProfileId, title, message);
+    if (!sent) return res.status(404).json({ error: 'Player not found.' });
+    const players = await db.getAllProfilesForAdmin();
+    res.json({ ok: true, message: 'Custom popup message sent!', players });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -244,10 +244,16 @@ export const api = {
       body: JSON.stringify({ profileId: getProfileId(), giftIds }),
     }),
 
-  checkProfileStatus: () =>
+  ackMessages: (messageIds = null) =>
+    request('/api/profile/ack-messages', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), messageIds }),
+    }),
+
+  checkProfileStatus: ({ screen = 'home', inMatch = false, matchSummary = '' } = {}) =>
     request('/api/profile/check-status', {
       method: 'POST',
-      body: JSON.stringify({ profileId: getProfileId() }),
+      body: JSON.stringify({ profileId: getProfileId(), screen, inMatch, matchSummary }),
     }),
 
   getAdminPlayers: (password) =>
@@ -260,6 +266,12 @@ export const api = {
     request('/api/admin/player/give-coins', {
       method: 'POST',
       body: JSON.stringify({ password, targetProfileId, amount, note }),
+    }),
+
+  adminSendMessage: (password, targetProfileId, title, message) =>
+    request('/api/admin/player/send-message', {
+      method: 'POST',
+      body: JSON.stringify({ password, targetProfileId, title, message }),
     }),
 
   adminSetBan: (password, targetProfileId, banned, reason = '') =>

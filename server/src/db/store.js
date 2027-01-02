@@ -24,6 +24,7 @@ class DataStore {
       reviews: [],
       adminMeta: {},
     };
+    this.presence = new Map(); // profileId -> { lastSeenMs, screen, inMatch, matchSummary }
   }
 
   async init() {
@@ -645,6 +646,39 @@ class DataStore {
     return true;
   }
 
+  recordPresence(profileId, { screen = 'home', inMatch = false, matchSummary = '' } = {}) {
+    const id = String(profileId || '').trim();
+    if (!id || id.startsWith('__arko_')) return;
+    this.presence.set(id, {
+      lastSeenMs: Date.now(),
+      screen: String(screen || 'home').slice(0, 24),
+      inMatch: Boolean(inMatch),
+      matchSummary: String(matchSummary || '').slice(0, 80),
+    });
+  }
+
+  getPresence(profileId) {
+    const raw = this.presence.get(profileId);
+    if (!raw) return { status: 'offline', screen: null, inMatch: false, matchSummary: '', lastSeenMs: null };
+    const ageMs = Date.now() - raw.lastSeenMs;
+    if (ageMs <= 75_000) {
+      return {
+        status: raw.inMatch ? 'playing' : 'online',
+        screen: raw.screen,
+        inMatch: raw.inMatch,
+        matchSummary: raw.matchSummary,
+        lastSeenMs: raw.lastSeenMs,
+      };
+    }
+    return {
+      status: 'offline',
+      screen: raw.screen,
+      inMatch: false,
+      matchSummary: '',
+      lastSeenMs: raw.lastSeenMs,
+    };
+  }
+
   async getPlayerAdminMeta(profileId) {
     const map = await this.readAdminMetaMap();
     const raw = map[profileId] || {};
@@ -653,7 +687,40 @@ class DataStore {
       banReason: String(raw.banReason || ''),
       bannedAt: raw.bannedAt || null,
       pendingGifts: Array.isArray(raw.pendingGifts) ? raw.pendingGifts : [],
+      pendingMessages: Array.isArray(raw.pendingMessages) ? raw.pendingMessages : [],
     };
+  }
+
+  async sendCustomMessageToPlayer(profileId, title = '', message = '') {
+    const id = String(profileId || '').trim();
+    const cleanMsg = String(message || '').trim().slice(0, 500);
+    if (!id || id.startsWith('__arko_') || !cleanMsg) return null;
+    const map = await this.readAdminMetaMap();
+    const prev = map[id] || { profileId: id, banned: false, banReason: '', pendingGifts: [], pendingMessages: [] };
+    const entry = {
+      id: generateId('msg'),
+      title: String(title || 'Message from Admin Arko').trim().slice(0, 80) || 'Message from Admin Arko',
+      message: cleanMsg,
+      from: 'ADMIN ARKO',
+      at: new Date().toISOString(),
+    };
+    const nextMsgs = [...(Array.isArray(prev.pendingMessages) ? prev.pendingMessages : []), entry].slice(-12);
+    map[id] = { ...prev, profileId: id, pendingMessages: nextMsgs };
+    await this.writeAdminMetaMap(map);
+    return entry;
+  }
+
+  async acknowledgeMessages(profileId, messageIds = null) {
+    const id = String(profileId || '').trim();
+    if (!id) return [];
+    const map = await this.readAdminMetaMap();
+    const prev = map[id];
+    if (!prev || !Array.isArray(prev.pendingMessages) || prev.pendingMessages.length === 0) return [];
+    const idSet = Array.isArray(messageIds) && messageIds.length > 0 ? new Set(messageIds) : null;
+    const remaining = idSet ? prev.pendingMessages.filter((m) => !idSet.has(m.id)) : [];
+    map[id] = { ...prev, profileId: id, pendingMessages: remaining };
+    await this.writeAdminMetaMap(map);
+    return remaining;
   }
 
   async setPlayerBan(profileId, banned, reason = '') {
@@ -731,6 +798,7 @@ class DataStore {
           isGodarko: Boolean(c.isGodarko),
         }));
       const meta = metaMap[raw.id] || {};
+      const presence = this.getPresence(raw.id);
       return {
         id: raw.id,
         displayName: raw.displayName || raw.display_name || 'Challenger',
@@ -752,6 +820,8 @@ class DataStore {
         banReason: meta.banReason || '',
         bannedAt: meta.bannedAt || null,
         pendingGiftsCount: Array.isArray(meta.pendingGifts) ? meta.pendingGifts.length : 0,
+        pendingMessagesCount: Array.isArray(meta.pendingMessages) ? meta.pendingMessages.length : 0,
+        presence,
         updatedAt: raw.updatedAt || raw.updated_at || null,
       };
     };
