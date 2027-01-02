@@ -1,19 +1,31 @@
 import React, { useState } from 'react';
 import {
+  Ban,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Coins,
+  Crown,
+  Gift,
   Lock,
   MessageSquarePlus,
+  RefreshCw,
   Send,
   ShieldCheck,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 
 const CATEGORIES = ['Feature Request', 'Bug / Issue', 'Card Idea', 'Other'];
+const COIN_PRESETS = [500, 1000, 5000, 10000];
 
 export function ReviewModal({ defaultTeamName = '', onClose }) {
   const [tab, setTab] = useState('submit'); // submit | admin
+  const [adminSubTab, setAdminSubTab] = useState('players'); // players | reviews
+
+  // Review submission state
   const [originalName, setOriginalName] = useState('');
   const [category, setCategory] = useState('Feature Request');
   const [message, setMessage] = useState('');
@@ -21,12 +33,25 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Admin inbox state (strictly password-protected on the server!)
+  // Admin panel state (strictly password-protected on the server!)
   const [adminPassword, setAdminPassword] = useState('');
   const [unlockedPassword, setUnlockedPassword] = useState('');
   const [reviews, setReviews] = useState([]);
+  const [players, setPlayers] = useState([]);
+  const [playerSearch, setPlayerSearch] = useState('');
+  const [playerFilter, setPlayerFilter] = useState('all'); // all | banned | vault
+  const [expandedPlayerId, setExpandedPlayerId] = useState(null);
+  const [customCoins, setCustomCoins] = useState('2500');
+  const [giftNote, setGiftNote] = useState('');
+  const [banReason, setBanReason] = useState('Exploiting bugs');
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState('');
+  const [adminNotice, setAdminNotice] = useState('');
+
+  const showAdminNotice = (msg) => {
+    setAdminNotice(msg);
+    setTimeout(() => setAdminNotice(''), 3500);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -59,18 +84,73 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
     }
   };
 
+  const loadAdminData = async (pw) => {
+    const [revRes, plrRes] = await Promise.all([
+      api.getAdminReviews(pw),
+      api.getAdminPlayers(pw),
+    ]);
+    setReviews(revRes.reviews || []);
+    setPlayers(plrRes.players || []);
+  };
+
   const handleAdminUnlock = async (e) => {
     e.preventDefault();
     setAdminError('');
     if (!adminPassword.trim()) return;
     setAdminBusy(true);
     try {
-      const res = await api.getAdminReviews(adminPassword.trim());
-      setReviews(res.reviews || []);
-      setUnlockedPassword(adminPassword.trim());
+      const pw = adminPassword.trim();
+      await loadAdminData(pw);
+      setUnlockedPassword(pw);
       setAdminPassword('');
     } catch (err) {
       setAdminError(err.message || 'Wrong admin password.');
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const handleRefreshAdmin = async () => {
+    if (!unlockedPassword) return;
+    setAdminBusy(true);
+    setAdminError('');
+    try {
+      await loadAdminData(unlockedPassword);
+      showAdminNotice('Data refreshed from Supabase!');
+    } catch (err) {
+      setAdminError(err.message);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const handleGiveCoins = async (targetId, amount) => {
+    const amt = Math.round(Number(amount) || 0);
+    if (amt <= 0) return setAdminError('Enter a positive coin amount.');
+    setAdminBusy(true);
+    setAdminError('');
+    try {
+      const res = await api.adminGiveCoins(unlockedPassword, targetId, amt, giftNote.trim());
+      setPlayers(res.players || []);
+      setGiftNote('');
+      showAdminNotice(res.message || `Blessed with +${amt} Chalk Coins!`);
+    } catch (err) {
+      setAdminError(err.message);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const handleToggleBan = async (player) => {
+    setAdminBusy(true);
+    setAdminError('');
+    try {
+      const nextBanned = !player.banned;
+      const res = await api.adminSetBan(unlockedPassword, player.id, nextBanned, nextBanned ? banReason.trim() : '');
+      setPlayers(res.players || []);
+      showAdminNotice(res.message || (nextBanned ? 'Player banned.' : 'Player unbanned.'));
+    } catch (err) {
+      setAdminError(err.message);
     } finally {
       setAdminBusy(false);
     }
@@ -95,6 +175,14 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
   };
 
   const unresolvedCount = reviews.filter((r) => !r.resolved).length;
+  const bannedCount = players.filter((p) => p.banned).length;
+  const q = playerSearch.trim().toLowerCase();
+  const filteredPlayers = players.filter((p) => {
+    if (playerFilter === 'banned' && !p.banned) return false;
+    if (playerFilter === 'vault' && !(p.godarkoUnlocked || p.shreyanUnlocked || p.infiniteCoins)) return false;
+    if (!q) return true;
+    return `${p.displayName} ${p.id} ${p.tier}`.toLowerCase().includes(q);
+  });
 
   return (
     <div
@@ -103,7 +191,11 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
       aria-modal="true"
       aria-labelledby="review-modal-title"
     >
-      <div className="relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl border-2 border-amber-300/60 bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950 p-5 shadow-[0_0_50px_rgba(251,191,36,0.25)] sm:p-6">
+      <div
+        className={`relative max-h-[92dvh] w-full overflow-y-auto rounded-3xl border-2 border-amber-300/60 bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950 p-5 shadow-[0_0_50px_rgba(251,191,36,0.25)] sm:p-6 ${
+          tab === 'admin' && unlockedPassword ? 'max-w-3xl' : 'max-w-lg'
+        }`}
+      >
         <button
           type="button"
           onClick={onClose}
@@ -116,17 +208,28 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
         {/* Header */}
         <div className="pr-8">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-300/40 bg-sky-400/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-sky-200">
-            <MessageSquarePlus className="h-3 w-3" />
-            Direct Feedback
+            {tab === 'admin' && unlockedPassword ? (
+              <>
+                <Crown className="h-3 w-3 text-yellow-300" />
+                Owner Admin Panel
+              </>
+            ) : (
+              <>
+                <MessageSquarePlus className="h-3 w-3" />
+                Direct Feedback
+              </>
+            )}
           </span>
           <h2 id="review-modal-title" className="mt-2 font-display text-2xl font-black text-white">
-            Review &amp; Requests
+            {tab === 'admin' && unlockedPassword ? 'Admin Control Panel' : 'Review & Requests'}
           </h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-300">
-            You can ask for <strong className="text-amber-300">anything</strong> or report{' '}
-            <strong className="text-rose-300">any issue</strong> — it will be reviewed and resolved!
-            Please enter your <strong className="text-white">original name</strong> first.
-          </p>
+          {!(tab === 'admin' && unlockedPassword) && (
+            <p className="mt-1 text-xs leading-relaxed text-slate-300">
+              You can ask for <strong className="text-amber-300">anything</strong> or report{' '}
+              <strong className="text-rose-300">any issue</strong> — it will be reviewed and resolved!
+              Please enter your <strong className="text-white">original name</strong> first.
+            </p>
+          )}
         </div>
 
         {/* Mode Tabs */}
@@ -153,7 +256,7 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
             }`}
           >
             <Lock className="h-3.5 w-3.5" />
-            Admin Only
+            Admin Panel
           </button>
         </div>
 
@@ -246,14 +349,14 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
           </form>
         )}
 
-        {/* ==================== PASSWORD-PROTECTED ADMIN INBOX ==================== */}
+        {/* ==================== ADMIN LOGIN ==================== */}
         {tab === 'admin' && !unlockedPassword && (
           <form onSubmit={handleAdminUnlock} className="mt-5 space-y-3 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-purple-400/50 bg-purple-500/20">
               <ShieldCheck className="h-6 w-6 text-purple-300" />
             </div>
             <p className="text-xs font-semibold text-slate-300">
-              Private inbox — visible <strong className="text-white">only to the owner</strong> after entering the admin password.
+              Private <strong className="text-white">Admin Arko</strong> control panel — inspect players, coins, unlocks, ban exploiters, bless coins &amp; read reviews.
             </p>
             <input
               type="password"
@@ -272,112 +375,349 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
               disabled={adminBusy || !adminPassword.trim()}
               className="w-full rounded-2xl bg-gradient-to-r from-purple-500 to-indigo-600 py-2.5 font-display text-sm font-black text-white shadow-lg transition hover:brightness-110 disabled:opacity-50"
             >
-              {adminBusy ? 'Checking...' : 'Unlock Reviews'}
+              {adminBusy ? 'Checking...' : 'Unlock Admin Panel'}
             </button>
           </form>
         )}
 
+        {/* ==================== UNLOCKED ADMIN CONTROL PANEL ==================== */}
         {tab === 'admin' && unlockedPassword && (
           <div className="mt-4 space-y-3">
-            <div className="flex items-center justify-between text-xs font-bold">
-              <span className="text-emerald-300">
-                Saved in DB • {reviews.length} Total ({unresolvedCount} Open)
-              </span>
+            {/* Top Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex gap-1.5 rounded-xl bg-black/40 p-1">
+                <button
+                  type="button"
+                  onClick={() => setAdminSubTab('players')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
+                    adminSubTab === 'players' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  Players ({players.length})
+                  {bannedCount > 0 && (
+                    <span className="rounded bg-rose-600 px-1 text-[9px] text-white">{bannedCount} BAN</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminSubTab('reviews')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
+                    adminSubTab === 'reviews' ? 'bg-sky-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <MessageSquarePlus className="h-3.5 w-3.5" />
+                  Reviews ({unresolvedCount} Open)
+                </button>
+              </div>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={async () => {
-                    try {
-                      const res = await api.getAdminReviews(unlockedPassword);
-                      setReviews(res.reviews || []);
-                    } catch (err) {
-                      setAdminError(err.message);
-                    }
-                  }}
-                  className="rounded-lg bg-white/10 px-2.5 py-1 text-[10px] text-amber-200 hover:bg-white/20"
+                  onClick={handleRefreshAdmin}
+                  disabled={adminBusy}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-amber-200 hover:bg-white/20"
                 >
+                  <RefreshCw className={`h-3.5 w-3.5 ${adminBusy ? 'animate-spin' : ''}`} />
                   Refresh
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     setUnlockedPassword('');
+                    setPlayers([]);
                     setReviews([]);
                   }}
-                  className="rounded-lg bg-white/10 px-2.5 py-1 text-[10px] text-slate-200 hover:bg-white/20"
+                  className="rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-slate-200 hover:bg-white/20"
                 >
                   Lock
                 </button>
               </div>
             </div>
 
+            {adminNotice && (
+              <div className="rounded-xl border border-emerald-400/50 bg-emerald-500/20 px-3 py-2 text-xs font-bold text-emerald-200">
+                {adminNotice}
+              </div>
+            )}
             {adminError && (
               <div className="rounded-xl border border-rose-400/50 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-200">
                 {adminError}
               </div>
             )}
 
-            {reviews.length === 0 ? (
-              <div className="rounded-2xl border border-white/10 bg-black/30 p-6 text-center text-xs text-slate-400">
-                No reviews or requests submitted yet.
-              </div>
-            ) : (
-              <div className="max-h-72 space-y-2.5 overflow-y-auto pr-1">
-                {reviews.map((r) => (
-                  <div
-                    key={r.id}
-                    className={`rounded-2xl border p-3 text-left ${
-                      r.resolved
-                        ? 'border-emerald-400/30 bg-emerald-950/25 opacity-75'
-                        : 'border-amber-300/35 bg-black/45'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="font-display text-sm font-black text-white">
-                          {r.originalName}
-                        </span>
-                        {r.teamName && (
-                          <span className="ml-1.5 text-[10px] font-semibold text-slate-400">
-                            ({r.teamName})
-                          </span>
-                        )}
-                      </div>
-                      <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-extrabold uppercase text-amber-200">
-                        {r.category}
-                      </span>
+            {/* ---------- PLAYERS INSPECTOR TAB ---------- */}
+            {adminSubTab === 'players' && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={playerSearch}
+                    onChange={(e) => setPlayerSearch(e.target.value)}
+                    placeholder="Search player name, ID, tier..."
+                    className="flex-1 rounded-xl border border-white/15 bg-slate-950/90 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-amber-400"
+                  />
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'vault', label: 'Vault / ∞' },
+                    { id: 'banned', label: 'Banned' },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setPlayerFilter(f.id)}
+                      className={`rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold transition ${
+                        playerFilter === f.id ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-slate-300 hover:bg-white/20'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Global quick inputs for Blessing Note / Custom Coins / Ban Reason */}
+                <div className="grid grid-cols-1 gap-2 rounded-2xl border border-white/10 bg-black/35 p-2.5 sm:grid-cols-3">
+                  <input
+                    type="number"
+                    min="1"
+                    max="10000000"
+                    value={customCoins}
+                    onChange={(e) => setCustomCoins(e.target.value)}
+                    placeholder="Custom Coins"
+                    className="rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-xs font-bold text-amber-300 outline-none focus:border-amber-400"
+                  />
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={giftNote}
+                    onChange={(e) => setGiftNote(e.target.value)}
+                    placeholder="Blessing note (optional)"
+                    className="rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-amber-400"
+                  />
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={banReason}
+                    onChange={(e) => setBanReason(e.target.value)}
+                    placeholder="Ban reason..."
+                    className="rounded-lg border border-rose-400/30 bg-slate-950 px-2.5 py-1.5 text-xs text-rose-200 outline-none focus:border-rose-400"
+                  />
+                </div>
+
+                <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                  {filteredPlayers.length === 0 ? (
+                    <div className="rounded-2xl border border-white/10 bg-black/30 p-6 text-center text-xs text-slate-400">
+                      No matching players found.
                     </div>
-                    <p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-slate-200">
-                      {r.message}
-                    </p>
-                    <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-slate-400">
-                      <span>{new Date(r.createdAt).toLocaleString()}</span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleResolve(r.id, r.resolved)}
-                          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold transition ${
-                            r.resolved
-                              ? 'bg-emerald-500/30 text-emerald-200'
-                              : 'bg-white/10 text-slate-200 hover:bg-emerald-500/30 hover:text-emerald-200'
+                  ) : (
+                    filteredPlayers.map((p) => {
+                      const isExpanded = expandedPlayerId === p.id;
+                      return (
+                        <div
+                          key={p.id}
+                          className={`rounded-2xl border p-3 ${
+                            p.banned
+                              ? 'border-rose-500/60 bg-rose-950/35'
+                              : 'border-white/15 bg-black/45'
                           }`}
                         >
-                          <CheckCircle2 className="h-3 w-3" />
-                          {r.resolved ? 'Resolved' : 'Mark Done'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(r.id)}
-                          aria-label="Delete review"
-                          className="rounded-lg bg-rose-500/15 p-1 text-rose-300 transition hover:bg-rose-500/35"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="truncate font-display text-sm font-black text-white">
+                                  {p.displayName}
+                                </span>
+                                {p.banned && (
+                                  <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">
+                                    BANNED
+                                  </span>
+                                )}
+                                {p.godarkoUnlocked && (
+                                  <span className="rounded bg-purple-600 px-1.5 py-0.5 text-[9px] font-black text-yellow-200">
+                                    DOOM
+                                  </span>
+                                )}
+                                {p.shreyanUnlocked && (
+                                  <span className="rounded bg-emerald-700 px-1.5 py-0.5 text-[9px] font-black text-white">
+                                    SHREYAN
+                                  </span>
+                                )}
+                                {p.infiniteCoins && (
+                                  <span className="rounded bg-yellow-300 px-1.5 py-0.5 text-[9px] font-black text-purple-950">
+                                    ∞ COINS
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] font-semibold text-slate-400">
+                                <span className="inline-flex items-center gap-1 text-amber-300">
+                                  <Coins className="h-3 w-3" />
+                                  {p.infiniteCoins ? '∞' : p.chalkCoins.toLocaleString()}
+                                </span>
+                                <span>{p.ownedCount} Cards</span>
+                                <span>{p.ownedItemCount} Items</span>
+                                <span>{p.wins}W/{p.losses}L</span>
+                                <span className="text-sky-300">{p.rankPoints} RP ({p.tier})</span>
+                                <span className="font-mono text-[9px] text-slate-500">{p.id.slice(0, 14)}…</span>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setExpandedPlayerId(isExpanded ? null : p.id)}
+                                className="inline-flex items-center gap-0.5 rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-slate-200 hover:bg-white/20"
+                              >
+                                Cards {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={adminBusy}
+                                onClick={() => handleToggleBan(p)}
+                                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-black transition ${
+                                  p.banned
+                                    ? 'bg-emerald-500/30 text-emerald-200 hover:bg-emerald-500/50'
+                                    : 'bg-rose-600/80 text-white hover:bg-rose-500'
+                                }`}
+                              >
+                                <Ban className="h-3 w-3" />
+                                {p.banned ? 'Unban' : 'Ban'}
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Give Coins Blessing Bar */}
+                          <div className="mt-2 flex flex-wrap items-center gap-1">
+                            <span className="mr-1 inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-300">
+                              <Gift className="h-3 w-3" /> Bless:
+                            </span>
+                            {COIN_PRESETS.map((amt) => (
+                              <button
+                                key={amt}
+                                type="button"
+                                disabled={adminBusy}
+                                onClick={() => handleGiveCoins(p.id, amt)}
+                                className="rounded-md bg-amber-400/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-200 transition hover:bg-amber-400 hover:text-slate-950"
+                              >
+                                +{amt.toLocaleString()}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              disabled={adminBusy}
+                              onClick={() => handleGiveCoins(p.id, customCoins)}
+                              className="rounded-md bg-yellow-300 px-2 py-0.5 text-[10px] font-black text-purple-950 transition hover:bg-yellow-200"
+                            >
+                              +Custom
+                            </button>
+                          </div>
+
+                          {p.banned && p.banReason && (
+                            <div className="mt-1.5 text-[10px] font-semibold text-rose-300">
+                              Ban reason: {p.banReason}
+                            </div>
+                          )}
+
+                          {/* Expandable Unlocked Special Cards */}
+                          {isExpanded && (
+                            <div className="mt-2.5 border-t border-white/10 pt-2">
+                              <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                Unlocked Rare / Legend / NY '27 Cards ({p.unlockedSpecials.length})
+                              </div>
+                              {p.unlockedSpecials.length === 0 ? (
+                                <span className="text-[10px] text-slate-500">Only starter cards owned.</span>
+                              ) : (
+                                <div className="flex flex-wrap gap-1">
+                                  {p.unlockedSpecials.map((c) => (
+                                    <span
+                                      key={c.id}
+                                      className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold ${
+                                        c.isGodarko
+                                          ? 'bg-yellow-300 text-purple-950'
+                                          : c.rarity === "NY '27"
+                                            ? 'bg-indigo-700 text-yellow-200'
+                                            : c.rarity === 'Legendary'
+                                              ? 'bg-amber-500/30 text-amber-200'
+                                              : 'bg-sky-500/25 text-sky-200'
+                                      }`}
+                                    >
+                                      {c.name} ({c.overall} {c.rarity})
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* ---------- REVIEWS INBOX TAB ---------- */}
+            {adminSubTab === 'reviews' && (
+              reviews.length === 0 ? (
+                <div className="rounded-2xl border border-white/10 bg-black/30 p-6 text-center text-xs text-slate-400">
+                  No reviews or requests submitted yet.
+                </div>
+              ) : (
+                <div className="max-h-80 space-y-2.5 overflow-y-auto pr-1">
+                  {reviews.map((r) => (
+                    <div
+                      key={r.id}
+                      className={`rounded-2xl border p-3 text-left ${
+                        r.resolved
+                          ? 'border-emerald-400/30 bg-emerald-950/25 opacity-75'
+                          : 'border-amber-300/35 bg-black/45'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-display text-sm font-black text-white">
+                            {r.originalName}
+                          </span>
+                          {r.teamName && (
+                            <span className="ml-1.5 text-[10px] font-semibold text-slate-400">
+                              ({r.teamName})
+                            </span>
+                          )}
+                        </div>
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-extrabold uppercase text-amber-200">
+                          {r.category}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-slate-200">
+                        {r.message}
+                      </p>
+                      <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                        <span>{new Date(r.createdAt).toLocaleString()}</span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleResolve(r.id, r.resolved)}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold transition ${
+                              r.resolved
+                                ? 'bg-emerald-500/30 text-emerald-200'
+                                : 'bg-white/10 text-slate-200 hover:bg-emerald-500/30 hover:text-emerald-200'
+                            }`}
+                          >
+                            <CheckCircle2 className="h-3 w-3" />
+                            {r.resolved ? 'Resolved' : 'Mark Done'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(r.id)}
+                            aria-label="Delete review"
+                            className="rounded-lg bg-rose-500/15 p-1 text-rose-300 transition hover:bg-rose-500/35"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )
             )}
           </div>
         )}

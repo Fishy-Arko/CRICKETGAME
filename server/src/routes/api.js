@@ -47,6 +47,34 @@ export const apiRouter = express.Router();
 const activeMatches = new Map();
 const redeemLimiter = new RateLimiter(8, 60_000);
 
+// Centralized server-side ban enforcement (cannot be bypassed from frontend!)
+apiRouter.use(async (req, res, next) => {
+  if (req.method !== 'POST' && req.method !== 'PATCH') return next();
+  const p = req.path || '';
+  if (
+    p.startsWith('/admin/') ||
+    p.startsWith('/reviews/admin') ||
+    p === '/profile/init' ||
+    p === '/profile/check-status' ||
+    p === '/profile/ack-blessings'
+  ) {
+    return next();
+  }
+  const pid = req.body?.profileId || (p.startsWith('/profile/') ? p.split('/')[2] : null);
+  if (!pid || String(pid).startsWith('__arko_')) return next();
+  try {
+    const meta = await db.getPlayerAdminMeta(pid);
+    if (meta?.banned) {
+      return res.status(403).json({
+        ok: false,
+        banned: true,
+        error: `Account banned: ${meta.banReason || 'Suspended by Admin Arko for exploiting bugs.'}`,
+      });
+    }
+  } catch {}
+  return next();
+});
+
 function enforceUniquePlayerGroups(teamIds, allCards) {
   const byId = new Map(allCards.map((c) => [c.id, c]));
   const selected = (teamIds || []).map((id) => byId.get(id)).filter(Boolean);
@@ -349,12 +377,13 @@ apiRouter.post('/profile/init', async (req, res) => {
     if (dirty) {
       await db.saveProfile(profile);
     }
+    const adminMeta = await db.getPlayerAdminMeta(profile.id);
     const cards = await db.getAllCardsForProfile(profile.id);
     const visibleCards = cards
       .filter((c) => !c.isGodarko || profile.godarkoUnlocked)
       .map((c) => applyCardLevelBoost(c, profile.cardLevels));
     res.json({
-      profile,
+      profile: { ...profile, adminMeta },
       cards: visibleCards,
       allBaseCardCount: BASE_PLAYER_CARDS.length,
       shopItems: db.getShopCatalog(),
@@ -1374,6 +1403,12 @@ apiRouter.post('/reviews', async (req, res) => {
       return res.status(429).json({ error: 'Too many submissions. Please wait a minute.' });
     }
     const { profileId, originalName, teamName, category, message } = req.body || {};
+    if (profileId) {
+      const meta = await db.getPlayerAdminMeta(profileId);
+      if (meta.banned) {
+        return res.status(403).json({ error: `Account banned: ${meta.banReason || 'Suspended by Admin Arko.'}` });
+      }
+    }
     const cleanName = String(originalName || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 60);
     const cleanMsg = String(message || '').trim().slice(0, 600);
     if (cleanName.length < 2) {
@@ -1440,6 +1475,89 @@ apiRouter.post('/reviews/admin/delete', async (req, res) => {
     await db.deleteReview(reviewId);
     const reviews = await db.getReviews();
     res.json({ ok: true, reviews });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ==================== ADMIN PANEL: INSPECT PLAYERS, GIVE COINS + BLESSING POPUP, BAN/UNBAN ====================
+apiRouter.post('/profile/ack-blessings', async (req, res) => {
+  try {
+    const { profileId, giftIds } = req.body || {};
+    if (!profileId) return res.status(400).json({ error: 'Missing profileId.' });
+    const remaining = await db.acknowledgeBlessings(profileId, giftIds);
+    res.json({ ok: true, pendingGifts: remaining });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/profile/check-status', async (req, res) => {
+  try {
+    const { profileId } = req.body || {};
+    if (!profileId) return res.status(400).json({ error: 'Missing profileId.' });
+    const profile = await db.getOrCreateProfile(profileId);
+    const adminMeta = await db.getPlayerAdminMeta(profileId);
+    res.json({ ok: true, chalkCoins: profile.chalkCoins, infiniteCoins: profile.infiniteCoins, adminMeta });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/admin/players', async (req, res) => {
+  try {
+    const rateKey = req.ip || 'admin_players';
+    if (!reviewAdminLimiter.check(rateKey).allowed) {
+      return res.status(429).json({ error: 'Too many password attempts. Please wait a moment.' });
+    }
+    const { password } = req.body || {};
+    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+      return res.status(403).json({ ok: false, error: 'Wrong admin password. Access denied.' });
+    }
+    const players = await db.getAllProfilesForAdmin();
+    res.json({ ok: true, players });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/admin/player/give-coins', async (req, res) => {
+  try {
+    const { password, targetProfileId, amount, note } = req.body || {};
+    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+      return res.status(403).json({ ok: false, error: 'Wrong admin password.' });
+    }
+    const coins = Math.round(Number(amount) || 0);
+    if (!targetProfileId || coins <= 0 || coins > 10000000) {
+      return res.status(400).json({ error: 'Enter a valid coin amount (1 to 10,000,000).' });
+    }
+    const result = await db.grantCoinsWithBlessing(targetProfileId, coins, note);
+    if (!result) return res.status(404).json({ error: 'Player not found.' });
+    const players = await db.getAllProfilesForAdmin();
+    res.json({
+      ok: true,
+      message: `Blessed ${result.profile.displayName} with +${coins.toLocaleString()} Chalk Coins!`,
+      players,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/admin/player/ban', async (req, res) => {
+  try {
+    const { password, targetProfileId, banned, reason } = req.body || {};
+    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+      return res.status(403).json({ ok: false, error: 'Wrong admin password.' });
+    }
+    if (!targetProfileId) return res.status(400).json({ error: 'Missing player ID.' });
+    await db.setPlayerBan(targetProfileId, Boolean(banned), reason);
+    const players = await db.getAllProfilesForAdmin();
+    res.json({
+      ok: true,
+      message: banned ? 'Player BANNED successfully.' : 'Player UNBANNED successfully.',
+      players,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

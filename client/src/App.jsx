@@ -33,6 +33,7 @@ import { RotateOverlay } from './components/RotateOverlay.jsx';
 import { NewYearPopupModal } from './components/NewYearPopupModal.jsx';
 import { ReviewModal } from './components/ReviewModal.jsx';
 import { ReviewPopupModal } from './components/ReviewPopupModal.jsx';
+import { AdminBlessingModal } from './components/AdminBlessingModal.jsx';
 import { api, getProfileId, saveProfileSnapshot } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
@@ -345,6 +346,27 @@ export default function App() {
     return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Auto-check for Admin Arko blessings (+coins popup!) or ban status every 45s while not in a match
+  useEffect(() => {
+    if (!profile?.id) return;
+    const check = () => {
+      api.checkProfileStatus().then((res) => {
+        if (!res?.ok) return;
+        setProfile((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            chalkCoins: Number.isFinite(res.chalkCoins) ? res.chalkCoins : prev.chalkCoins,
+            infiniteCoins: Boolean(res.infiniteCoins ?? prev.infiniteCoins),
+            adminMeta: res.adminMeta || prev.adminMeta,
+          };
+        });
+      }).catch(() => {});
+    };
+    const timer = setInterval(check, 45_000);
+    return () => clearInterval(timer);
+  }, [profile?.id]);
 
   useEffect(() => {
     return () => {
@@ -1963,6 +1985,48 @@ export default function App() {
       )}
 
       <PowerUpBanner notice={powerUpNotice} />
+
+      {/* "ADMIN ARKO HAS BLESSED YOU!" Coin Gift Popup (shows once per blessing!) */}
+      {!showIntro &&
+        !profile?.adminMeta?.banned &&
+        Array.isArray(profile?.adminMeta?.pendingGifts) &&
+        profile.adminMeta.pendingGifts.length > 0 && (
+          <AdminBlessingModal
+            gifts={profile.adminMeta.pendingGifts}
+            onClaim={async () => {
+              const ids = profile.adminMeta.pendingGifts.map((g) => g.id);
+              soundEngine.godarkoFanfare();
+              setProfile((prev) =>
+                prev
+                  ? { ...prev, adminMeta: { ...(prev.adminMeta || {}), pendingGifts: [] } }
+                  : prev
+              );
+              try {
+                await api.ackBlessings(ids);
+              } catch {}
+            }}
+          />
+        )}
+
+      {/* Full-Screen Server-Enforced Account Ban Notice */}
+      {profile?.adminMeta?.banned && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/97 p-6 text-center backdrop-blur-md">
+          <div className="max-w-md rounded-3xl border-2 border-rose-500 bg-gradient-to-b from-rose-950 via-slate-950 to-slate-950 p-7 shadow-[0_0_80px_rgba(225,29,72,0.45)]">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-rose-400 bg-rose-600/25 text-3xl">
+              🚫
+            </div>
+            <h2 className="mt-4 font-display text-3xl font-black text-rose-300">
+              ACCOUNT BANNED
+            </h2>
+            <p className="mt-2 text-sm font-semibold text-slate-200">
+              {profile.adminMeta.banReason || 'Suspended by Admin Arko for exploiting bugs.'}
+            </p>
+            <p className="mt-4 font-mono text-[10px] text-slate-400">
+              Player ID: {profile.id}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Global Toast */}
       {toastMsg && (

@@ -22,6 +22,7 @@ class DataStore {
       matches: {},
       codeRedemptions: {},
       reviews: [],
+      adminMeta: {},
     };
   }
 
@@ -62,6 +63,7 @@ class DataStore {
           matches: parsed.matches || {},
           codeRedemptions: parsed.codeRedemptions || {},
           reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
+          adminMeta: parsed.adminMeta && typeof parsed.adminMeta === 'object' ? parsed.adminMeta : {},
         };
       } else {
         this.saveLocal();
@@ -580,24 +582,202 @@ class DataStore {
 }
 
   async getLeaderboard() {
-    const REVIEW_STORE_ID = '__arko_reviews_store__';
+    const SYSTEM_IDS = ['__arko_reviews_store__', '__arko_admin_meta__'];
     if (this.mode === 'supabase') {
       const { data } = await this.supabase
         .from('profiles')
         .select('id, display_name, wins, losses, ties, matches_played, total_runs, total_wickets, sixes_hit, highest_score, godarko_unlocked, tournament')
-        .neq('id', REVIEW_STORE_ID)
+        .not('id', 'in', `(${SYSTEM_IDS.join(',')})`)
         .limit(50);
       return (data || [])
-        .filter((r) => r.id !== REVIEW_STORE_ID)
+        .filter((r) => !SYSTEM_IDS.includes(r.id))
         .map((r) => this.computeRankEntry(r))
         .sort((a, b) => (b.rankPoints - a.rankPoints) || (b.wins - a.wins) || (b.totalRuns - a.totalRuns))
         .slice(0, 30);
     }
     return Object.values(this.state.profiles)
-      .filter((p) => p.id !== REVIEW_STORE_ID)
+      .filter((p) => !SYSTEM_IDS.includes(p.id))
       .map((p) => this.computeRankEntry(p))
       .sort((a, b) => (b.rankPoints - a.rankPoints) || (b.wins - a.wins) || (b.totalRuns - a.totalRuns))
       .slice(0, 30);
+  }
+
+  // ==================== ADMIN META (BAN STATUS + "ADMIN ARKO HAS BLESSED YOU!" GIFTS) ====================
+  // Stored persistently inside Supabase public.profiles (__arko_admin_meta__) so zero SQL migration is required!
+  async readAdminMetaMap() {
+    if (this.mode === 'supabase' && this.supabase) {
+      const { data, error } = await this.supabase
+        .from('profiles')
+        .select('owned_items')
+        .eq('id', '__arko_admin_meta__')
+        .maybeSingle();
+      if (!error) {
+        const list = Array.isArray(data?.owned_items) ? data.owned_items : [];
+        const map = {};
+        for (const item of list) {
+          if (item && item.profileId) map[item.profileId] = item;
+        }
+        return map;
+      }
+    }
+    return this.state.adminMeta && typeof this.state.adminMeta === 'object' ? { ...this.state.adminMeta } : {};
+  }
+
+  async writeAdminMetaMap(map) {
+    const cleanMap = map && typeof map === 'object' ? map : {};
+    if (this.mode === 'supabase' && this.supabase) {
+      const arr = Object.entries(cleanMap).map(([profileId, val]) => ({ ...val, profileId }));
+      const { error } = await this.supabase.from('profiles').upsert(
+        {
+          id: '__arko_admin_meta__',
+          display_name: '__SYSTEM_ADMIN_META__',
+          chalk_coins: 0,
+          owned_items: arr,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' }
+      );
+      if (!error) return true;
+      console.warn('[DB] Supabase admin_meta write fallback:', error.message);
+    }
+    this.state.adminMeta = cleanMap;
+    this.saveLocal();
+    return true;
+  }
+
+  async getPlayerAdminMeta(profileId) {
+    const map = await this.readAdminMetaMap();
+    const raw = map[profileId] || {};
+    return {
+      banned: Boolean(raw.banned),
+      banReason: String(raw.banReason || ''),
+      bannedAt: raw.bannedAt || null,
+      pendingGifts: Array.isArray(raw.pendingGifts) ? raw.pendingGifts : [],
+    };
+  }
+
+  async setPlayerBan(profileId, banned, reason = '') {
+    const id = String(profileId || '').trim();
+    if (!id || id.startsWith('__arko_')) return null;
+    const map = await this.readAdminMetaMap();
+    const prev = map[id] || { profileId: id, pendingGifts: [] };
+    map[id] = {
+      ...prev,
+      profileId: id,
+      banned: Boolean(banned),
+      banReason: Boolean(banned) ? String(reason || 'Suspended by Admin Arko for exploiting bugs.').trim().slice(0, 180) : '',
+      bannedAt: Boolean(banned) ? new Date().toISOString() : null,
+      pendingGifts: Array.isArray(prev.pendingGifts) ? prev.pendingGifts : [],
+    };
+    await this.writeAdminMetaMap(map);
+    return map[id];
+  }
+
+  async grantCoinsWithBlessing(profileId, amount, note = '') {
+    const id = String(profileId || '').trim();
+    const delta = Math.round(Number(amount) || 0);
+    if (!id || id.startsWith('__arko_') || delta <= 0) return null;
+    const profile = await this.getOrCreateProfile(id);
+    profile.chalkCoins = Math.min(999999999, Math.max(0, Number(profile.chalkCoins || 0) + delta));
+    await this.saveProfile(profile);
+
+    const map = await this.readAdminMetaMap();
+    const prev = map[id] || { profileId: id, banned: false, banReason: '', pendingGifts: [] };
+    const gift = {
+      id: generateId('gift'),
+      amount: delta,
+      note: String(note || '').trim().slice(0, 160),
+      from: 'ADMIN ARKO',
+      at: new Date().toISOString(),
+    };
+    const nextGifts = [...(Array.isArray(prev.pendingGifts) ? prev.pendingGifts : []), gift].slice(-12);
+    map[id] = { ...prev, profileId: id, pendingGifts: nextGifts };
+    await this.writeAdminMetaMap(map);
+    return { profile, gift };
+  }
+
+  async acknowledgeBlessings(profileId, giftIds = null) {
+    const id = String(profileId || '').trim();
+    if (!id) return [];
+    const map = await this.readAdminMetaMap();
+    const prev = map[id];
+    if (!prev || !Array.isArray(prev.pendingGifts) || prev.pendingGifts.length === 0) return [];
+    const idSet = Array.isArray(giftIds) && giftIds.length > 0 ? new Set(giftIds) : null;
+    const remaining = idSet ? prev.pendingGifts.filter((g) => !idSet.has(g.id)) : [];
+    map[id] = { ...prev, profileId: id, pendingGifts: remaining };
+    await this.writeAdminMetaMap(map);
+    return remaining;
+  }
+
+  async getAllProfilesForAdmin() {
+    const SYSTEM_IDS = new Set(['__arko_reviews_store__', '__arko_admin_meta__']);
+    const metaMap = await this.readAdminMetaMap();
+    const cardById = new Map(BASE_PLAYER_CARDS.map((c) => [c.id, c]));
+
+    const buildSummary = (raw, ownedCardIds = []) => {
+      const rank = this.computeRankEntry(raw);
+      const idSet = new Set(ownedCardIds || []);
+      if (rank.godarkoUnlocked) idSet.add('card_godarko');
+      if (Boolean(raw.shreyanUnlocked ?? raw.shreyan_unlocked)) idSet.add('card_shreyan_legend');
+      const allOwned = [...idSet].map((cid) => cardById.get(cid)).filter(Boolean);
+      const unlockedSpecials = allOwned
+        .filter((c) => c.isGodarko || c.isShreyanLegend || c.isRishikaLegend || c.isNewYearEdition || c.rarity === 'Legendary' || c.isRareVariant)
+        .sort((a, b) => (b.overall || 0) - (a.overall || 0))
+        .map((c) => ({
+          id: c.id,
+          name: c.name,
+          rarity: c.isNewYearEdition ? "NY '27" : c.rarity,
+          overall: c.overall,
+          isGodarko: Boolean(c.isGodarko),
+        }));
+      const meta = metaMap[raw.id] || {};
+      return {
+        id: raw.id,
+        displayName: raw.displayName || raw.display_name || 'Challenger',
+        chalkCoins: Number(raw.chalkCoins ?? raw.chalk_coins ?? 0),
+        infiniteCoins: Boolean(raw.infiniteCoins ?? raw.infinite_coins),
+        godarkoUnlocked: rank.godarkoUnlocked,
+        shreyanUnlocked: Boolean(raw.shreyanUnlocked ?? raw.shreyan_unlocked),
+        wins: rank.wins,
+        losses: rank.losses,
+        matchesPlayed: rank.matchesPlayed,
+        totalRuns: rank.totalRuns,
+        totalWickets: rank.totalWickets,
+        rankPoints: rank.rankPoints,
+        tier: rank.tier,
+        ownedCount: allOwned.length,
+        unlockedSpecials,
+        ownedItemCount: Array.isArray(raw.ownedItemIds ?? raw.owned_items) ? (raw.ownedItemIds ?? raw.owned_items).length : 0,
+        banned: Boolean(meta.banned),
+        banReason: meta.banReason || '',
+        bannedAt: meta.bannedAt || null,
+        pendingGiftsCount: Array.isArray(meta.pendingGifts) ? meta.pendingGifts.length : 0,
+        updatedAt: raw.updatedAt || raw.updated_at || null,
+      };
+    };
+
+    if (this.mode === 'supabase' && this.supabase) {
+      const { data: rows, error } = await this.supabase
+        .from('profiles')
+        .select('*')
+        .order('updated_at', { ascending: false })
+        .limit(200);
+      if (!error && Array.isArray(rows)) {
+        const { data: ownedRows } = await this.supabase.from('owned_cards').select('profile_id, card_id').limit(5000);
+        const cardsByProfile = new Map();
+        for (const r of ownedRows || []) {
+          if (!cardsByProfile.has(r.profile_id)) cardsByProfile.set(r.profile_id, []);
+          cardsByProfile.get(r.profile_id).push(r.card_id);
+        }
+        return rows
+          .filter((r) => r?.id && !SYSTEM_IDS.has(r.id))
+          .map((r) => buildSummary(r, cardsByProfile.get(r.id) || [...STARTER_OWNED_CARD_IDS]));
+      }
+    }
+    return Object.values(this.state.profiles || {})
+      .filter((p) => p?.id && !SYSTEM_IDS.has(p.id))
+      .map((p) => buildSummary(p, p.ownedCardIds || []))
+      .sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
   }
 
   // Fallback persistent Supabase storage row inside public.profiles (owned_items JSONB)

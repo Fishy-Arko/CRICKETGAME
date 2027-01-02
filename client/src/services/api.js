@@ -237,4 +237,34 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ password, reviewId }),
     }),
+
+  ackBlessings: (giftIds = null) =>
+    request('/api/profile/ack-blessings', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), giftIds }),
+    }),
+
+  checkProfileStatus: () =>
+    request('/api/profile/check-status', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId() }),
+    }),
+
+  getAdminPlayers: (password) =>
+    request('/api/admin/players', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
+
+  adminGiveCoins: (password, targetProfileId, amount, note = '') =>
+    request('/api/admin/player/give-coins', {
+      method: 'POST',
+      body: JSON.stringify({ password, targetProfileId, amount, note }),
+    }),
+
+  adminSetBan: (password, targetProfileId, banned, reason = '') =>
+    request('/api/admin/player/ban', {
+      method: 'POST',
+      body: JSON.stringify({ password, targetProfileId, banned, reason }),
+    }),
 };
