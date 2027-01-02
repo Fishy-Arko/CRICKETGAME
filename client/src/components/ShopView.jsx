@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Coins, Crown, KeyRound, Lock, Palette, Package, Sparkles, Shield, Zap, CheckCircle2 } from 'lucide-react';
 import { PlayerCard } from './PlayerCard.jsx';
 
@@ -30,6 +30,7 @@ export function ShopView({
   const [cardSearch, setCardSearch] = useState('');
   const [hideOwned, setHideOwned] = useState(false);
   const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
   const [category, setCategory] = useState('all');
 
   const handleOpenPack = async (pack) => {
@@ -58,8 +59,9 @@ export function ShopView({
   };
 
   const showToast = (text, tone = 'success') => {
-    setToast({ text, tone });
-    setTimeout(() => setToast(null), 4000);
+    setToast({ text: text || 'Something went wrong.', tone });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3800);
   };
 
   const handleRedeem = async (e) => {
@@ -78,6 +80,11 @@ export function ShopView({
   };
 
   const handlePurchase = async (item) => {
+    const balance = Number(profile?.chalkCoins ?? 0);
+    if (!profile?.infiniteCoins && balance < item.price) {
+      showToast(`Not enough Chalk Coins! Need ${item.price.toLocaleString()} (you have ${balance.toLocaleString()}).`, 'error');
+      return;
+    }
     try {
       const res = await onBuyItem(item.id);
       if (res.rewardCard) {
@@ -131,6 +138,7 @@ export function ShopView({
   ];
 
   return (
+    <>
     <div className="fixed inset-0 z-20 overflow-y-auto bg-slate-950/82 px-3 pb-24 pt-16 backdrop-blur-md sm:px-4 sm:pb-16 sm:pt-20">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Header */}
@@ -152,23 +160,6 @@ export function ShopView({
             </div>
           </div>
         </div>
-
-        {/* Centered floating toast overlay */}
-        {toast && (
-          <div className="pointer-events-none fixed inset-0 z-[130] flex items-center justify-center p-4">
-            <div
-              className={`max-w-sm animate-pop-in rounded-2xl border-2 px-5 py-3.5 text-center text-sm font-extrabold shadow-[0_16px_50px_rgba(0,0,0,0.85)] ${
-                toast.tone === 'godarko'
-                  ? 'godarko-foil border-yellow-300 text-yellow-100'
-                  : toast.tone === 'error'
-                    ? 'border-rose-400/80 bg-rose-950/95 text-rose-100'
-                    : 'border-emerald-400/80 bg-emerald-950/95 text-emerald-100'
-              }`}
-            >
-              {toast.text}
-            </div>
-          </div>
-        )}
 
         {/* ==================== CLASSROOM CARD PACKS (PACK OPENING!) ==================== */}
         {cardPacks.length > 0 && (
@@ -750,8 +741,11 @@ export function ShopView({
                   ) : (
                     <button
                       onClick={() => handlePurchase(item)}
-                      disabled={!profile?.infiniteCoins && (profile?.chalkCoins ?? 0) < item.price}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 py-2 text-xs font-extrabold text-slate-950 transition hover:brightness-110 disabled:opacity-45"
+                      className={`flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
+                        !profile?.infiniteCoins && (profile?.chalkCoins ?? 0) < item.price
+                          ? 'border border-rose-400/40 bg-slate-800/80 text-slate-300 hover:bg-rose-950/60 hover:text-rose-200'
+                          : 'bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 hover:brightness-110'
+                      }`}
                     >
                       <Coins className="h-3.5 w-3.5" />
                       {profile?.infiniteCoins ? 'Claim Free (∞)' : isPack ? `Open Pack (${item.price})` : `Buy (${item.price})`}
@@ -764,5 +758,23 @@ export function ShopView({
         </div>
       </div>
     </div>
+
+    {/* Centered floating toast OUTSIDE backdrop-blur-md so it is ALWAYS dead-center on screen! */}
+    {toast && (
+      <div className="pointer-events-none fixed inset-0 z-[150] flex items-center justify-center p-4">
+        <div
+          className={`max-w-sm animate-pop-in rounded-2xl border-2 px-5 py-3.5 text-center text-sm font-extrabold shadow-[0_16px_50px_rgba(0,0,0,0.85)] ${
+            toast.tone === 'godarko'
+              ? 'godarko-foil border-yellow-300 text-yellow-100'
+              : toast.tone === 'error'
+                ? 'border-rose-400/90 bg-rose-950/95 text-rose-100'
+                : 'border-emerald-400/90 bg-emerald-950/95 text-emerald-100'
+          }`}
+        >
+          {toast.text}
+        </div>
+      </div>
+    )}
+    </>
   );
 }
