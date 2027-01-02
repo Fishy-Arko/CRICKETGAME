@@ -775,10 +775,26 @@ export default function App() {
         };
       });
     };
+    const onAdminCoinsDeducted = ({ chalkCoins, message } = {}) => {
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const prevMsgs = Array.isArray(prev.adminMeta?.pendingMessages) ? prev.adminMeta.pendingMessages : [];
+        const nextMsgs = message && !prevMsgs.some((m) => m.id === message.id) ? [...prevMsgs, message] : prevMsgs;
+        return {
+          ...prev,
+          chalkCoins: Number.isFinite(chalkCoins) ? chalkCoins : prev.chalkCoins,
+          adminMeta: {
+            ...(prev.adminMeta || {}),
+            pendingMessages: nextMsgs,
+          },
+        };
+      });
+    };
     socket.on('social:invite', onSocialInvite);
     socket.on('social:updated', onSocialUpdated);
     socket.on('presence:changed', onPresenceChanged);
     socket.on('admin:blessing', onAdminBlessing);
+    socket.on('admin:coins_deducted', onAdminCoinsDeducted);
     socket.on('admin:message', onAdminMessage);
     socket.on('admin:ban', onAdminBan);
 
@@ -798,6 +814,7 @@ export default function App() {
       socket.off('social:updated', onSocialUpdated);
       socket.off('presence:changed', onPresenceChanged);
       socket.off('admin:blessing', onAdminBlessing);
+      socket.off('admin:coins_deducted', onAdminCoinsDeducted);
       socket.off('admin:message', onAdminMessage);
       socket.off('admin:ban', onAdminBan);
     };

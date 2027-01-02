@@ -276,6 +276,12 @@ export const api = {
       body: JSON.stringify({ password, targetProfileId, amount, note }),
     }),
 
+  adminDeductCoins: (password, targetProfileId, amount, note = '') =>
+    request('/api/admin/player/deduct-coins', {
+      method: 'POST',
+      body: JSON.stringify({ password, targetProfileId, amount, note }),
+    }),
+
   adminSendMessage: (password, targetProfileId, title, message) =>
     request('/api/admin/player/send-message', {
       method: 'POST',

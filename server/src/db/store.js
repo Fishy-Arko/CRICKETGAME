@@ -857,6 +857,39 @@ class DataStore {
     return { profile, gift };
   }
 
+  async deductCoinsByAdmin(profileId, amount, note = '', fromLabel = 'ADMIN ARKO') {
+    const id = String(profileId || '').trim();
+    const requested = Math.round(Number(amount) || 0);
+    if (!id || id.startsWith('__arko_') || requested <= 0) return null;
+    const profile = await this.getOrCreateProfile(id);
+    const before = Math.max(0, Number(profile.chalkCoins || 0));
+    const after = Math.max(0, before - requested);
+    const deducted = before - after;
+    profile.chalkCoins = after;
+    await this.saveProfile(profile);
+
+    const safeFrom = String(fromLabel || 'ADMIN ARKO').trim().toUpperCase().slice(0, 32) || 'ADMIN ARKO';
+    const prettyFrom = safeFrom.toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase());
+    const cleanNote = String(note || '').trim().slice(0, 160);
+    const reasonText = cleanNote ? `\nReason: "${cleanNote}"` : '';
+    const map = await this.readAdminMetaMap();
+    const prev = map[id] || { profileId: id, banned: false, banReason: '', pendingGifts: [], pendingMessages: [], messageHistory: [] };
+    const entry = {
+      id: generateId('msg'),
+      title: `-${deducted.toLocaleString()} Chalk Coins Deducted`,
+      message: `${prettyFrom} took away ${deducted.toLocaleString()} Chalk Coins from your account.${reasonText}\nNew balance: ${after.toLocaleString()} Chalk Coins.`,
+      from: safeFrom,
+      at: new Date().toISOString(),
+      seen: false,
+      seenAt: null,
+    };
+    const nextMsgs = [...(Array.isArray(prev.pendingMessages) ? prev.pendingMessages : []), entry].slice(-12);
+    const nextHistory = [entry, ...(Array.isArray(prev.messageHistory) ? prev.messageHistory : [])].slice(0, 15);
+    map[id] = { ...prev, profileId: id, pendingMessages: nextMsgs, messageHistory: nextHistory };
+    await this.writeAdminMetaMap(map);
+    return { profile, deducted, message: entry };
+  }
+
   async acknowledgeBlessings(profileId, giftIds = null) {
     const id = String(profileId || '').trim();
     if (!id) return [];

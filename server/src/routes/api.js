@@ -1601,6 +1601,36 @@ apiRouter.post('/admin/player/give-coins', async (req, res) => {
   }
 });
 
+apiRouter.post('/admin/player/deduct-coins', async (req, res) => {
+  try {
+    const { password, targetProfileId, amount, note } = req.body || {};
+    const admin = resolveAdmin(password);
+    if (!admin) {
+      return res.status(403).json({ ok: false, error: 'Wrong admin password.' });
+    }
+    const coins = Math.round(Number(amount) || 0);
+    if (!targetProfileId || coins <= 0 || coins > 10000000) {
+      return res.status(400).json({ error: 'Enter a valid coin amount (1 to 10,000,000).' });
+    }
+    const result = await db.deductCoinsByAdmin(targetProfileId, coins, note, admin.upper);
+    if (!result) return res.status(404).json({ error: 'Player not found.' });
+    const players = await db.getAllProfilesForAdmin();
+    emitToProfile(req, targetProfileId, 'admin:coins_deducted', {
+      chalkCoins: result.profile.chalkCoins,
+      deducted: result.deducted,
+      message: result.message,
+    });
+    res.json({
+      ok: true,
+      deducted: result.deducted,
+      message: `${admin.label} deducted -${result.deducted.toLocaleString()} Chalk Coins from ${result.profile.displayName} (balance: ${result.profile.chalkCoins.toLocaleString()})!`,
+      players,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 apiRouter.post('/admin/player/send-message', async (req, res) => {
   try {
     const { password, targetProfileId, title, message } = req.body || {};

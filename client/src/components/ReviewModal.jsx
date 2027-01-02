@@ -235,6 +235,23 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
     }
   };
 
+  const handleDeductCoins = async (targetId, amount) => {
+    const amt = Math.round(Number(amount) || 0);
+    if (amt <= 0) return setAdminError('Enter a positive coin amount to take away.');
+    setAdminBusy(true);
+    setAdminError('');
+    try {
+      const res = await api.adminDeductCoins(unlockedPassword, targetId, amt, giftNote.trim());
+      setPlayers(res.players || []);
+      setGiftNote('');
+      showAdminNotice(res.message || `Deducted -${amt} Chalk Coins!`);
+    } catch (err) {
+      setAdminError(err.message);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
   const handleResetPassword = async (player) => {
     setAdminBusy(true);
     setAdminError('');
@@ -776,7 +793,7 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
                     maxLength={120}
                     value={giftNote}
                     onChange={(e) => setGiftNote(e.target.value)}
-                    placeholder="Blessing note (optional)"
+                    placeholder="Blessing / deduct reason (optional)"
                     className="rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-amber-400"
                   />
                   <input
@@ -969,6 +986,32 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
                               className="rounded-md bg-yellow-300 px-2 py-0.5 text-[10px] font-black text-purple-950 transition hover:bg-yellow-200"
                             >
                               +Custom
+                            </button>
+                          </div>
+
+                          {/* Deduct / Take Away Coins Bar */}
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            <span className="mr-1 inline-flex items-center gap-0.5 text-[10px] font-bold text-rose-300">
+                              <Coins className="h-3 w-3" /> Take:
+                            </span>
+                            {COIN_PRESETS.map((amt) => (
+                              <button
+                                key={amt}
+                                type="button"
+                                disabled={adminBusy || p.chalkCoins <= 0}
+                                onClick={() => handleDeductCoins(p.id, amt)}
+                                className="rounded-md bg-rose-500/20 px-2 py-0.5 text-[10px] font-extrabold text-rose-200 transition hover:bg-rose-500 hover:text-white disabled:opacity-40"
+                              >
+                                -{amt.toLocaleString()}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              disabled={adminBusy || p.chalkCoins <= 0}
+                              onClick={() => handleDeductCoins(p.id, customCoins)}
+                              className="rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-black text-white transition hover:bg-rose-500 disabled:opacity-40"
+                            >
+                              -Custom
                             </button>
                           </div>
 
