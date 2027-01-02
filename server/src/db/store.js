@@ -590,13 +590,26 @@ class DataStore {
   };
 }
 
+  isBanCurrentlyActive(meta) {
+    if (!meta?.banned) return false;
+    if (!meta.banExpiresAt) return true;
+    const expMs = new Date(meta.banExpiresAt).getTime();
+    return Number.isFinite(expMs) && expMs > Date.now();
+  }
+
   async getLeaderboard() {
     const SYSTEM_IDS = ['__arko_reviews_store__', '__arko_admin_meta__', '__arko_social_store__'];
     const metaMap = await this.readAdminMetaMap();
-    const attachBan = (entry) => ({
-      ...entry,
-      banned: Boolean(metaMap[entry.id]?.banned),
-    });
+    const attachBan = (entry) => {
+      const m = metaMap[entry.id];
+      const active = this.isBanCurrentlyActive(m);
+      return {
+        ...entry,
+        banned: active,
+        banDurationLabel: active ? (m.banDurationLabel || 'PERMANENT') : '',
+        banExpiresAt: active ? (m.banExpiresAt || null) : null,
+      };
+    };
     if (this.mode === 'supabase') {
       const { data } = await this.supabase
         .from('profiles')
@@ -695,10 +708,27 @@ class DataStore {
   async getPlayerAdminMeta(profileId) {
     const map = await this.readAdminMetaMap();
     const raw = map[profileId] || {};
+    let banned = Boolean(raw.banned);
+    let banReason = String(raw.banReason || '');
+    let bannedAt = raw.bannedAt || null;
+    let banExpiresAt = raw.banExpiresAt || null;
+    let banDurationLabel = String(raw.banDurationLabel || (banned ? 'PERMANENT' : ''));
+    // Automatically lift expired timed bans cleanly!
+    if (banned && banExpiresAt && new Date(banExpiresAt).getTime() <= Date.now()) {
+      banned = false;
+      banReason = '';
+      bannedAt = null;
+      banExpiresAt = null;
+      banDurationLabel = '';
+      map[profileId] = { ...raw, profileId, banned: false, banReason: '', bannedAt: null, banExpiresAt: null, banDurationLabel: '' };
+      await this.writeAdminMetaMap(map);
+    }
     return {
-      banned: Boolean(raw.banned),
-      banReason: String(raw.banReason || ''),
-      bannedAt: raw.bannedAt || null,
+      banned,
+      banReason,
+      bannedAt,
+      banExpiresAt,
+      banDurationLabel,
       pendingGifts: Array.isArray(raw.pendingGifts) ? raw.pendingGifts : [],
       pendingMessages: Array.isArray(raw.pendingMessages) ? raw.pendingMessages : [],
     };
@@ -746,17 +776,42 @@ class DataStore {
     return remaining;
   }
 
-  async setPlayerBan(profileId, banned, reason = '') {
+  async setPlayerBan(profileId, banned, reason = '', durationHours = null) {
     const id = String(profileId || '').trim();
     if (!id || id.startsWith('__arko_')) return null;
     const map = await this.readAdminMetaMap();
     const prev = map[id] || { profileId: id, pendingGifts: [] };
+    const isBan = Boolean(banned);
+    const hrs = Number(durationHours);
+    let banExpiresAt = null;
+    let banDurationLabel = '';
+    if (isBan) {
+      if (hrs === 1) {
+        banExpiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+        banDurationLabel = '1 HR';
+      } else if (hrs === 24) {
+        banExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+        banDurationLabel = '1 DAY';
+      } else if (hrs === 168) {
+        banExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+        banDurationLabel = '7 DAYS';
+      } else if (Number.isFinite(hrs) && hrs > 0) {
+        const clampedHrs = Math.min(24 * 365, Math.max(0.1, hrs));
+        banExpiresAt = new Date(Date.now() + clampedHrs * 60 * 60 * 1000).toISOString();
+        banDurationLabel = `${clampedHrs} HR`;
+      } else {
+        banExpiresAt = null;
+        banDurationLabel = 'PERMANENT';
+      }
+    }
     map[id] = {
       ...prev,
       profileId: id,
-      banned: Boolean(banned),
-      banReason: Boolean(banned) ? String(reason || 'Suspended by Admin Arko for exploiting bugs.').trim().slice(0, 180) : '',
-      bannedAt: Boolean(banned) ? new Date().toISOString() : null,
+      banned: isBan,
+      banReason: isBan ? String(reason || 'Suspended by Admin Arko for exploiting bugs.').trim().slice(0, 180) : '',
+      bannedAt: isBan ? new Date().toISOString() : null,
+      banExpiresAt,
+      banDurationLabel,
       pendingGifts: Array.isArray(prev.pendingGifts) ? prev.pendingGifts : [],
     };
     await this.writeAdminMetaMap(map);
@@ -821,6 +876,7 @@ class DataStore {
           isGodarko: Boolean(c.isGodarko),
         }));
       const meta = metaMap[raw.id] || {};
+      const activeBan = this.isBanCurrentlyActive(meta);
       const presence = this.getPresence(raw.id);
       return {
         id: raw.id,
@@ -839,9 +895,11 @@ class DataStore {
         ownedCount: allOwned.length,
         unlockedSpecials,
         ownedItemCount: Array.isArray(raw.ownedItemIds ?? raw.owned_items) ? (raw.ownedItemIds ?? raw.owned_items).length : 0,
-        banned: Boolean(meta.banned),
-        banReason: meta.banReason || '',
-        bannedAt: meta.bannedAt || null,
+        banned: activeBan,
+        banReason: activeBan ? (meta.banReason || '') : '',
+        bannedAt: activeBan ? (meta.bannedAt || null) : null,
+        banExpiresAt: activeBan ? (meta.banExpiresAt || null) : null,
+        banDurationLabel: activeBan ? (meta.banDurationLabel || 'PERMANENT') : '',
         pendingGiftsCount: Array.isArray(meta.pendingGifts) ? meta.pendingGifts.length : 0,
         pendingMessagesCount: Array.isArray(meta.pendingMessages) ? meta.pendingMessages.length : 0,
         messageHistory: Array.isArray(meta.messageHistory) ? meta.messageHistory : [],

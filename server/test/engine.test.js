@@ -44,7 +44,7 @@ import {
   TEAM_KIT_PRESETS,
   TOURNAMENT_ROUNDS,
 } from '../src/db/seedData.js';
-import { deriveFriendCode, generateRoomCode, verifySecretCode } from '../src/utils/security.js';
+import { deriveFriendCode, generateRoomCode, hashCodeWithSalt, verifySecretCode } from '../src/utils/security.js';
 import { config } from '../src/config.js';
 
 test('Custom match overs (e.g. 2 overs = 12 balls) and 12 shop abilities are supported', () => {
@@ -402,17 +402,30 @@ test('Squad enforces mutual exclusion: choosing a Legendary card removes its Rar
   assert.equal(p1Ids.includes('plr_13_ayan_das_gupta'), false);
 });
 
-test('Both secret vault code hashes verify valid codes and reject wrong codes', () => {
-  assert.equal(verifySecretCode('ARKOGOD69', config.godarkoCodeHash, config.godarkoSalt), true);
-  assert.equal(verifySecretCode('SHANMATHS69', config.shreyanCodeHash, config.godarkoSalt), true);
-  assert.equal(verifySecretCode('DOOMARKO69', config.infiniteCoinsCodeHash, config.godarkoSalt), true);
-  assert.equal(verifySecretCode('MAXRANK69', config.maxRankCodeHash, config.godarkoSalt), true);
-  assert.equal(verifySecretCode('WRONGCODE1', config.maxRankCodeHash, config.godarkoSalt), false);
-  assert.equal(verifySecretCode('ARKOADMIN69', config.adminReviewCodeHash, config.godarkoSalt), true);
-  assert.equal(verifySecretCode('WRONGCODE2', config.adminReviewCodeHash, config.godarkoSalt), false);
-  assert.equal(verifySecretCode('WRONG123', config.infiniteCoinsCodeHash, config.godarkoSalt), false);
-  assert.equal(verifySecretCode('WRONG123', config.shreyanCodeHash, config.godarkoSalt), false);
-  assert.equal(verifySecretCode('SHANMATHS69', config.godarkoCodeHash, config.godarkoSalt), false);
+test('Secret vault code hashes are distinct SHA-256 digests and reject old leaked codes', () => {
+  const hashes = [
+    config.godarkoCodeHash,
+    config.shreyanCodeHash,
+    config.infiniteCoinsCodeHash,
+    config.maxRankCodeHash,
+    config.adminReviewCodeHash,
+  ];
+  assert.equal(new Set(hashes).size, 5, 'All 5 secret hashes must be unique');
+  for (const h of hashes) {
+    assert.match(h, /^[a-f0-9]{64}$/, 'Each hash must be a 64-char hex SHA-256 digest');
+  }
+  // All old simple codes must be permanently rejected after rotation
+  const oldCodes = ['ARKOGOD69', 'SHANMATHS69', 'DOOMARKO69', 'MAXRANK69', 'ARKOADMIN69', 'WRONG123'];
+  for (const code of oldCodes) {
+    for (const h of hashes) {
+      assert.equal(verifySecretCode(code, h, config.godarkoSalt), false, `Old code ${code} must be rejected`);
+    }
+  }
+  // Sanity check timing-safe verifier on a synthetic code/salt
+  const testSalt = 'unit_test_salt::';
+  const testHash = hashCodeWithSalt('TEST$CODE#99', testSalt);
+  assert.equal(verifySecretCode('test$code#99', testHash, testSalt), true);
+  assert.equal(verifySecretCode('TEST$CODE#98', testHash, testSalt), false);
 });
 
 test('ONLY Legendary Shreyan Panda can get GODARKO out; Shreyan batting is NOT guaranteed 6', () => {

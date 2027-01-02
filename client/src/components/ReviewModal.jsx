@@ -227,12 +227,26 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
     }
   };
 
+  const handleBanWithDuration = async (player, durationHours = null) => {
+    setAdminBusy(true);
+    setAdminError('');
+    try {
+      const res = await api.adminSetBan(unlockedPassword, player.id, true, banReason.trim(), durationHours);
+      setPlayers(res.players || []);
+      showAdminNotice(res.message || 'Player banned.');
+    } catch (err) {
+      setAdminError(err.message);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
   const handleToggleBan = async (player) => {
     setAdminBusy(true);
     setAdminError('');
     try {
       const nextBanned = !player.banned;
-      const res = await api.adminSetBan(unlockedPassword, player.id, nextBanned, nextBanned ? banReason.trim() : '');
+      const res = await api.adminSetBan(unlockedPassword, player.id, nextBanned, nextBanned ? banReason.trim() : '', null);
       setPlayers(res.players || []);
       showAdminNotice(res.message || (nextBanned ? 'Player banned.' : 'Player unbanned.'));
     } catch (err) {
@@ -240,6 +254,20 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
     } finally {
       setAdminBusy(false);
     }
+  };
+
+  const formatBanRemaining = (expiresAt) => {
+    if (!expiresAt) return 'Permanent';
+    const ms = new Date(expiresAt).getTime() - Date.now();
+    if (ms <= 0) return 'Expiring...';
+    const totalMin = Math.ceil(ms / 60000);
+    if (totalMin < 60) return `${totalMin}m left`;
+    const totalHr = Math.floor(totalMin / 60);
+    const remMin = totalMin % 60;
+    if (totalHr < 24) return remMin > 0 ? `${totalHr}h ${remMin}m left` : `${totalHr}h left`;
+    const days = Math.floor(totalHr / 24);
+    const remHr = totalHr % 24;
+    return remHr > 0 ? `${days}d ${remHr}h left` : `${days}d left`;
   };
 
   const handleSendMessage = async (targetId) => {
@@ -732,7 +760,7 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
                                 )}
                                 {p.banned && (
                                   <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">
-                                    BANNED
+                                    BANNED{p.banDurationLabel ? ` • ${p.banDurationLabel}` : ''}
                                   </span>
                                 )}
                                 {p.godarkoUnlocked && (
@@ -789,19 +817,44 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
                               >
                                 Cards {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
                               </button>
-                              <button
-                                type="button"
-                                disabled={adminBusy}
-                                onClick={() => handleToggleBan(p)}
-                                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-black transition ${
-                                  p.banned
-                                    ? 'border border-emerald-300/60 bg-emerald-500/30 text-emerald-100 hover:bg-emerald-500/50'
-                                    : 'bg-rose-600/80 text-white hover:bg-rose-500'
-                                }`}
-                              >
-                                {p.banned ? <ShieldCheck className="h-3 w-3" /> : <Ban className="h-3 w-3" />}
-                                {p.banned ? 'Unban Player' : 'Ban'}
-                              </button>
+                              {p.banned ? (
+                                <button
+                                  type="button"
+                                  disabled={adminBusy}
+                                  onClick={() => handleToggleBan(p)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/60 bg-emerald-500/30 px-2.5 py-1 text-[10px] font-black text-emerald-100 transition hover:bg-emerald-500/50"
+                                >
+                                  <ShieldCheck className="h-3 w-3" />
+                                  Unban Player
+                                </button>
+                              ) : (
+                                <div className="inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-rose-500/40 bg-rose-950/50 p-0.5">
+                                  <span className="px-1 text-[9px] font-black uppercase text-rose-300">
+                                    <Ban className="inline h-2.5 w-2.5" />
+                                  </span>
+                                  {[
+                                    { label: '1h', hours: 1, title: 'Ban for 1 Hour' },
+                                    { label: '1d', hours: 24, title: 'Ban for 1 Day' },
+                                    { label: '7d', hours: 168, title: 'Ban for 7 Days' },
+                                    { label: 'Perm', hours: null, title: 'Permanent Ban' },
+                                  ].map((opt) => (
+                                    <button
+                                      key={opt.label}
+                                      type="button"
+                                      disabled={adminBusy}
+                                      title={opt.title}
+                                      onClick={() => handleBanWithDuration(p, opt.hours)}
+                                      className={`rounded px-1.5 py-0.5 text-[9px] font-black uppercase transition ${
+                                        opt.hours === null
+                                          ? 'bg-rose-600 text-white hover:bg-rose-500'
+                                          : 'bg-rose-500/30 text-rose-100 hover:bg-rose-500 hover:text-white'
+                                      }`}
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                           </div>
 
@@ -863,7 +916,13 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
 
                           {p.banned && (
                             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-950/50 px-2.5 py-1.5 text-[10px] font-semibold text-rose-200">
-                              <span>Ban reason: {p.banReason || 'Suspended by Admin Arko.'}</span>
+                              <span>
+                                <strong className="text-rose-300">{p.banDurationLabel || 'PERMANENT'}</strong>
+                                {' • '}
+                                {formatBanRemaining(p.banExpiresAt)}
+                                {' • '}
+                                {p.banReason || 'Suspended by Admin Arko.'}
+                              </span>
                               <button
                                 type="button"
                                 disabled={adminBusy}

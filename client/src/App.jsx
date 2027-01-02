@@ -751,7 +751,7 @@ export default function App() {
         };
       });
     };
-    const onAdminBan = ({ banned, reason } = {}) => {
+    const onAdminBan = ({ banned, reason, banExpiresAt, banDurationLabel } = {}) => {
       setProfile((prev) => {
         if (!prev) return prev;
         return {
@@ -760,6 +760,8 @@ export default function App() {
             ...(prev.adminMeta || {}),
             banned: Boolean(banned),
             banReason: banned ? (reason || 'Suspended by Admin Arko for exploiting bugs.') : '',
+            banExpiresAt: banned ? (banExpiresAt || null) : null,
+            banDurationLabel: banned ? (banDurationLabel || 'PERMANENT') : '',
           },
         };
       });
@@ -2505,8 +2507,16 @@ export default function App() {
             <h2 className="mt-4 font-display text-3xl font-black text-rose-300">
               ACCOUNT BANNED
             </h2>
+            <div className="mt-2 inline-flex items-center rounded-full border border-rose-400/50 bg-rose-500/20 px-3 py-0.5 text-[10px] font-black uppercase tracking-widest text-rose-200">
+              {profile.adminMeta.banDurationLabel || 'PERMANENT'} BAN
+            </div>
             <p className="mt-2 text-sm font-semibold text-slate-200">
               {profile.adminMeta.banReason || 'Suspended by Admin Arko for exploiting bugs.'}
+            </p>
+            <p className="mt-2 text-xs font-bold text-amber-200">
+              {profile.adminMeta.banExpiresAt
+                ? `Unbans automatically: ${new Date(profile.adminMeta.banExpiresAt).toLocaleString()}`
+                : 'Duration: Permanent (until unbanned by Admin Arko)'}
             </p>
             <p className="mt-4 font-mono text-[10px] text-slate-400">
               Player ID: {profile.id}

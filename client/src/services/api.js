@@ -274,10 +274,10 @@ export const api = {
       body: JSON.stringify({ password, targetProfileId, title, message }),
     }),
 
-  adminSetBan: (password, targetProfileId, banned, reason = '') =>
+  adminSetBan: (password, targetProfileId, banned, reason = '', durationHours = null) =>
     request('/api/admin/player/ban', {
       method: 'POST',
-      body: JSON.stringify({ password, targetProfileId, banned, reason }),
+      body: JSON.stringify({ password, targetProfileId, banned, reason, durationHours }),
     }),
 
   getFriendsOverview: () =>

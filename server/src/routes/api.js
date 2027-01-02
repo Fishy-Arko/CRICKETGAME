@@ -85,10 +85,15 @@ apiRouter.use(async (req, res, next) => {
   try {
     const meta = await db.getPlayerAdminMeta(pid);
     if (meta?.banned) {
+      const expText = meta.banExpiresAt
+        ? ` (Expires: ${new Date(meta.banExpiresAt).toLocaleString()})`
+        : ' (Permanent)';
       return res.status(403).json({
         ok: false,
         banned: true,
-        error: `Account banned: ${meta.banReason || 'Suspended by Admin Arko for exploiting bugs.'}`,
+        banExpiresAt: meta.banExpiresAt || null,
+        banDurationLabel: meta.banDurationLabel || 'PERMANENT',
+        error: `Account banned${expText}: ${meta.banReason || 'Suspended by Admin Arko for exploiting bugs.'}`,
       });
     }
   } catch {}
@@ -1603,17 +1608,24 @@ apiRouter.post('/admin/player/send-message', async (req, res) => {
 
 apiRouter.post('/admin/player/ban', async (req, res) => {
   try {
-    const { password, targetProfileId, banned, reason } = req.body || {};
+    const { password, targetProfileId, banned, reason, durationHours } = req.body || {};
     if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
       return res.status(403).json({ ok: false, error: 'Wrong admin password.' });
     }
     if (!targetProfileId) return res.status(400).json({ error: 'Missing player ID.' });
-    await db.setPlayerBan(targetProfileId, Boolean(banned), reason);
-    emitToProfile(req, targetProfileId, 'admin:ban', { banned: Boolean(banned), reason: String(reason || '') });
+    const updated = await db.setPlayerBan(targetProfileId, Boolean(banned), reason, durationHours ?? null);
+    emitToProfile(req, targetProfileId, 'admin:ban', {
+      banned: Boolean(updated?.banned),
+      reason: updated?.banReason || '',
+      banExpiresAt: updated?.banExpiresAt || null,
+      banDurationLabel: updated?.banDurationLabel || '',
+    });
     const players = await db.getAllProfilesForAdmin();
     res.json({
       ok: true,
-      message: banned ? 'Player BANNED successfully.' : 'Player UNBANNED successfully.',
+      message: banned
+        ? `Player BANNED (${updated?.banDurationLabel || 'PERMANENT'}) successfully.`
+        : 'Player UNBANNED successfully.',
       players,
     });
   } catch (err) {

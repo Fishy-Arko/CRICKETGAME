@@ -363,9 +363,12 @@ export function LeaderboardView({ profile, achievementsCatalog = [], onBack }) {
                             {p.displayName}
                           </span>
                           {p.banned && (
-                            <span className="inline-flex items-center gap-0.5 rounded bg-rose-600 px-1.5 py-0.5 text-[8px] font-black uppercase text-white">
+                            <span
+                              title={p.banExpiresAt ? `Expires ${new Date(p.banExpiresAt).toLocaleString()}` : 'Permanent Ban'}
+                              className="inline-flex items-center gap-0.5 rounded bg-rose-600 px-1.5 py-0.5 text-[8px] font-black uppercase text-white"
+                            >
                               <Ban className="h-2.5 w-2.5" />
-                              BANNED
+                              BANNED{p.banDurationLabel && p.banDurationLabel !== 'PERMANENT' ? ` • ${p.banDurationLabel}` : ''}
                             </span>
                           )}
                           {p.godarkoUnlocked && !p.banned && <Crown className="h-3.5 w-3.5 shrink-0 text-yellow-300" />}
@@ -445,9 +448,12 @@ export function LeaderboardView({ profile, achievementsCatalog = [], onBack }) {
                                 {p.displayName}
                               </span>
                               {p.banned && (
-                                <span className="inline-flex items-center gap-0.5 rounded bg-rose-600 px-1.5 py-0.5 text-[8px] font-black uppercase text-white">
+                                <span
+                                  title={p.banExpiresAt ? `Expires ${new Date(p.banExpiresAt).toLocaleString()}` : 'Permanent Ban'}
+                                  className="inline-flex items-center gap-0.5 rounded bg-rose-600 px-1.5 py-0.5 text-[8px] font-black uppercase text-white"
+                                >
                                   <Ban className="h-2.5 w-2.5" />
-                                  BANNED
+                                  BANNED{p.banDurationLabel && p.banDurationLabel !== 'PERMANENT' ? ` • ${p.banDurationLabel}` : ''}
                                 </span>
                               )}
                               {isMe && (
