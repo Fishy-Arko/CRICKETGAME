@@ -1517,6 +1517,8 @@ apiRouter.post('/profile/ack-messages', async (req, res) => {
     const { profileId, messageIds } = req.body || {};
     if (!profileId) return res.status(400).json({ error: 'Missing profileId.' });
     const remaining = await db.acknowledgeMessages(profileId, messageIds);
+    const io = req.app?.get('io');
+    if (io) io.emit('admin:message_seen', { profileId });
     res.json({ ok: true, pendingMessages: remaining });
   } catch (err) {
     res.status(500).json({ error: err.message });

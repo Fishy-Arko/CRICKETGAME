@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Ban,
   CheckCircle2,
@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../services/api.js';
+import { getSocket } from '../services/socket.js';
 
 const CATEGORIES = ['Feature Request', 'Bug / Issue', 'Card Idea', 'Other'];
 const COIN_PRESETS = [500, 1000, 5000, 10000];
@@ -128,6 +129,23 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
     }
   };
 
+  // Live update read receipts when a player closes / reads an Admin Message popup!
+  useEffect(() => {
+    if (!unlockedPassword) return;
+    const socket = getSocket();
+    const onSeen = () => {
+      api.getAdminPlayers(unlockedPassword)
+        .then((res) => {
+          if (Array.isArray(res?.players)) setPlayers(res.players);
+        })
+        .catch(() => {});
+    };
+    socket.on('admin:message_seen', onSeen);
+    return () => {
+      socket.off('admin:message_seen', onSeen);
+    };
+  }, [unlockedPassword]);
+
   const handleGiveCoins = async (targetId, amount) => {
     const amt = Math.round(Number(amount) || 0);
     if (amt <= 0) return setAdminError('Enter a positive coin amount.');
@@ -211,6 +229,7 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
 
   const unresolvedCount = reviews.filter((r) => !r.resolved).length;
   const bannedCount = players.filter((p) => p.banned).length;
+  const unseenMsgCount = players.filter((p) => (p.pendingMessagesCount || 0) > 0).length;
   const playingCount = players.filter((p) => p.presence?.status === 'playing').length;
   const onlineCount = players.filter((p) => p.presence?.status === 'online' || p.presence?.status === 'playing').length;
   const q = playerSearch.trim().toLowerCase();
@@ -218,6 +237,7 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
     if (playerFilter === 'playing' && p.presence?.status !== 'playing') return false;
     if (playerFilter === 'online' && !['online', 'playing'].includes(p.presence?.status)) return false;
     if (playerFilter === 'banned' && !p.banned) return false;
+    if (playerFilter === 'unseen' && !(p.pendingMessagesCount > 0)) return false;
     if (playerFilter === 'vault' && !(p.godarkoUnlocked || p.shreyanUnlocked || p.infiniteCoins)) return false;
     if (!q) return true;
     return `${p.displayName} ${p.id} ${p.tier}`.toLowerCase().includes(q);
@@ -500,19 +520,30 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
                     { id: 'playing', label: `Playing (${playingCount})` },
                     { id: 'online', label: `Online (${onlineCount})` },
                     { id: 'vault', label: 'Vault / ∞' },
-                    { id: 'banned', label: 'Banned' },
+                    { id: 'unseen', label: `Unseen Msg (${unseenMsgCount})` },
+                    { id: 'banned', label: `Banned (${bannedCount})` },
                   ].map((f) => (
                     <button
                       key={f.id}
                       type="button"
                       onClick={() => setPlayerFilter(f.id)}
                       className={`rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold transition ${
-                        playerFilter === f.id ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-slate-300 hover:bg-white/20'
+                        playerFilter === f.id
+                          ? f.id === 'banned'
+                            ? 'bg-rose-500 text-white'
+                            : 'bg-amber-400 text-slate-950'
+                          : f.id === 'banned' && bannedCount > 0
+                            ? 'border border-rose-400/50 bg-rose-500/20 text-rose-200 hover:bg-rose-500/35'
+                            : 'bg-white/10 text-slate-300 hover:bg-white/20'
                       }`}
                     >
                       {f.label}
                     </button>
                   ))}
+                </div>
+                <div className="text-[10px] font-semibold text-slate-400">
+                  Read Receipts: <span className="font-black text-amber-200">✓ UNSEEN</span> = not opened yet •{' '}
+                  <span className="font-black text-emerald-300">✓✓ SEEN</span> = player clicked &ldquo;Got It!&rdquo; (updates live!)
                 </div>
 
                 {/* Global quick inputs for Blessing Note / Custom Coins / Ban Reason */}
@@ -645,14 +676,14 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
                                 type="button"
                                 disabled={adminBusy}
                                 onClick={() => handleToggleBan(p)}
-                                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-black transition ${
+                                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-black transition ${
                                   p.banned
-                                    ? 'bg-emerald-500/30 text-emerald-200 hover:bg-emerald-500/50'
+                                    ? 'border border-emerald-300/60 bg-emerald-500/30 text-emerald-100 hover:bg-emerald-500/50'
                                     : 'bg-rose-600/80 text-white hover:bg-rose-500'
                                 }`}
                               >
-                                <Ban className="h-3 w-3" />
-                                {p.banned ? 'Unban' : 'Ban'}
+                                {p.banned ? <ShieldCheck className="h-3 w-3" /> : <Ban className="h-3 w-3" />}
+                                {p.banned ? 'Unban Player' : 'Ban'}
                               </button>
                             </div>
                           </div>
@@ -683,9 +714,48 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
                             </button>
                           </div>
 
-                          {p.banned && p.banReason && (
-                            <div className="mt-1.5 text-[10px] font-semibold text-rose-300">
-                              Ban reason: {p.banReason}
+                          {/* Visible Message Read-Receipt Status Strip right on the card! */}
+                          {Array.isArray(p.messageHistory) && p.messageHistory.length > 0 && (() => {
+                            const latest = p.messageHistory[0];
+                            const unseenCount = p.messageHistory.filter((m) => !m.seen).length;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setMsgTargetId(msgTargetId === p.id ? null : p.id)}
+                                className={`mt-1.5 flex w-full flex-wrap items-center justify-between gap-1 rounded-lg border px-2.5 py-1 text-left text-[10px] transition ${
+                                  unseenCount > 0
+                                    ? 'border-amber-400/40 bg-amber-500/15 text-amber-100 hover:bg-amber-500/25'
+                                    : 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
+                                }`}
+                              >
+                                <span className="truncate font-semibold">
+                                  Last msg: <strong className="text-white">{latest.title}</strong>
+                                </span>
+                                {unseenCount > 0 ? (
+                                  <span className="shrink-0 rounded-full bg-amber-400/30 px-1.5 py-0.5 text-[9px] font-black text-amber-100">
+                                    ✓ UNSEEN ({unseenCount})
+                                  </span>
+                                ) : (
+                                  <span className="shrink-0 rounded-full bg-emerald-500/30 px-1.5 py-0.5 text-[9px] font-black text-emerald-200">
+                                    ✓✓ SEEN{latest.seenAt ? ` • ${new Date(latest.seenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })()}
+
+                          {p.banned && (
+                            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-950/50 px-2.5 py-1.5 text-[10px] font-semibold text-rose-200">
+                              <span>Ban reason: {p.banReason || 'Suspended by Admin Arko.'}</span>
+                              <button
+                                type="button"
+                                disabled={adminBusy}
+                                onClick={() => handleToggleBan(p)}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-500 px-2 py-0.5 text-[10px] font-black text-slate-950 transition hover:bg-emerald-400"
+                              >
+                                <ShieldCheck className="h-3 w-3" />
+                                Unban Now
+                              </button>
                             </div>
                           )}
 
