@@ -38,7 +38,7 @@ export function MarvelPopupModal({ cards = [], onCheckItOut, onClose }) {
       aria-modal="true"
       aria-labelledby="marvel-popup-title"
     >
-      <div className="relative max-h-[92dvh] w-full max-w-lg overflow-hidden overflow-y-auto rounded-3xl border-2 border-red-400/85 bg-gradient-to-br from-slate-950 via-red-950 to-blue-950 p-5 text-center shadow-[0_0_65px_rgba(239,68,68,0.45)] sm:p-6">
+      <div className="relative flex max-h-[92dvh] w-full max-w-[520px] flex-col justify-between overflow-hidden overflow-y-auto rounded-3xl border-2 border-red-400/85 bg-gradient-to-br from-slate-950 via-red-950 to-blue-950 p-5 text-center shadow-[0_0_65px_rgba(239,68,68,0.45)] sm:min-h-[420px] sm:p-6">
         {/* Subtle spiderweb corner accent */}
         <svg viewBox="0 0 120 120" className="pointer-events-none absolute -left-4 -top-4 h-28 w-28 opacity-20" aria-hidden="true">
           <g stroke="#fff" strokeWidth="1.5" fill="none">
@@ -61,11 +61,14 @@ export function MarvelPopupModal({ cards = [], onCheckItOut, onClose }) {
           <X className="h-4 w-4" />
         </button>
 
+        <div className="flex flex-1 flex-col justify-center">
         {/* Badge */}
+        <div className="flex justify-center">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-white/50 bg-red-600 px-3 py-1 text-[10px] font-black uppercase tracking-[0.22em] text-white shadow-lg">
           <Sparkles className="h-3.5 w-3.5 text-yellow-200" />
           MARVEL EDITION DROP
         </span>
+        </div>
 
         {/* Title */}
         <h2
@@ -119,6 +122,7 @@ export function MarvelPopupModal({ cards = [], onCheckItOut, onClose }) {
         )}
 
         {/* Actions */}
+        </div>
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           <button
             type="button"

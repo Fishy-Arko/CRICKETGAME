@@ -13,7 +13,7 @@ export function ReviewPopupModal({ onOpenReview, onClose }) {
       aria-modal="true"
       aria-labelledby="review-popup-title"
     >
-      <div className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-2 border-sky-300/70 bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950 p-5 text-center shadow-[0_0_50px_rgba(56,189,248,0.28)] sm:p-6">
+      <div className="relative flex max-h-[92dvh] w-full max-w-[520px] flex-col justify-between overflow-hidden overflow-y-auto rounded-3xl border-2 border-sky-300/70 bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950 p-5 text-center shadow-[0_0_50px_rgba(56,189,248,0.28)] sm:min-h-[420px] sm:p-6">
         <button
           type="button"
           onClick={onClose}
@@ -23,6 +23,7 @@ export function ReviewPopupModal({ onOpenReview, onClose }) {
           <X className="h-4 w-4" />
         </button>
 
+        <div className="flex flex-1 flex-col items-center justify-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-sky-300/60 bg-sky-400/20 shadow-lg">
           <MessageSquarePlus className="h-7 w-7 text-sky-300" />
         </div>
@@ -51,6 +52,7 @@ export function ReviewPopupModal({ onOpenReview, onClose }) {
         <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/5 px-3 py-1 text-[10px] font-bold text-emerald-300">
           <ShieldCheck className="h-3.5 w-3.5" />
           Private • Seen only by the game owner
+        </div>
         </div>
 
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">

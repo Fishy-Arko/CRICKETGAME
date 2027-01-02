@@ -19,7 +19,7 @@ export function NewYearPopupModal({ cards = [], onCheckItOut, onClose }) {
       aria-modal="true"
       aria-labelledby="ny27-popup-title"
     >
-      <div className="relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl border-2 border-yellow-300/80 bg-gradient-to-br from-slate-950 via-indigo-950 to-amber-900/90 p-5 text-center shadow-[0_0_60px_rgba(253,224,71,0.35)] sm:p-6">
+      <div className="relative flex max-h-[92dvh] w-full max-w-[520px] flex-col justify-between overflow-hidden overflow-y-auto rounded-3xl border-2 border-yellow-300/80 bg-gradient-to-br from-slate-950 via-indigo-950 to-amber-900/90 p-5 text-center shadow-[0_0_60px_rgba(253,224,71,0.35)] sm:min-h-[420px] sm:p-6">
         {/* Close button */}
         <button
           type="button"
@@ -35,11 +35,14 @@ export function NewYearPopupModal({ cards = [], onCheckItOut, onClose }) {
         <div className="pointer-events-none absolute right-14 top-8 h-1.5 w-1.5 animate-ping rounded-full bg-amber-300" />
         <div className="pointer-events-none absolute bottom-10 left-8 h-2 w-2 animate-pulse rounded-full bg-fuchsia-300" />
 
+        <div className="flex flex-1 flex-col justify-center">
         {/* Badge */}
+        <div className="flex justify-center">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-yellow-300/60 bg-yellow-300/20 px-3 py-1 text-[10px] font-black uppercase tracking-[0.2em] text-yellow-200">
           <Sparkles className="h-3.5 w-3.5 text-yellow-300" />
           Limited Edition Drop
         </span>
+        </div>
 
         {/* Title */}
         <h2
@@ -94,6 +97,7 @@ export function NewYearPopupModal({ cards = [], onCheckItOut, onClose }) {
         )}
 
         {/* Actions */}
+        </div>
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           <button
             type="button"
