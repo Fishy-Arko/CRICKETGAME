@@ -281,18 +281,34 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
           <div className="mt-4 space-y-3">
             <div className="flex items-center justify-between text-xs font-bold">
               <span className="text-emerald-300">
-                Unlocked • {reviews.length} Total ({unresolvedCount} Open)
+                Saved in DB • {reviews.length} Total ({unresolvedCount} Open)
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setUnlockedPassword('');
-                  setReviews([]);
-                }}
-                className="rounded-lg bg-white/10 px-2.5 py-1 text-[10px] text-slate-200 hover:bg-white/20"
-              >
-                Lock
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await api.getAdminReviews(unlockedPassword);
+                      setReviews(res.reviews || []);
+                    } catch (err) {
+                      setAdminError(err.message);
+                    }
+                  }}
+                  className="rounded-lg bg-white/10 px-2.5 py-1 text-[10px] text-amber-200 hover:bg-white/20"
+                >
+                  Refresh
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUnlockedPassword('');
+                    setReviews([]);
+                  }}
+                  className="rounded-lg bg-white/10 px-2.5 py-1 text-[10px] text-slate-200 hover:bg-white/20"
+                >
+                  Lock
+                </button>
+              </div>
             </div>
 
             {adminError && (

@@ -580,20 +580,63 @@ class DataStore {
 }
 
   async getLeaderboard() {
+    const REVIEW_STORE_ID = '__arko_reviews_store__';
     if (this.mode === 'supabase') {
       const { data } = await this.supabase
         .from('profiles')
         .select('id, display_name, wins, losses, ties, matches_played, total_runs, total_wickets, sixes_hit, highest_score, godarko_unlocked, tournament')
+        .neq('id', REVIEW_STORE_ID)
         .limit(50);
       return (data || [])
+        .filter((r) => r.id !== REVIEW_STORE_ID)
         .map((r) => this.computeRankEntry(r))
         .sort((a, b) => (b.rankPoints - a.rankPoints) || (b.wins - a.wins) || (b.totalRuns - a.totalRuns))
         .slice(0, 30);
     }
     return Object.values(this.state.profiles)
+      .filter((p) => p.id !== REVIEW_STORE_ID)
       .map((p) => this.computeRankEntry(p))
       .sort((a, b) => (b.rankPoints - a.rankPoints) || (b.wins - a.wins) || (b.totalRuns - a.totalRuns))
       .slice(0, 30);
+  }
+
+  // Fallback persistent Supabase storage row inside public.profiles (owned_items JSONB)
+  // so reviews survive Render restarts/reloads IMMEDIATELY even before player_reviews table is created!
+  async readSupabaseReviewFallback() {
+    if (this.mode !== 'supabase' || !this.supabase) return null;
+    const { data, error } = await this.supabase
+      .from('profiles')
+      .select('owned_items')
+      .eq('id', '__arko_reviews_store__')
+      .maybeSingle();
+    if (error) {
+      this.lastError = `review_store read: ${error.message}`;
+      return null;
+    }
+    const raw = data?.owned_items;
+    return Array.isArray(raw) ? raw.filter((r) => r && typeof r === 'object' && r.id && r.message) : [];
+  }
+
+  async writeSupabaseReviewFallback(reviews) {
+    if (this.mode !== 'supabase' || !this.supabase) return false;
+    const safeList = (reviews || []).slice(0, 500);
+    const { error } = await this.supabase.from('profiles').upsert(
+      {
+        id: '__arko_reviews_store__',
+        display_name: '__SYSTEM_REVIEWS__',
+        chalk_coins: 0,
+        owned_items: safeList,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'id' }
+    );
+    if (error) {
+      this.lastError = `review_store write: ${error.message}`;
+      console.warn('[DB] Supabase review_store fallback write failed:', error.message);
+      return false;
+    }
+    this.lastError = null;
+    return true;
   }
 
   async addReview({ profileId = null, originalName, teamName = '', category = 'Feature Request', message }) {
@@ -619,7 +662,13 @@ class DataStore {
         created_at: entry.createdAt,
       });
       if (!error) return entry;
-      console.warn('[DB] player_reviews insert fallback (run schema.sql to persist in Supabase):', error.message);
+      // Table doesn't exist yet -> persist immediately inside Supabase review_store row!
+      const existing = await this.readSupabaseReviewFallback();
+      if (existing !== null) {
+        const merged = [entry, ...existing.filter((r) => r.id !== entry.id)];
+        const ok = await this.writeSupabaseReviewFallback(merged);
+        if (ok) return entry;
+      }
     }
     if (!Array.isArray(this.state.reviews)) this.state.reviews = [];
     this.state.reviews.unshift(entry);
@@ -635,8 +684,9 @@ class DataStore {
         .select('*')
         .order('created_at', { ascending: false })
         .limit(200);
+      const fallbackList = await this.readSupabaseReviewFallback();
       if (!error) {
-        return (data || []).map((r) => ({
+        const primary = (data || []).map((r) => ({
           id: r.id,
           profileId: r.profile_id,
           originalName: r.original_name,
@@ -646,8 +696,14 @@ class DataStore {
           resolved: Boolean(r.resolved),
           createdAt: r.created_at,
         }));
+        // Union with any reviews saved earlier in fallback row so nothing is ever lost!
+        const seen = new Set(primary.map((r) => r.id));
+        const extra = (fallbackList || []).filter((r) => !seen.has(r.id));
+        return [...primary, ...extra].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       }
-      console.warn('[DB] player_reviews select fallback:', error.message);
+      if (fallbackList !== null) {
+        return [...fallbackList].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      }
     }
     return Array.isArray(this.state.reviews) ? [...this.state.reviews] : [];
   }
@@ -659,6 +715,11 @@ class DataStore {
     if (this.mode === 'supabase' && this.supabase) {
       const { error } = await this.supabase.from('player_reviews').update({ resolved: flag }).eq('id', id);
       if (!error) return true;
+      const existing = await this.readSupabaseReviewFallback();
+      if (existing !== null) {
+        const next = existing.map((r) => (r.id === id ? { ...r, resolved: flag } : r));
+        return await this.writeSupabaseReviewFallback(next);
+      }
     }
     const found = (this.state.reviews || []).find((r) => r.id === id);
     if (found) {
@@ -674,7 +735,11 @@ class DataStore {
     if (!id) return false;
     if (this.mode === 'supabase' && this.supabase) {
       const { error } = await this.supabase.from('player_reviews').delete().eq('id', id);
-      if (!error) return true;
+      const existing = await this.readSupabaseReviewFallback();
+      if (existing !== null && existing.some((r) => r.id === id)) {
+        await this.writeSupabaseReviewFallback(existing.filter((r) => r.id !== id));
+      }
+      if (!error || existing !== null) return true;
     }
     if (Array.isArray(this.state.reviews)) {
       const before = this.state.reviews.length;
