@@ -662,6 +662,10 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
   const [powerFlicker, setPowerFlicker] = useState(false);
   const [umpireState, setUmpireState] = useState('idle');
 
+  const ambientLightRef = useRef();
+  const dirLightRef = useRef();
+  const hemiLightRef = useRef();
+  const blackoutRef = useRef();
   const lastSeqRef = useRef(null);
   const hitstopRef = useRef(0);
 
@@ -1317,6 +1321,38 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
       applyHeroEntrance(strikerGroupRef, marvelBatFx, marvelBatStartRef, marvelBatShookRef, [0.56, 0, BATTING_Z + 0.48]);
       applyHeroEntrance(bowlerGroupRef, marvelBowlFx, marvelBowlStartRef, marvelBowlShookRef, [0.1, 0, BOWLING_Z + Math.sin(t * 1.4) * 0.08]);
 
+      // Marvel Spotlight Blackout: dim entire classroom & lock spotlight onto the entering hero!
+      const batElapsed = marvelBatFx.active && marvelBatStartRef.current >= 0 ? t - marvelBatStartRef.current : 99;
+      const bowlElapsed = marvelBowlFx.active && marvelBowlStartRef.current >= 0 ? t - marvelBowlStartRef.current : 99;
+      const activeElapsed = Math.min(batElapsed, bowlElapsed);
+      const isBlackout = activeElapsed >= 0 && activeElapsed < 2.6;
+      const spotFade = isBlackout
+        ? (activeElapsed < 1.95 ? Math.min(1, activeElapsed / 0.22) : Math.max(0, 1 - (activeElapsed - 1.95) / 0.65))
+        : 0;
+
+      const baseAmbient = powerFlicker ? 0.22 : pitchId === 'exam_tension' ? theme.ambientIntensity * 0.72 : theme.ambientIntensity;
+      const baseDir = powerFlicker ? 0.42 : theme.sunIntensity;
+      if (ambientLightRef.current) {
+        ambientLightRef.current.intensity = THREE.MathUtils.lerp(baseAmbient, 0.04, spotFade);
+      }
+      if (dirLightRef.current) {
+        dirLightRef.current.intensity = THREE.MathUtils.lerp(baseDir, 0.06, spotFade);
+      }
+      if (hemiLightRef.current) {
+        hemiLightRef.current.intensity = THREE.MathUtils.lerp(0.45, 0.03, spotFade);
+      }
+      if (blackoutRef.current) {
+        blackoutRef.current.visible = spotFade > 0.02;
+        if (blackoutRef.current.material) blackoutRef.current.material.opacity = spotFade * 0.78;
+      }
+      if (isBlackout) {
+        const focusBat = batElapsed <= bowlElapsed;
+        const focusZ = focusBat ? BATTING_Z + 0.48 : BOWLING_Z;
+        const focusX = focusBat ? 0.56 : 0.1;
+        desiredCam.set(focusX + (isPortrait ? 0.5 : 2.1), isPortrait ? 2.4 : 2.25, focusZ + (focusBat ? (isPortrait ? 6.2 : 5.4) : (isPortrait ? -6.2 : -5.4)));
+        lookTarget.set(focusX, 1.35, focusZ);
+      }
+
       if (ballRef.current) {
         ballRef.current.position.set(0.32, 1.3 + Math.sin(t * 2.5) * 0.05, BOWLING_Z);
       }
@@ -1522,10 +1558,12 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
 
       {/* Lighting (flickers dramatically during POWER_CUT & shifts with Pitch Condition!) */}
       <ambientLight
+        ref={ambientLightRef}
         color={match?.pitchCondition?.tint || theme.ambient}
         intensity={powerFlicker ? 0.22 : pitchId === 'exam_tension' ? theme.ambientIntensity * 0.72 : theme.ambientIntensity}
       />
       <directionalLight
+        ref={dirLightRef}
         position={[-10, 13, 8]}
         color={theme.sunColor}
         intensity={powerFlicker ? 0.42 : theme.sunIntensity}
@@ -1536,7 +1574,13 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
         shadow-camera-top={14}
         shadow-camera-bottom={-14}
       />
-      <hemisphereLight args={[theme.skyColor, '#5a4634', 0.45]} />
+      <hemisphereLight ref={hemiLightRef} args={[theme.skyColor, '#5a4634', 0.45]} />
+
+      {/* Ultra-cheap 1-mesh blackout dome during Marvel hero spotlight entrances */}
+      <mesh ref={blackoutRef} visible={false} renderOrder={-1}>
+        <sphereGeometry args={[28, 12, 10]} />
+        <meshBasicMaterial color="#020617" side={THREE.BackSide} transparent opacity={0} depthWrite={false} />
+      </mesh>
 
       {/* Fluorescent classroom ceiling strips */}
       {[-4.2, 4.2].map((x) =>
@@ -2201,7 +2245,7 @@ export function ClassroomScene({ match, themeKey = 'classic_green', animEvent = 
         frameloop={paused ? 'never' : 'always'}
         shadows={!lowGraphics}
         flat={lowGraphics}
-        dpr={lowGraphics ? 1 : [1, 1.5]}
+        dpr={lowGraphics ? [0.75, 1] : [1, 1.5]}
         camera={{ position: [0, 4.35, 11.4], fov: 50, near: 0.2, far: 68 }}
         gl={{
           antialias: !lowGraphics,

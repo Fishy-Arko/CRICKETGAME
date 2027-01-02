@@ -2346,13 +2346,32 @@ export default function App() {
         ) && (
           <MarvelPopupModal
             cards={cards}
+            onPreviewHero={(card) => {
+              if (!card) {
+                setIsAdminPreviewing(false);
+                setPreviewEvent({ id: `clr_${Date.now()}`, kind: 'clear' });
+                setAnimEvent(null);
+                return;
+              }
+              setIsAdminPreviewing(true);
+              setAnimEvent(null);
+              setPreviewEvent({ id: `mvp_${card.id}_${Date.now()}`, kind: 'marvel', theme: card.marvelTheme });
+              if (card.marvelTheme === 'hulk') soundEngine.wicketShatter();
+              else soundEngine.milestoneFanfare();
+            }}
             onCheckItOut={() => {
+              setIsAdminPreviewing(false);
+              setPreviewEvent({ id: `clr_${Date.now()}`, kind: 'clear' });
               setMarvelPopupSeen(true);
               setNyPopupSeen(true);
               soundEngine.click();
               navigateTo('shop');
             }}
-            onClose={() => setMarvelPopupSeen(true)}
+            onClose={() => {
+              setIsAdminPreviewing(false);
+              setPreviewEvent({ id: `clr_${Date.now()}`, kind: 'clear' });
+              setMarvelPopupSeen(true);
+            }}
           />
         )}
 

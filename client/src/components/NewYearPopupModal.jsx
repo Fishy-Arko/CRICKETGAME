@@ -14,7 +14,7 @@ export function NewYearPopupModal({ cards = [], onCheckItOut, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/88 p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="ny27-popup-title"

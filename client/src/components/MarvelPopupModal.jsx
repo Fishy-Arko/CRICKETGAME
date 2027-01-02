@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowRight, Sparkles, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowRight, Play, RotateCcw, Sparkles, X } from 'lucide-react';
 import { AvatarSvg } from './AvatarSvg.jsx';
 
 const PREVIEW_BG = {
@@ -15,30 +15,93 @@ const PREVIEW_BG = {
 
 /**
  * Announcement popup introducing the Marvel Edition hero specialist cards.
- * Shown every time the website opens before New Year & Review popups.
+ * Players can tap ANY hero card right inside the popup to watch its
+ * blackout-spotlight 3D entrance animation live on the classroom pitch!
  */
-export function MarvelPopupModal({ cards = [], onCheckItOut, onClose }) {
-  const marvelCards = cards
+export function MarvelPopupModal({ cards = [], onCheckItOut, onPreviewHero, onClose }) {
+  const [showAll, setShowAll] = useState(false);
+  const [previewingCard, setPreviewingCard] = useState(null);
+
+  const allMarvelCards = cards
     .filter((c) => c.isMarvelEdition)
     .sort((a, b) => {
-      const priority = ['spider', 'ironman', 'thor', 'scarlet'];
+      const priority = ['spider', 'ironman', 'thor', 'scarlet', 'hulk', 'antman', 'captain', 'panther'];
       const ia = priority.indexOf(a.marvelTheme);
       const ib = priority.indexOf(b.marvelTheme);
       if (ia !== -1 && ib !== -1) return ia - ib;
       if (ia !== -1) return -1;
       if (ib !== -1) return 1;
       return b.overall - a.overall;
-    })
-    .slice(0, 4);
+    });
+
+  const shownCards = showAll ? allMarvelCards : allMarvelCards.slice(0, 4);
+
+  const handleWatch = (card) => {
+    setPreviewingCard(card);
+    onPreviewHero?.(card);
+  };
+
+  const handleBackToPopup = () => {
+    setPreviewingCard(null);
+    onPreviewHero?.(null);
+  };
+
+  const handleNextHero = () => {
+    if (!allMarvelCards.length || !previewingCard) return;
+    const idx = allMarvelCards.findIndex((c) => c.id === previewingCard.id);
+    const next = allMarvelCards[(idx + 1) % allMarvelCards.length];
+    handleWatch(next);
+  };
+
+  // Floating minimal bar while the blackout spotlight animation plays live on the 3D pitch!
+  if (previewingCard) {
+    return (
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[90] flex justify-center px-3">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-red-400/80 bg-slate-950/92 px-4 py-2.5 shadow-[0_0_40px_rgba(239,68,68,0.5)]">
+          <div className="text-left">
+            <div className="text-[9px] font-black uppercase tracking-widest text-red-300">
+              Marvel Entrance Spotlight
+            </div>
+            <div className="font-display text-sm font-black text-white">
+              {previewingCard.name}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleWatch(previewingCard)}
+            className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 transition hover:brightness-110 active:scale-95"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Replay
+          </button>
+          <button
+            type="button"
+            onClick={handleNextHero}
+            className="inline-flex items-center gap-1 rounded-xl bg-red-500 px-3 py-1.5 text-xs font-black text-white transition hover:brightness-110 active:scale-95"
+          >
+            Next
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleBackToPopup}
+            className="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/20"
+          >
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
-      className="fixed inset-0 z-[76] flex items-center justify-center bg-slate-950/82 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[76] flex items-center justify-center bg-slate-950/88 p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="marvel-popup-title"
     >
-      <div className="relative flex max-h-[92dvh] w-full max-w-[520px] flex-col justify-between overflow-hidden overflow-y-auto rounded-3xl border-2 border-red-400/85 bg-gradient-to-br from-slate-950 via-red-950 to-blue-950 p-5 text-center shadow-[0_0_65px_rgba(239,68,68,0.45)] sm:min-h-[420px] sm:p-6">
+      <div className="relative flex max-h-[92dvh] w-full max-w-[520px] flex-col justify-between overflow-hidden overflow-y-auto rounded-3xl border-2 border-red-400/85 bg-gradient-to-br from-slate-950 via-red-950 to-blue-950 p-5 text-center shadow-[0_0_50px_rgba(239,68,68,0.4)] sm:min-h-[420px] sm:p-6">
         {/* Subtle spiderweb corner accent */}
         <svg viewBox="0 0 120 120" className="pointer-events-none absolute -left-4 -top-4 h-28 w-28 opacity-20" aria-hidden="true">
           <g stroke="#fff" strokeWidth="1.5" fill="none">
@@ -62,68 +125,67 @@ export function MarvelPopupModal({ cards = [], onCheckItOut, onClose }) {
         </button>
 
         <div className="flex flex-1 flex-col justify-center">
-        {/* Badge */}
-        <div className="flex justify-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/50 bg-red-600 px-3 py-1 text-[10px] font-black uppercase tracking-[0.22em] text-white shadow-lg">
-          <Sparkles className="h-3.5 w-3.5 text-yellow-200" />
-          MARVEL EDITION DROP
-        </span>
-        </div>
-
-        {/* Title */}
-        <h2
-          id="marvel-popup-title"
-          className="mt-3 font-display text-2xl font-black leading-tight text-white sm:text-3xl"
-        >
-          <span className="bg-gradient-to-r from-red-300 via-yellow-200 to-sky-300 bg-clip-text text-transparent">
-            Marvel Edition
-          </span>{' '}
-          Cards Are Here!
-        </h2>
-        <p className="mx-auto mt-1.5 max-w-sm text-xs font-medium leading-relaxed text-slate-100/90 sm:text-sm">
-          8 superhero specialists with custom hero card art just landed in the Shop — rated{' '}
-          <strong className="text-yellow-300">92–95 OVR</strong>!
-        </p>
-
-        {/* Specialist breakdown pills */}
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-black uppercase">
-          <span className="rounded-full border border-amber-300/40 bg-amber-400/20 px-2.5 py-1 text-amber-200">
-            4 Batters • 98–99 BAT
-          </span>
-          <span className="rounded-full border border-sky-300/40 bg-sky-500/20 px-2.5 py-1 text-sky-200">
-            2 Pacers • 98–99 BOWL
-          </span>
-          <span className="rounded-full border border-pink-300/40 bg-pink-500/20 px-2.5 py-1 text-pink-200">
-            2 Spinners • 98–99 BOWL
-          </span>
-        </div>
-
-        {/* Hero preview cards */}
-        {marvelCards.length > 0 && (
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {marvelCards.map((c) => (
-              <div
-                key={c.id}
-                className={`flex flex-col items-center rounded-2xl border bg-gradient-to-br p-2 shadow-inner ${PREVIEW_BG[c.marvelTheme] || 'from-red-800 to-slate-900 border-red-300/60'}`}
-              >
-                <span className="mb-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[9px] font-black text-white shadow">
-                  {c.overall} OVR
-                </span>
-                <AvatarSvg config={c.avatarConfig} gender={c.gender} size={42} />
-                <div className="mt-1 line-clamp-2 w-full text-[9px] font-black leading-tight text-white">
-                  {c.name}
-                </div>
-                <div className="mt-0.5 text-[8px] font-bold uppercase text-yellow-200">
-                  {c.role === 'Batsman' ? 'BAT' : c.bowlingStyle === 'spin' ? 'SPIN' : 'PACE'}
-                </div>
-              </div>
-            ))}
+          {/* Badge */}
+          <div className="flex justify-center">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/50 bg-red-600 px-3 py-1 text-[10px] font-black uppercase tracking-[0.22em] text-white shadow-lg">
+              <Sparkles className="h-3.5 w-3.5 text-yellow-200" />
+              MARVEL EDITION DROP
+            </span>
           </div>
-        )}
+
+          {/* Title */}
+          <h2
+            id="marvel-popup-title"
+            className="mt-3 font-display text-2xl font-black leading-tight text-white sm:text-3xl"
+          >
+            <span className="bg-gradient-to-r from-red-300 via-yellow-200 to-sky-300 bg-clip-text text-transparent">
+              Marvel Edition
+            </span>{' '}
+            Cards Are Here!
+          </h2>
+          <p className="mx-auto mt-1 max-w-sm text-xs font-medium leading-relaxed text-slate-100/90">
+            Tap any hero card below to watch their <strong className="text-yellow-300">spotlight 3D entrance animation</strong> live! Rated <strong className="text-yellow-300">92–95 OVR</strong>.
+          </p>
+
+          {/* Hero preview cards (clickable to watch entrance animations!) */}
+          {shownCards.length > 0 && (
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {shownCards.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => handleWatch(c)}
+                  className={`group relative flex flex-col items-center rounded-2xl border bg-gradient-to-br p-2 text-center shadow-inner transition hover:-translate-y-0.5 hover:border-yellow-200 active:scale-95 ${PREVIEW_BG[c.marvelTheme] || 'from-red-800 to-slate-900 border-red-300/60'}`}
+                >
+                  <span className="mb-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[9px] font-black text-white shadow">
+                    {c.overall} OVR
+                  </span>
+                  <AvatarSvg config={c.avatarConfig} gender={c.gender} size={40} />
+                  <div className="mt-1 line-clamp-2 w-full text-[9px] font-black leading-tight text-white">
+                    {c.name}
+                  </div>
+                  <div className="mt-1 inline-flex items-center gap-0.5 rounded-full bg-black/50 px-1.5 py-0.5 text-[8px] font-black uppercase text-yellow-200">
+                    <Play className="h-2.5 w-2.5 fill-current" />
+                    Watch
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {allMarvelCards.length > 4 && (
+            <button
+              type="button"
+              onClick={() => setShowAll((v) => !v)}
+              className="mx-auto mt-2 text-[10px] font-black uppercase tracking-wider text-yellow-200 underline-offset-2 hover:underline"
+            >
+              {showAll ? 'Show Top 4' : `Show All ${allMarvelCards.length} Heroes (Watch Animations)`}
+            </button>
+          )}
+        </div>
 
         {/* Actions */}
-        </div>
-        <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
           <button
             type="button"
             onClick={onCheckItOut}

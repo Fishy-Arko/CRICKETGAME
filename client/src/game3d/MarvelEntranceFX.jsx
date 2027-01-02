@@ -14,6 +14,11 @@ export function MarvelEntranceFX({ theme, origin = [0, 0, 0], active = false, st
   const spiderRef = useRef();
   const beamRef = useRef();
   const rubbleRef = useRef();
+  const spotConeRef = useRef();
+  const spotPoolRef = useRef();
+
+  const rubbleCount = lowGraphics ? 5 : 10;
+  const ringSegs = lowGraphics ? 14 : 24;
 
   const rubbleSeeds = useMemo(
     () =>
@@ -44,6 +49,14 @@ export function MarvelEntranceFX({ theme, origin = [0, 0, 0], active = false, st
     groupRef.current.visible = true;
     const p = Math.min(1, elapsed / duration);
     const fade = 1 - Math.pow(p, 2.2);
+    const spotFade = elapsed < 2.0 ? Math.min(1, elapsed / 0.22) : Math.max(0, 1 - (elapsed - 2.0) / 0.6);
+
+    if (spotConeRef.current?.material) {
+      spotConeRef.current.material.opacity = spotFade * (lowGraphics ? 0.24 : 0.3);
+    }
+    if (spotPoolRef.current?.material) {
+      spotPoolRef.current.material.opacity = spotFade * 0.72;
+    }
 
     if (ring1Ref.current) {
       const s1 = 0.6 + p * (theme === 'hulk' ? 4.4 : 3.0);
@@ -104,15 +117,25 @@ export function MarvelEntranceFX({ theme, origin = [0, 0, 0], active = false, st
 
   return (
     <group ref={groupRef} position={origin} visible={false}>
+      {/* Dramatic Hero Spotlight Cone + Bright Floor Pool (cuts through blackout!) */}
+      <mesh ref={spotConeRef} position={[0, 4.6, 0]}>
+        <cylinderGeometry args={[0.55, 2.25, 9.2, lowGraphics ? 10 : 18, 1, true]} />
+        <meshBasicMaterial color={colors.main} transparent opacity={0.28} side={THREE.DoubleSide} depthWrite={false} blending={THREE.AdditiveBlending} />
+      </mesh>
+      <mesh ref={spotPoolRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
+        <circleGeometry args={[1.9, ringSegs]} />
+        <meshBasicMaterial color={colors.main} transparent opacity={0.65} depthWrite={false} blending={THREE.AdditiveBlending} />
+      </mesh>
+
       {/* Ground shockwave / portal ring */}
       <mesh ref={ring1Ref} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]}>
-        <ringGeometry args={[0.7, 1.05, 28]} />
+        <ringGeometry args={[0.7, 1.05, ringSegs]} />
         <meshBasicMaterial color={colors.main} transparent opacity={0.85} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
 
       {/* Secondary rising magic / quantum / energy ring */}
       <mesh ref={ring2Ref} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.4, 0]}>
-        <ringGeometry args={[0.95, 1.15, theme === 'scarlet' ? 6 : 24]} />
+        <ringGeometry args={[0.95, 1.15, theme === 'scarlet' ? 6 : ringSegs]} />
         <meshBasicMaterial color={colors.alt} transparent opacity={0.8} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
 
@@ -122,8 +145,9 @@ export function MarvelEntranceFX({ theme, origin = [0, 0, 0], active = false, st
         <meshBasicMaterial color={colors.main} transparent opacity={0.65} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
 
-      {/* Dynamic point light */}
-      {!lowGraphics && <pointLight color={colors.main} intensity={4.8} distance={9} position={[0, 1.4, 0]} />}
+      {/* Dynamic point light (bright hero isolation light during blackout!) */}
+      {!lowGraphics && <pointLight color="#ffffff" intensity={8.5} distance={10} position={[0, 2.2, 0.6]} />}
+      {!lowGraphics && <pointLight color={colors.main} intensity={5.2} distance={8} position={[0, 1.1, 0]} />}
 
       {/* SPIDER WOMAN: Ceiling silk web line + 3D dangling spider! */}
       {theme === 'spider' && (
@@ -184,7 +208,7 @@ export function MarvelEntranceFX({ theme, origin = [0, 0, 0], active = false, st
             ))}
           </group>
           <group ref={rubbleRef} visible={false}>
-            {rubbleSeeds.map((s, i) => (
+            {rubbleSeeds.slice(0, rubbleCount).map((s, i) => (
               <mesh key={i} scale={s.scale}>
                 <dodecahedronGeometry args={[1, 0]} />
                 <meshStandardMaterial color={i % 2 === 0 ? '#78716c' : '#4ade80'} emissive={i % 3 === 0 ? '#22c55e' : '#000000'} emissiveIntensity={0.45} roughness={0.85} />
