@@ -227,6 +227,20 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
     }
   };
 
+  const handleResetPassword = async (player) => {
+    setAdminBusy(true);
+    setAdminError('');
+    try {
+      const res = await api.adminResetPassword(unlockedPassword, player.id);
+      setPlayers(res.players || []);
+      showAdminNotice(res.message || `Temp password: ${res.tempPassword}`);
+    } catch (err) {
+      setAdminError(err.message);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
   const handleBanWithDuration = async (player, durationHours = null) => {
     setAdminBusy(true);
     setAdminError('');
@@ -763,6 +777,11 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
                                     BANNED{p.banDurationLabel ? ` • ${p.banDurationLabel}` : ''}
                                   </span>
                                 )}
+                                {p.authAccount && (
+                                  <span className="rounded bg-cyan-600/80 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">
+                                    SYNCED
+                                  </span>
+                                )}
                                 {p.godarkoUnlocked && (
                                   <span className="rounded bg-purple-600 px-1.5 py-0.5 text-[9px] font-black text-yellow-200">
                                     DOOM
@@ -883,6 +902,25 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
                               +Custom
                             </button>
                           </div>
+
+                          {/* Cross-Device Account Details (never shows plaintext password!) */}
+                          {p.authAccount && (
+                            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-400/35 bg-cyan-950/35 px-2.5 py-1.5 text-[10px] text-cyan-100">
+                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                                <span><span className="text-slate-400">Real Name:</span> <strong className="text-white">{p.authAccount.realName}</strong></span>
+                                <span><span className="text-slate-400">{p.authAccount.contactType === 'mobile' ? 'Mobile:' : 'Email:'}</span> <strong className="text-cyan-200">{p.authAccount.identifier}</strong></span>
+                                <span className="text-emerald-300">Password: Set (Hashed)</span>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={adminBusy}
+                                onClick={() => handleResetPassword(p)}
+                                className="shrink-0 rounded-md bg-amber-400/25 px-2 py-0.5 text-[9px] font-black uppercase text-amber-200 transition hover:bg-amber-400 hover:text-slate-950"
+                              >
+                                Reset Password
+                              </button>
+                            </div>
+                          )}
 
                           {/* Visible Message Read-Receipt Status Strip right on the card! */}
                           {Array.isArray(p.messageHistory) && p.messageHistory.length > 0 && (() => {

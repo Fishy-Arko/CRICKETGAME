@@ -18,6 +18,8 @@ export function HomeScreen({
   onOpenPracticeNets,
   onOpenGuide,
   onOpenReview,
+  onOpenAuth,
+  authAccount = null,
   onSetTeamKit,
   onOpenQuests,
   canInstallApp = false,
@@ -294,6 +296,19 @@ export function HomeScreen({
             >
               <BookOpen className="h-3.5 w-3.5 text-sky-300" />
               Guide
+            </button>
+          )}
+          {onOpenAuth && (
+            <button
+              onClick={onOpenAuth}
+              className={`glass-dark inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition hover:bg-white/15 sm:px-3 sm:py-2 sm:text-xs ${
+                authAccount
+                  ? 'border-emerald-400/50 text-emerald-200'
+                  : 'border-cyan-300/45 text-cyan-200'
+              }`}
+            >
+              <Globe className={`h-3.5 w-3.5 ${authAccount ? 'text-emerald-300' : 'text-cyan-300'}`} />
+              {authAccount ? 'Synced ✓' : 'Login / Sync'}
             </button>
           )}
           {onOpenReview && (

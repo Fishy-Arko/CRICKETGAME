@@ -33,6 +33,14 @@ export function getProfileId() {
   return getStoredProfileId();
 }
 
+export function switchProfileId(newId) {
+  if (!newId) return;
+  localStorage.setItem('arko_profile_id', String(newId));
+  try {
+    localStorage.removeItem(SNAPSHOT_KEY);
+  } catch {}
+}
+
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: {
@@ -278,6 +286,30 @@ export const api = {
     request('/api/admin/player/ban', {
       method: 'POST',
       body: JSON.stringify({ password, targetProfileId, banned, reason, durationHours }),
+    }),
+
+  adminResetPassword: (password, targetProfileId, newPassword = '') =>
+    request('/api/admin/player/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ password, targetProfileId, newPassword }),
+    }),
+
+  authStatus: () =>
+    request('/api/auth/status', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId() }),
+    }),
+
+  authRegister: ({ realName, identifier, password }) =>
+    request('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), realName, identifier, password }),
+    }),
+
+  authLogin: ({ identifier, password }) =>
+    request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier, password }),
     }),
 
   getFriendsOverview: () =>

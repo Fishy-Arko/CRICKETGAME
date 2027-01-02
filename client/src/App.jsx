@@ -34,10 +34,11 @@ import { MarvelPopupModal } from './components/MarvelPopupModal.jsx';
 import { NewYearPopupModal } from './components/NewYearPopupModal.jsx';
 import { ReviewModal } from './components/ReviewModal.jsx';
 import { ReviewPopupModal } from './components/ReviewPopupModal.jsx';
+import { AuthModal } from './components/AuthModal.jsx';
 import { AdminBlessingModal } from './components/AdminBlessingModal.jsx';
 import { AdminMessageModal } from './components/AdminMessageModal.jsx';
 import { FriendsView } from './components/FriendsView.jsx';
-import { api, getProfileId, saveProfileSnapshot } from './services/api.js';
+import { api, getProfileId, saveProfileSnapshot, switchProfileId } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
 import { triggerHaptic } from './utils/haptics.js';
@@ -67,6 +68,8 @@ export default function App() {
   });
   const [showPracticeNets, setShowPracticeNets] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authAccount, setAuthAccount] = useState(null);
   const [guideTab, setGuideTab] = useState(null); // null | 'bat' | 'bowl' | 'tips'
   const [installPromptEvent, setInstallPromptEvent] = useState(null);
   const [cards, setCards] = useState([]);
@@ -335,6 +338,7 @@ export default function App() {
       if (!teamName && data.profile?.displayName && data.profile.displayName !== 'Challenger') {
         setTeamName(data.profile.displayName);
       }
+      api.authStatus().then((ar) => setAuthAccount(ar?.account || null)).catch(() => {});
     } catch (err) {
       console.warn('Could not connect to backend API yet:', err.message);
     } finally {
@@ -1967,6 +1971,11 @@ export default function App() {
             soundEngine.click();
             setShowReviewModal(true);
           }}
+          onOpenAuth={() => {
+            soundEngine.click();
+            setShowAuthModal(true);
+          }}
+          authAccount={authAccount}
           onSetTeamKit={handleSetTeamKit}
           onOpenQuests={() => setShowQuestsModal(true)}
           canInstallApp={Boolean(installPromptEvent)}
@@ -2250,6 +2259,41 @@ export default function App() {
         <HowToPlayModal
           initialTab={guideTab}
           onClose={() => setGuideTab(null)}
+        />
+      )}
+
+      {showAuthModal && (
+        <AuthModal
+          account={authAccount}
+          defaultRealName={teamName.trim() || ''}
+          onSuccess={(res) => {
+            if (res?.profile?.id) {
+              switchProfileId(res.profile.id);
+              setProfile(res.profile);
+              if (res.profile.displayName && res.profile.displayName !== 'Challenger') {
+                setTeamName(res.profile.displayName);
+                localStorage.setItem('cricket_team_name', res.profile.displayName);
+              }
+              getSocket().emit('presence:join', { profileId: res.profile.id });
+            }
+            if (res?.account) setAuthAccount(res.account);
+            setShowAuthModal(false);
+            showQuickToast(res?.message || 'Cross-device account synced!');
+            refreshProfile();
+          }}
+          onLogout={() => {
+            const newGuestId = `plr_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+            switchProfileId(newGuestId);
+            setAuthAccount(null);
+            setShowAuthModal(false);
+            showQuickToast('Switched to a fresh guest profile.');
+            refreshProfile();
+          }}
+          onOpenReview={() => {
+            setShowAuthModal(false);
+            setShowReviewModal(true);
+          }}
+          onClose={() => setShowAuthModal(false)}
         />
       )}
 

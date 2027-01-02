@@ -40,7 +40,7 @@ import {
 } from '../engine/matchEngine.js';
 import { chooseAIMove, chooseAITossDecision } from '../engine/aiEngine.js';
 import { getSignaturePowerUp, normalizeInventory, POWER_UP_CATALOG, POWER_UP_MAP } from '../engine/powerUpManager.js';
-import { RateLimiter, sanitizeName, verifySecretCode } from '../utils/security.js';
+import { generateTempPassword, RateLimiter, sanitizeName, verifySecretCode } from '../utils/security.js';
 
 export const apiRouter = express.Router();
 
@@ -73,6 +73,7 @@ apiRouter.use(async (req, res, next) => {
   if (
     p.startsWith('/admin/') ||
     p.startsWith('/reviews/admin') ||
+    p.startsWith('/auth/') ||
     p === '/profile/init' ||
     p === '/profile/check-status' ||
     p === '/profile/ack-blessings' ||
@@ -1603,6 +1604,79 @@ apiRouter.post('/admin/player/send-message', async (req, res) => {
     res.json({ ok: true, message: 'Custom popup message sent!', players });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// ==================== CROSS-DEVICE LOGIN / REGISTER (Salted scrypt hashes!) ====================
+const authLimiter = new RateLimiter(15, 60_000);
+
+apiRouter.post('/auth/status', async (req, res) => {
+  try {
+    const { profileId } = req.body || {};
+    if (!profileId) return res.json({ ok: true, account: null });
+    const account = await db.getAuthStatusForProfile(profileId);
+    res.json({ ok: true, account });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/auth/register', async (req, res) => {
+  try {
+    if (!authLimiter.check(req.ip || 'auth_reg').allowed) {
+      return res.status(429).json({ error: 'Too many attempts. Please wait a minute.' });
+    }
+    const { profileId, realName, identifier, password } = req.body || {};
+    const { profile, account } = await db.registerAccount({ profileId, realName, identifier, password });
+    res.json({
+      ok: true,
+      message: 'Account created! Your progress is now synced across devices.',
+      profile,
+      account,
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/auth/login', async (req, res) => {
+  try {
+    if (!authLimiter.check(req.ip || 'auth_login').allowed) {
+      return res.status(429).json({ error: 'Too many login attempts. Please wait a minute.' });
+    }
+    const { identifier, password } = req.body || {};
+    const { profile, account } = await db.loginAccount({ identifier, password });
+    res.json({
+      ok: true,
+      message: `Welcome back, ${account.realName}! Cross-device progress loaded.`,
+      profile,
+      account,
+    });
+  } catch (err) {
+    res.status(401).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/admin/player/reset-password', async (req, res) => {
+  try {
+    const { password, targetProfileId, newPassword } = req.body || {};
+    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+      return res.status(403).json({ ok: false, error: 'Wrong admin password.' });
+    }
+    if (!targetProfileId) return res.status(400).json({ error: 'Missing player ID.' });
+    const tempPassword = String(newPassword || '').trim().length >= 6
+      ? String(newPassword).trim()
+      : generateTempPassword();
+    const info = await db.resetAccountPasswordByAdmin(targetProfileId, tempPassword);
+    const players = await db.getAllProfilesForAdmin();
+    res.json({
+      ok: true,
+      tempPassword,
+      message: `Password reset for ${info.realName} (${info.identifier})! Share this temporary password: ${tempPassword}`,
+      players,
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
 });
 

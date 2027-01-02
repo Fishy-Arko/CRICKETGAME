@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { config } from '../config.js';
 import { BASE_PLAYER_CARDS, SHOP_ITEMS, STARTER_OWNED_CARD_IDS } from './seedData.js';
 import { normalizeInventory, STARTER_POWER_UP_INVENTORY } from '../engine/powerUpManager.js';
-import { clamp, deriveFriendCode, generateId, generateRoomCode, sanitizeName } from '../utils/security.js';
+import { clamp, deriveFriendCode, generateId, generateRoomCode, hashPassword, normalizeContactIdentifier, sanitizeName, verifyPassword } from '../utils/security.js';
 
 /**
  * Unified storage repository.
@@ -598,7 +598,7 @@ class DataStore {
   }
 
   async getLeaderboard() {
-    const SYSTEM_IDS = ['__arko_reviews_store__', '__arko_admin_meta__', '__arko_social_store__'];
+    const SYSTEM_IDS = ['__arko_reviews_store__', '__arko_admin_meta__', '__arko_social_store__', '__arko_auth_store__'];
     const metaMap = await this.readAdminMetaMap();
     const attachBan = (entry) => {
       const m = metaMap[entry.id];
@@ -855,8 +855,12 @@ class DataStore {
   }
 
   async getAllProfilesForAdmin() {
-    const SYSTEM_IDS = new Set(['__arko_reviews_store__', '__arko_admin_meta__', '__arko_social_store__']);
-    const metaMap = await this.readAdminMetaMap();
+    const SYSTEM_IDS = new Set(['__arko_reviews_store__', '__arko_admin_meta__', '__arko_social_store__', '__arko_auth_store__']);
+    const [metaMap, authMap] = await Promise.all([this.readAdminMetaMap(), this.readAuthStoreMap()]);
+    const authByProfileId = new Map();
+    for (const acc of Object.values(authMap || {})) {
+      if (acc?.profileId) authByProfileId.set(acc.profileId, acc);
+    }
     const cardById = new Map(BASE_PLAYER_CARDS.map((c) => [c.id, c]));
 
     const buildSummary = (raw, ownedCardIds = []) => {
@@ -903,6 +907,17 @@ class DataStore {
         pendingGiftsCount: Array.isArray(meta.pendingGifts) ? meta.pendingGifts.length : 0,
         pendingMessagesCount: Array.isArray(meta.pendingMessages) ? meta.pendingMessages.length : 0,
         messageHistory: Array.isArray(meta.messageHistory) ? meta.messageHistory : [],
+        authAccount: (() => {
+          const acc = authByProfileId.get(raw.id);
+          if (!acc) return null;
+          return {
+            realName: acc.realName || '',
+            identifier: acc.identifier || '',
+            contactType: acc.contactType || 'email',
+            registeredAt: acc.createdAt || null,
+            lastLoginAt: acc.lastLoginAt || null,
+          };
+        })(),
         presence,
         updatedAt: raw.updatedAt || raw.updated_at || null,
       };
@@ -930,6 +945,156 @@ class DataStore {
       .filter((p) => p?.id && !SYSTEM_IDS.has(p.id))
       .map((p) => buildSummary(p, p.ownedCardIds || []))
       .sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+  }
+
+  // ==================== CROSS-DEVICE AUTH ACCOUNTS (Salted scrypt hashes!) ====================
+  // Persisted inside Supabase public.profiles (__arko_auth_store__) — zero SQL migration required!
+  async readAuthStoreMap() {
+    if (this.mode === 'supabase' && this.supabase) {
+      const { data, error } = await this.supabase
+        .from('profiles')
+        .select('owned_items')
+        .eq('id', '__arko_auth_store__')
+        .maybeSingle();
+      if (!error) {
+        const list = Array.isArray(data?.owned_items) ? data.owned_items : [];
+        const map = {};
+        for (const item of list) {
+          if (item?.identifier && item?.profileId) map[item.identifier] = item;
+        }
+        return map;
+      }
+    }
+    return this.state.authAccounts && typeof this.state.authAccounts === 'object' ? { ...this.state.authAccounts } : {};
+  }
+
+  async writeAuthStoreMap(map) {
+    const clean = map && typeof map === 'object' ? map : {};
+    if (this.mode === 'supabase' && this.supabase) {
+      const arr = Object.values(clean);
+      const { error } = await this.supabase.from('profiles').upsert(
+        {
+          id: '__arko_auth_store__',
+          display_name: '__SYSTEM_AUTH__',
+          chalk_coins: 0,
+          owned_items: arr,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' }
+      );
+      if (!error) return true;
+      console.warn('[DB] Supabase auth_store write fallback:', error.message);
+    }
+    this.state.authAccounts = clean;
+    this.saveLocal();
+    return true;
+  }
+
+  async getAuthStatusForProfile(profileId) {
+    const map = await this.readAuthStoreMap();
+    const acc = Object.values(map).find((a) => a.profileId === profileId);
+    if (!acc) return null;
+    return {
+      realName: acc.realName,
+      identifier: acc.identifier,
+      contactType: acc.contactType,
+      registeredAt: acc.createdAt,
+      lastLoginAt: acc.lastLoginAt,
+    };
+  }
+
+  async registerAccount({ profileId, realName, identifier, password }) {
+    const cleanName = sanitizeName(realName, '');
+    if (!cleanName || cleanName.length < 2) {
+      throw new Error('Please enter your real name (at least 2 characters).');
+    }
+    const parsed = normalizeContactIdentifier(identifier);
+    if (!parsed) {
+      throw new Error('Enter a valid email address or 10-digit mobile number.');
+    }
+    const pw = String(password || '');
+    if (pw.length < 6) {
+      throw new Error('Password must be at least 6 characters.');
+    }
+
+    const map = await this.readAuthStoreMap();
+    if (map[parsed.identifier]) {
+      throw new Error('That email or mobile number is already registered. Please switch to Login!');
+    }
+
+    const pid = String(profileId || '').trim() || generateId('plr');
+    const profile = await this.getOrCreateProfile(pid, cleanName);
+    if (!profile.displayName || profile.displayName === 'Challenger') {
+      profile.displayName = cleanName;
+      await this.saveProfile(profile);
+    }
+
+    const nowIso = new Date().toISOString();
+    // If this profile was previously bound to another identifier, replace cleanly
+    for (const [k, v] of Object.entries(map)) {
+      if (v.profileId === pid) delete map[k];
+    }
+    map[parsed.identifier] = {
+      profileId: pid,
+      realName: cleanName,
+      identifier: parsed.identifier,
+      contactType: parsed.contactType,
+      passwordHash: hashPassword(pw),
+      createdAt: nowIso,
+      lastLoginAt: nowIso,
+    };
+    await this.writeAuthStoreMap(map);
+
+    return {
+      profile,
+      account: {
+        realName: cleanName,
+        identifier: parsed.identifier,
+        contactType: parsed.contactType,
+        registeredAt: nowIso,
+        lastLoginAt: nowIso,
+      },
+    };
+  }
+
+  async loginAccount({ identifier, password }) {
+    const parsed = normalizeContactIdentifier(identifier);
+    if (!parsed) {
+      throw new Error('Enter a valid email address or 10-digit mobile number.');
+    }
+    const map = await this.readAuthStoreMap();
+    const acc = map[parsed.identifier];
+    if (!acc || !verifyPassword(password, acc.passwordHash)) {
+      throw new Error('Invalid email/mobile or password. Forgot it? Ask Admin Arko in the Review section!');
+    }
+    const nowIso = new Date().toISOString();
+    acc.lastLoginAt = nowIso;
+    map[parsed.identifier] = acc;
+    await this.writeAuthStoreMap(map);
+
+    const profile = await this.getOrCreateProfile(acc.profileId, acc.realName);
+    return {
+      profile,
+      account: {
+        realName: acc.realName,
+        identifier: acc.identifier,
+        contactType: acc.contactType,
+        registeredAt: acc.createdAt,
+        lastLoginAt: nowIso,
+      },
+    };
+  }
+
+  async resetAccountPasswordByAdmin(targetProfileId, newPassword) {
+    const pw = String(newPassword || '');
+    if (pw.length < 6) throw new Error('Temporary password must be at least 6 characters.');
+    const map = await this.readAuthStoreMap();
+    const entry = Object.entries(map).find(([, v]) => v.profileId === targetProfileId);
+    if (!entry) throw new Error('This player has not registered a cross-device account yet.');
+    const [key, acc] = entry;
+    map[key] = { ...acc, passwordHash: hashPassword(pw), passwordResetAt: new Date().toISOString() };
+    await this.writeAuthStoreMap(map);
+    return { identifier: acc.identifier, realName: acc.realName };
   }
 
   // Fallback persistent Supabase storage row inside public.profiles (owned_items JSONB)

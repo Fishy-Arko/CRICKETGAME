@@ -19,6 +19,54 @@ export function verifySecretCode(inputCode, expectedHashHex, salt) {
 }
 
 /**
+ * Per-user salted scrypt password hashing (never stores plaintext user passwords).
+ */
+export function hashPassword(password) {
+  const pw = String(password || '');
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(pw, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyPassword(password, storedHash) {
+  if (!password || !storedHash || typeof storedHash !== 'string') return false;
+  const parts = storedHash.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  const derived = crypto.scryptSync(String(password), salt, 64);
+  const expected = Buffer.from(expectedHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+/**
+ * Accepts either an email address or a mobile number and normalizes it consistently.
+ */
+export function normalizeContactIdentifier(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return null;
+  if (text.includes('@')) {
+    const email = text.toLowerCase();
+    const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    return ok ? { identifier: email, contactType: 'email' } : null;
+  }
+  const digits = text.replace(/\D/g, '');
+  if (digits.length >= 10 && digits.length <= 15) {
+    return { identifier: digits, contactType: 'mobile' };
+  }
+  return null;
+}
+
+export function generateTempPassword() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.randomBytes(8);
+  let out = 'TMP-';
+  for (let i = 0; i < 6; i++) out += alphabet[bytes[i] % alphabet.length];
+  return out;
+}
+
+/**
  * Generates an easy-to-share, unambiguous 6-character room code.
  */
 export function generateRoomCode(existingCodes = new Set()) {
