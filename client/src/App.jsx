@@ -146,6 +146,8 @@ export default function App() {
   }, []);
   const lastDoomBatKeyRef = useRef('');
   const lastDoomBowlKeyRef = useRef('');
+  const lastMarvelBatKeyRef = useRef('');
+  const lastMarvelBowlKeyRef = useRef('');
 
   const navigateTo = useCallback((nextScreen) => {
     setScreen((prev) => {
@@ -1802,7 +1804,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  // Dramatic DOOMARKO entrance voice line: "I am Doom." whenever he enters to bat or bowl!
+  // Dramatic DOOMARKO & Marvel Superhero entrance voice/SFX cues whenever they enter to bat or bowl!
   useEffect(() => {
     if (screen !== 'match' || match?.status !== 'active' || !sb || sb.needsOpeners) return;
     if (sb.striker?.isGodarko && !sb.needsNextBatter) {
@@ -1822,7 +1824,37 @@ export default function App() {
         showQuickToast('DOOMARKO: "I AM DOOM."');
       }
     }
-  }, [screen, match?.matchId, match?.status, sb?.inningsNumber, sb?.striker?.isGodarko, sb?.strikerSlot, sb?.bowler?.isGodarko, sb?.bowlerSlot, sb?.needsOpeners, sb?.needsNextBatter, sb?.needsBowler, sb?.legalBalls, showQuickToast]);
+
+    const MARVEL_LINES = {
+      spider: 'drops from the ceiling on a web!',
+      ironman: 'flies down from the sky!',
+      thor: 'arrives with a thunderbolt!',
+      hulk: 'SMASHES the pitch!',
+      scarlet: 'rises from the ground with chaos magic!',
+      antman: 'grows from ant-size!',
+      captain: 'blazes down with photon power!',
+      panther: 'strikes with vibranium energy!',
+    };
+    if (sb.striker?.marvelTheme && !sb.needsNextBatter) {
+      const key = `${match.matchId}_mbat_${sb.inningsNumber}_${sb.strikerSlot}`;
+      if (lastMarvelBatKeyRef.current !== key) {
+        lastMarvelBatKeyRef.current = key;
+        if (sb.striker.marvelTheme === 'hulk') soundEngine.wicketShatter();
+        else soundEngine.milestoneFanfare();
+        showQuickToast(`⚡ ${sb.striker.name} ${MARVEL_LINES[sb.striker.marvelTheme] || 'enters!'}`);
+      }
+    }
+    if (sb.bowler?.marvelTheme && !sb.needsBowler) {
+      const overNum = Math.floor((sb.legalBalls || 0) / 6);
+      const key = `${match.matchId}_mbowl_${sb.inningsNumber}_${sb.bowlerSlot}_${overNum}`;
+      if (lastMarvelBowlKeyRef.current !== key) {
+        lastMarvelBowlKeyRef.current = key;
+        if (sb.bowler.marvelTheme === 'hulk') soundEngine.wicketShatter();
+        else soundEngine.milestoneFanfare();
+        showQuickToast(`⚡ ${sb.bowler.name} ${MARVEL_LINES[sb.bowler.marvelTheme] || 'enters!'}`);
+      }
+    }
+  }, [screen, match?.matchId, match?.status, sb?.inningsNumber, sb?.striker?.isGodarko, sb?.striker?.marvelTheme, sb?.strikerSlot, sb?.bowler?.isGodarko, sb?.bowler?.marvelTheme, sb?.bowlerSlot, sb?.needsOpeners, sb?.needsNextBatter, sb?.needsBowler, sb?.legalBalls, showQuickToast]);
   let lineupPrompt = null;
   if (screen === 'match' && match?.status === 'active' && sb && !animationHold && !drsTracking && !isSpectator) {
     if (sb.needsOpeners) {

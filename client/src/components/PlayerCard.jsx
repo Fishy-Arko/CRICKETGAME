@@ -56,28 +56,99 @@ function MarvelHeroBackdrop({ theme }) {
   }
   if (theme === 'hulk') {
     return (
-      <svg viewBox="0 0 200 260" className="pointer-events-none absolute inset-0 h-full w-full opacity-35" preserveAspectRatio="xMidYMid slice">
-        <circle cx="100" cy="112" r="64" fill="#4ade80" fillOpacity="0.18" />
-        <path d="M100 112 L10 35 M100 112 L190 25 M100 112 L20 230 M100 112 L185 215 M100 112 L100 0 M100 112 L0 130 M100 112 L200 120" stroke="#bef264" strokeWidth="3" opacity="0.6" />
-        <circle cx="100" cy="112" r="32" fill="none" stroke="#d9f99d" strokeWidth="2" />
+      <svg viewBox="0 0 200 260" className="pointer-events-none absolute inset-0 h-full w-full opacity-45" preserveAspectRatio="xMidYMid slice">
+        {/* Gamma glow aura */}
+        <circle cx="104" cy="118" r="68" fill="#4ade80" fillOpacity="0.18" />
+        {/* Tilted Gamma Injection / Syringe across the card */}
+        <g transform="translate(100 120) rotate(-36)">
+          {/* Plunger handle & rod */}
+          <rect x="-24" y="-102" width="48" height="8" rx="3" fill="#e2e8f0" />
+          <rect x="-6" y="-94" width="12" height="36" fill="#cbd5e1" />
+          {/* Finger flanges */}
+          <rect x="-32" y="-58" width="64" height="7" rx="3" fill="#f1f5f9" />
+          {/* Glass barrel */}
+          <rect x="-20" y="-51" width="40" height="96" rx="6" fill="#052e16" fillOpacity="0.6" stroke="#dcfce7" strokeWidth="3" />
+          {/* Glowing green Gamma serum liquid */}
+          <rect x="-17" y="-10" width="34" height="52" rx="3" fill="#4ade80" fillOpacity="0.88" />
+          <rect x="-17" y="-10" width="34" height="6" fill="#bef264" />
+          {/* Bubbles inside serum */}
+          <circle cx="-7" cy="12" r="3" fill="#ecfccb" />
+          <circle cx="8" cy="24" r="2.2" fill="#ecfccb" />
+          <circle cx="-2" cy="34" r="2.5" fill="#bef264" />
+          {/* Measurement tick marks */}
+          {[-38, -26, -14, -2, 10, 22, 34].map((y) => (
+            <line key={y} x1="8" y1={y} x2="18" y2={y} stroke="#f0fdf4" strokeWidth="2" />
+          ))}
+          {/* Needle hub & sharp needle */}
+          <rect x="-9" y="45" width="18" height="14" rx="2" fill="#94a3b8" />
+          <line x1="0" y1="59" x2="0" y2="112" stroke="#f8fafc" strokeWidth="3.5" strokeLinecap="round" />
+          {/* Dripping glowing gamma droplets */}
+          <circle cx="0" cy="122" r="5" fill="#86efac" />
+          <circle cx="-8" cy="108" r="2.5" fill="#4ade80" />
+          <circle cx="10" cy="116" r="3" fill="#a3e635" />
+        </g>
+        {/* Subtle smash cracks */}
+        <path d="M18 228 L52 198 L72 214 M182 32 L148 64 L162 84" stroke="#bef264" strokeWidth="2.5" fill="none" opacity="0.55" />
       </svg>
     );
   }
   if (theme === 'scarlet') {
     return (
-      <svg viewBox="0 0 200 260" className="pointer-events-none absolute inset-0 h-full w-full opacity-38" preserveAspectRatio="xMidYMid slice">
-        <circle cx="100" cy="108" r="66" fill="none" stroke="#fb7185" strokeWidth="3" strokeDasharray="12 6" />
-        <circle cx="100" cy="108" r="46" fill="#f43f5e" fillOpacity="0.18" stroke="#f9a8d4" strokeWidth="2" />
-        <polygon points="100,48 152,78 152,138 100,168 48,138 48,78" fill="none" stroke="#fda4af" strokeWidth="2" />
-        <path d="M22 40 Q100 120 178 40 M22 210 Q100 130 178 210" fill="none" stroke="#fb7185" strokeWidth="2.5" opacity="0.65" />
+      <svg viewBox="0 0 200 260" className="pointer-events-none absolute inset-0 h-full w-full opacity-45" preserveAspectRatio="xMidYMid slice">
+        {/* Chaos magic aura */}
+        <circle cx="100" cy="112" r="72" fill="#f43f5e" fillOpacity="0.2" />
+        {/* Iconic Scarlet Witch headpiece / tiara crown */}
+        <path
+          d="M36 96 L56 42 L82 78 L100 18 L118 78 L144 42 L164 96 L140 88 L118 98 L100 66 L82 98 L60 88 Z"
+          fill="#fb7185"
+          fillOpacity="0.38"
+          stroke="#fecdd3"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+        {/* Flowing chaos magic tendrils */}
+        <path d="M12 190 Q46 112 22 44 M188 190 Q154 112 178 44" stroke="#fb7185" strokeWidth="3.5" fill="none" opacity="0.7" />
+        <path d="M24 230 Q100 148 176 230" stroke="#f472b6" strokeWidth="2.5" fill="none" opacity="0.7" />
+        {/* Twin glowing chaos magic orbs */}
+        <circle cx="28" cy="138" r="14" fill="#fb7185" fillOpacity="0.55" stroke="#fff" strokeWidth="1.5" />
+        <circle cx="172" cy="138" r="14" fill="#fb7185" fillOpacity="0.55" stroke="#fff" strokeWidth="1.5" />
+        <circle cx="100" cy="112" r="56" fill="none" stroke="#fda4af" strokeWidth="1.8" strokeDasharray="10 6" opacity="0.7" />
       </svg>
     );
   }
   if (theme === 'antman') {
+    const ants = [
+      { x: 34, y: 52, rot: 28, s: 1.05 },
+      { x: 162, y: 66, rot: -135, s: 0.95 },
+      { x: 26, y: 126, rot: 72, s: 0.85 },
+      { x: 174, y: 138, rot: -64, s: 1.1 },
+      { x: 48, y: 204, rot: 18, s: 1.0 },
+      { x: 152, y: 214, rot: -26, s: 0.9 },
+      { x: 98, y: 232, rot: 90, s: 0.78 },
+      { x: 92, y: 34, rot: -15, s: 0.82 },
+    ];
     return (
-      <svg viewBox="0 0 200 260" className="pointer-events-none absolute inset-0 h-full w-full opacity-35" preserveAspectRatio="xMidYMid slice">
-        {[22, 42, 62, 82, 102].map((r) => (
-          <circle key={r} cx="100" cy="110" r={r} fill="none" stroke={r % 40 === 22 ? '#22d3ee' : '#f87171'} strokeWidth="2" />
+      <svg viewBox="0 0 200 260" className="pointer-events-none absolute inset-0 h-full w-full opacity-45" preserveAspectRatio="xMidYMid slice">
+        {/* Subtle quantum rings behind the ants */}
+        {[34, 62, 90].map((r) => (
+          <circle key={r} cx="100" cy="116" r={r} fill="none" stroke={r === 62 ? '#22d3ee' : '#f87171'} strokeWidth="1.6" strokeDasharray="6 6" opacity="0.5" />
+        ))}
+        {/* March of detailed Ant silhouettes */}
+        {ants.map((a, idx) => (
+          <g key={idx} transform={`translate(${a.x} ${a.y}) rotate(${a.rot}) scale(${a.s})`}>
+            {/* Legs */}
+            <g stroke="#0f172a" strokeWidth="1.8" strokeLinecap="round">
+              <line x1="-10" y1="-5" x2="10" y2="-5" />
+              <line x1="-12" y1="0" x2="12" y2="0" />
+              <line x1="-10" y1="5" x2="10" y2="5" />
+            </g>
+            {/* Antennae */}
+            <path d="M-2 -10 L-7 -18 M2 -10 L7 -18" stroke="#fca5a5" strokeWidth="1.3" fill="none" />
+            {/* Head, thorax, abdomen */}
+            <ellipse cx="0" cy="-9" rx="3.8" ry="3.5" fill="#09090b" stroke="#22d3ee" strokeWidth="0.9" />
+            <ellipse cx="0" cy="-1" rx="3.2" ry="4.5" fill="#18181b" stroke="#f87171" strokeWidth="0.9" />
+            <ellipse cx="0" cy="10" rx="5.2" ry="7.2" fill="#09090b" stroke="#22d3ee" strokeWidth="1" />
+          </g>
         ))}
       </svg>
     );
@@ -91,9 +162,28 @@ function MarvelHeroBackdrop({ theme }) {
     );
   }
   return (
-    <svg viewBox="0 0 200 260" className="pointer-events-none absolute inset-0 h-full w-full opacity-35" preserveAspectRatio="xMidYMid slice">
-      <path d="M18 28 L66 195 M36 20 L84 188 M54 12 L102 180" stroke="#c084fc" strokeWidth="3" strokeLinecap="round" opacity="0.65" />
-      <polygon points="100,66 148,96 100,174 52,96" fill="none" stroke="#d8b4fe" strokeWidth="2.5" opacity="0.55" />
+    <svg viewBox="0 0 200 260" className="pointer-events-none absolute inset-0 h-full w-full opacity-50" preserveAspectRatio="xMidYMid slice">
+      {/* Dramatic Black Panther mask silhouette */}
+      <path
+        d="M52 84 L46 28 L80 62 L100 56 L120 62 L154 28 L148 84 L160 128 L138 176 L100 198 L62 176 L40 128 Z"
+        fill="#09090b"
+        fillOpacity="0.82"
+        stroke="#a855f7"
+        strokeWidth="2.8"
+        strokeLinejoin="round"
+      />
+      {/* Wakandan geometric mask plates */}
+      <path d="M100 56 L100 198 M58 92 L100 116 L142 92 M66 148 L100 132 L134 148" stroke="#c084fc" strokeWidth="1.5" opacity="0.55" fill="none" />
+      {/* Glowing violet panther eyes */}
+      <polygon points="62,106 90,118 82,126 60,116" fill="#e9d5ff" />
+      <polygon points="138,106 110,118 118,126 140,116" fill="#e9d5ff" />
+      {/* Silver tooth necklace arc */}
+      <path d="M40 218 Q100 242 160 218" stroke="#e2e8f0" strokeWidth="2.2" fill="none" opacity="0.7" />
+      {[-44, -26, -8, 8, 26, 44].map((dx) => (
+        <polygon key={dx} points={`${100 + dx - 3},226 ${100 + dx + 3},226 ${100 + dx},242`} fill="#f8fafc" opacity="0.85" />
+      ))}
+      {/* Glowing vibranium claw slash marks */}
+      <path d="M14 26 L44 128 M26 16 L54 122 M186 26 L156 128 M174 16 L146 122" stroke="#c084fc" strokeWidth="2.5" strokeLinecap="round" opacity="0.65" />
     </svg>
   );
 }

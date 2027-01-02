@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BALL_SKINS, CLASSROOM_THEMES } from '../data/constants.js';
 import { CharacterRig } from './CharacterRig.jsx';
+import { MarvelEntranceFX } from './MarvelEntranceFX.jsx';
 import { createBlackboardCanvas, drawBlackboardScoreboard } from './BlackboardTexture.js';
 
 const BATTING_Z = -5.6;
@@ -664,6 +665,44 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
   const lastSeqRef = useRef(null);
   const hitstopRef = useRef(0);
 
+  // Marvel Edition 3D Entrance Animation state (spider web drop, ironman fly-in, wanda ground rise, hulk pitch smash, etc.)
+  const [marvelBatFx, setMarvelBatFx] = useState({ theme: null, active: false });
+  const [marvelBowlFx, setMarvelBowlFx] = useState({ theme: null, active: false });
+  const marvelBatKeyRef = useRef('');
+  const marvelBowlKeyRef = useRef('');
+  const marvelBatStartRef = useRef(null);
+  const marvelBowlStartRef = useRef(null);
+  const marvelBatShookRef = useRef(false);
+  const marvelBowlShookRef = useRef(false);
+
+  useEffect(() => {
+    const curSb = match?.scoreboard;
+    if (!match || match.status !== 'active' || !curSb || curSb.needsOpeners) return;
+    if (curSb.striker?.marvelTheme && !curSb.needsNextBatter) {
+      const key = `${match.matchId}_mbat_${curSb.inningsNumber}_${curSb.strikerSlot}`;
+      if (marvelBatKeyRef.current !== key) {
+        marvelBatKeyRef.current = key;
+        marvelBatStartRef.current = -1; // initialized on next useFrame tick!
+        marvelBatShookRef.current = false;
+        setMarvelBatFx({ theme: curSb.striker.marvelTheme, active: true });
+      }
+    } else if (!curSb.striker?.marvelTheme && marvelBatFx.active) {
+      setMarvelBatFx({ theme: null, active: false });
+    }
+    if (curSb.bowler?.marvelTheme && !curSb.needsBowler) {
+      const overNum = Math.floor((curSb.legalBalls || 0) / 6);
+      const key = `${match.matchId}_mbowl_${curSb.inningsNumber}_${curSb.bowlerSlot}_${overNum}`;
+      if (marvelBowlKeyRef.current !== key) {
+        marvelBowlKeyRef.current = key;
+        marvelBowlStartRef.current = -1;
+        marvelBowlShookRef.current = false;
+        setMarvelBowlFx({ theme: curSb.bowler.marvelTheme, active: true });
+      }
+    } else if (!curSb.bowler?.marvelTheme && marvelBowlFx.active) {
+      setMarvelBowlFx({ theme: null, active: false });
+    }
+  }, [match?.matchId, match?.status, match?.scoreboard?.inningsNumber, match?.scoreboard?.striker?.marvelTheme, match?.scoreboard?.strikerSlot, match?.scoreboard?.bowler?.marvelTheme, match?.scoreboard?.bowlerSlot, match?.scoreboard?.needsOpeners, match?.scoreboard?.needsNextBatter, match?.scoreboard?.needsBowler, match?.scoreboard?.legalBalls]);
+
   useEffect(() => {
     if (!animEvent || animEvent.triggerId === lastSeqRef.current) return;
     lastSeqRef.current = animEvent.triggerId;
@@ -692,6 +731,10 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
     authorityStageRef.current = 'none';
     recessTriggeredRef.current = false;
     catchOutAppliedRef.current = false;
+    if (strikerGroupRef.current) strikerGroupRef.current.scale.setScalar(1);
+    if (bowlerGroupRef.current) bowlerGroupRef.current.scale.setScalar(1);
+    setMarvelBatFx((prev) => (prev.active ? { theme: null, active: false } : prev));
+    setMarvelBowlFx((prev) => (prev.active ? { theme: null, active: false } : prev));
   }, [animEvent]);
 
   const lookTarget = useMemo(() => new THREE.Vector3(0, 1.6, -2.5), []);
@@ -1186,10 +1229,70 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
         if (ballRef.current) ballRef.current.position.set(0.32, 1.35, BOWLING_Z);
       }
     } else {
-      // Idle positioning
-      if (bowlerGroupRef.current) {
-        bowlerGroupRef.current.position.z = BOWLING_Z + Math.sin(t * 1.4) * 0.08;
-      }
+      // Idle positioning (plus Marvel Edition superhero entrance animations!)
+      const applyHeroEntrance = (groupRef, fx, startRef, shookRef, basePos) => {
+        if (!groupRef.current) return;
+        if (fx.active && fx.theme) {
+          if (startRef.current === -1) startRef.current = t;
+          const elapsed = t - (startRef.current ?? t);
+          const dur = 2.6;
+          if (elapsed >= 0 && elapsed < dur) {
+            const k = Math.min(1, elapsed / 1.1);
+            const eased = 1 - Math.pow(1 - k, 3);
+            let ox = 0;
+            let oy = 0;
+            let oz = 0;
+            let sc = 1;
+            if (fx.theme === 'spider') {
+              // Drops straight down from the classroom ceiling on a silk web!
+              oy = THREE.MathUtils.lerp(6.4, 0, eased);
+              if (k > 0.85) oy += Math.sin(((k - 0.85) / 0.15) * Math.PI) * 0.25;
+            } else if (fx.theme === 'ironman') {
+              // Flies down from the upper sky with hover touchdown!
+              ox = THREE.MathUtils.lerp(3.2, 0, eased);
+              oy = THREE.MathUtils.lerp(6.6, 0, eased);
+              oz = THREE.MathUtils.lerp(1.6, 0, eased);
+            } else if (fx.theme === 'scarlet') {
+              // Wanda uses chaos magic and rises straight up from the ground!
+              oy = THREE.MathUtils.lerp(-2.2, 0, eased);
+              if (k >= 1 && elapsed < 2.2) oy = Math.sin((elapsed - 1.1) * 5) * 0.12;
+            } else if (fx.theme === 'hulk') {
+              // Hulk leaps high and smashes the pitch!
+              const slamK = Math.min(1, elapsed / 0.42);
+              oy = THREE.MathUtils.lerp(5.4, 0, slamK * slamK);
+              sc = THREE.MathUtils.lerp(1.18, 1.0, Math.min(1, elapsed / 1.4));
+              if (elapsed >= 0.35 && !shookRef.current) {
+                shookRef.current = true;
+                shakeRef.current = 0.52;
+              }
+            } else if (fx.theme === 'thor') {
+              const slamK = Math.min(1, elapsed / 0.48);
+              oy = THREE.MathUtils.lerp(5.8, 0, slamK * slamK);
+              if (elapsed >= 0.4 && !shookRef.current) {
+                shookRef.current = true;
+                shakeRef.current = 0.34;
+              }
+            } else if (fx.theme === 'antman') {
+              // Shrinks up from tiny ant-size!
+              sc = THREE.MathUtils.lerp(0.08, 1.0, eased);
+            } else if (fx.theme === 'captain') {
+              oy = THREE.MathUtils.lerp(5.4, 0, eased);
+              oz = THREE.MathUtils.lerp(-2.0, 0, eased);
+            } else if (fx.theme === 'panther') {
+              oy = THREE.MathUtils.lerp(3.6, 0, eased);
+            }
+            groupRef.current.position.set(basePos[0] + ox, basePos[1] + oy, basePos[2] + oz);
+            groupRef.current.scale.setScalar(sc);
+            return;
+          }
+        }
+        groupRef.current.position.set(basePos[0], basePos[1], basePos[2]);
+        groupRef.current.scale.setScalar(1);
+      };
+
+      applyHeroEntrance(strikerGroupRef, marvelBatFx, marvelBatStartRef, marvelBatShookRef, [0.56, 0, BATTING_Z + 0.48]);
+      applyHeroEntrance(bowlerGroupRef, marvelBowlFx, marvelBowlStartRef, marvelBowlShookRef, [0.1, 0, BOWLING_Z + Math.sin(t * 1.4) * 0.08]);
+
       if (ballRef.current) {
         ballRef.current.position.set(0.32, 1.3 + Math.sin(t * 2.5) * 0.05, BOWLING_Z);
       }
@@ -2012,6 +2115,22 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
           {!lowGraphics && <pointLight color="#facc15" intensity={5} distance={14} />}
         </group>
       )}
+
+      {/* Marvel Edition 3D Superhero Entrances (Batter & Bowler!) */}
+      <MarvelEntranceFX
+        theme={marvelBatFx.theme}
+        origin={[0.56, 0, BATTING_Z + 0.48]}
+        active={marvelBatFx.active}
+        startTimeRef={marvelBatStartRef}
+        lowGraphics={lowGraphics}
+      />
+      <MarvelEntranceFX
+        theme={marvelBowlFx.theme}
+        origin={[0.1, 0, BOWLING_Z]}
+        active={marvelBowlFx.active}
+        startTimeRef={marvelBowlStartRef}
+        lowGraphics={lowGraphics}
+      />
 
       {/* Celebratory / Wicket / DOOMARKO Particle Burst */}
       <BurstParticles
