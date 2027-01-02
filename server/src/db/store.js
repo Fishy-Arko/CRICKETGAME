@@ -592,6 +592,11 @@ class DataStore {
 
   async getLeaderboard() {
     const SYSTEM_IDS = ['__arko_reviews_store__', '__arko_admin_meta__', '__arko_social_store__'];
+    const metaMap = await this.readAdminMetaMap();
+    const attachBan = (entry) => ({
+      ...entry,
+      banned: Boolean(metaMap[entry.id]?.banned),
+    });
     if (this.mode === 'supabase') {
       const { data } = await this.supabase
         .from('profiles')
@@ -600,13 +605,13 @@ class DataStore {
         .limit(50);
       return (data || [])
         .filter((r) => !SYSTEM_IDS.includes(r.id))
-        .map((r) => this.computeRankEntry(r))
+        .map((r) => attachBan(this.computeRankEntry(r)))
         .sort((a, b) => (b.rankPoints - a.rankPoints) || (b.wins - a.wins) || (b.totalRuns - a.totalRuns))
         .slice(0, 30);
     }
     return Object.values(this.state.profiles)
       .filter((p) => !SYSTEM_IDS.includes(p.id))
-      .map((p) => this.computeRankEntry(p))
+      .map((p) => attachBan(this.computeRankEntry(p)))
       .sort((a, b) => (b.rankPoints - a.rankPoints) || (b.wins - a.wins) || (b.totalRuns - a.totalRuns))
       .slice(0, 30);
   }

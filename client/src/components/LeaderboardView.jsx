@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Award,
+  Ban,
   CheckCircle2,
   Crown,
   Eye,
@@ -346,8 +347,9 @@ export function LeaderboardView({ profile, achievementsCatalog = [], onBack }) {
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 {top3.map((p, idx) => {
                   const pt = getTierInfo(p.rankPoints);
-                  const medalCls =
-                    idx === 0
+                  const medalCls = p.banned
+                    ? 'border-rose-500/70 bg-gradient-to-br from-rose-950/60 to-slate-950/90'
+                    : idx === 0
                       ? 'border-yellow-300 bg-gradient-to-br from-amber-500/25 via-purple-950/60 to-slate-950/90'
                       : idx === 1
                         ? 'border-slate-300/70 bg-gradient-to-br from-slate-600/25 to-slate-950/90'
@@ -356,9 +358,17 @@ export function LeaderboardView({ profile, achievementsCatalog = [], onBack }) {
                     <div key={p.id} className={`flex items-center gap-3 rounded-2xl border p-3.5 ${medalCls}`}>
                       <div className="text-2xl font-black">{idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'}</div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate font-display text-sm font-black text-white">{p.displayName}</span>
-                          {p.godarkoUnlocked && <Crown className="h-3.5 w-3.5 shrink-0 text-yellow-300" />}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`truncate font-display text-sm font-black ${p.banned ? 'text-rose-300 line-through' : 'text-white'}`}>
+                            {p.displayName}
+                          </span>
+                          {p.banned && (
+                            <span className="inline-flex items-center gap-0.5 rounded bg-rose-600 px-1.5 py-0.5 text-[8px] font-black uppercase text-white">
+                              <Ban className="h-2.5 w-2.5" />
+                              BANNED
+                            </span>
+                          )}
+                          {p.godarkoUnlocked && !p.banned && <Crown className="h-3.5 w-3.5 shrink-0 text-yellow-300" />}
                         </div>
                         <div className="text-[10px] font-bold" style={{ color: pt.color }}>
                           {pt.name} • {p.rankPoints} RP
@@ -425,19 +435,27 @@ export function LeaderboardView({ profile, achievementsCatalog = [], onBack }) {
                       const pt = getTierInfo(p.rankPoints);
                       const isMe = profile?.id && p.id === profile.id;
                       return (
-                        <tr key={p.id} className={isMe ? 'bg-amber-400/12' : 'hover:bg-white/5'}>
+                        <tr key={p.id} className={p.banned ? 'bg-rose-950/35 hover:bg-rose-950/50' : isMe ? 'bg-amber-400/12' : 'hover:bg-white/5'}>
                           <td className="px-4 py-3 font-display text-base font-extrabold text-amber-300">
                             {idx + 1}
                           </td>
                           <td className="px-3 py-3">
-                            <div className="flex items-center gap-1.5 font-bold text-white">
-                              {p.displayName}
+                            <div className="flex flex-wrap items-center gap-1.5 font-bold text-white">
+                              <span className={p.banned ? 'text-rose-300 line-through' : 'text-white'}>
+                                {p.displayName}
+                              </span>
+                              {p.banned && (
+                                <span className="inline-flex items-center gap-0.5 rounded bg-rose-600 px-1.5 py-0.5 text-[8px] font-black uppercase text-white">
+                                  <Ban className="h-2.5 w-2.5" />
+                                  BANNED
+                                </span>
+                              )}
                               {isMe && (
                                 <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[8px] font-black text-slate-950">
                                   YOU
                                 </span>
                               )}
-                              {p.godarkoUnlocked && <Crown className="h-3.5 w-3.5 text-yellow-300" />}
+                              {p.godarkoUnlocked && !p.banned && <Crown className="h-3.5 w-3.5 text-yellow-300" />}
                             </div>
                           </td>
                           <td className="px-3 py-3 text-[10px] font-black" style={{ color: pt.color }}>
