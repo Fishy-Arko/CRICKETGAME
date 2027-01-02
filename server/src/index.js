@@ -50,6 +50,28 @@ async function bootstrap() {
   });
 
   roomManager.attach(io);
+  app.set('io', io);
+
+  // Per-player real-time live sync channel (`user:<profileId>`) for instant invites,
+  // online/playing updates, tournaments, Admin Arko blessings, popup messages, and bans!
+  io.on('connection', (socket) => {
+    socket.on('presence:join', ({ profileId, screen = 'home', inMatch = false, matchSummary = '' } = {}) => {
+      const pid = String(profileId || '').trim();
+      if (!pid || pid.startsWith('__arko_')) return;
+      if (socket.data.profileId && socket.data.profileId !== pid) {
+        socket.leave(`user:${socket.data.profileId}`);
+      }
+      socket.data.profileId = pid;
+      socket.join(`user:${pid}`);
+      db.recordPresence(pid, { screen, inMatch, matchSummary });
+      io.emit('presence:changed', { profileId: pid, status: inMatch ? 'playing' : 'online', screen });
+    });
+    socket.on('disconnect', () => {
+      const pid = socket.data.profileId;
+      if (!pid) return;
+      io.emit('presence:changed', { profileId: pid, status: 'offline' });
+    });
+  });
 
   server.listen(config.port, '0.0.0.0', () => {
     console.log(`\n🏏 ARKO Cricket Classroom Server running on http://localhost:${config.port}`);

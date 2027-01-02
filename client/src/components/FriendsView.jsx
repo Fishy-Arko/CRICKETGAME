@@ -96,8 +96,13 @@ export function FriendsView({ profile, initialTab = 'friends', onChallengeFriend
 
   useEffect(() => {
     refresh();
-    const timer = setInterval(refresh, 12_000);
-    return () => clearInterval(timer);
+    const onLiveSync = () => refresh();
+    window.addEventListener('arko-social-sync', onLiveSync);
+    const timer = setInterval(refresh, 15_000);
+    return () => {
+      window.removeEventListener('arko-social-sync', onLiveSync);
+      clearInterval(timer);
+    };
   }, [refresh]);
 
   const showNotice = (msg) => {

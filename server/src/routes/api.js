@@ -47,6 +47,25 @@ export const apiRouter = express.Router();
 const activeMatches = new Map();
 const redeemLimiter = new RateLimiter(8, 60_000);
 
+function emitToProfile(req, profileId, event, payload = {}) {
+  try {
+    const io = req.app?.get?.('io');
+    const pid = String(profileId || '').trim();
+    if (io && pid) io.to(`user:${pid}`).emit(event, payload);
+  } catch {}
+}
+
+function emitTournamentUpdate(req, tournament) {
+  if (!tournament) return;
+  const targets = new Set([tournament.hostProfileId]);
+  for (const pt of tournament.participants || []) {
+    if (pt?.profileId) targets.add(pt.profileId);
+  }
+  for (const pid of targets) {
+    emitToProfile(req, pid, 'social:updated', { tournamentId: tournament.id });
+  }
+}
+
 // Centralized server-side ban enforcement (cannot be bypassed from frontend!)
 apiRouter.use(async (req, res, next) => {
   if (req.method !== 'POST' && req.method !== 'PATCH') return next();
@@ -1547,6 +1566,10 @@ apiRouter.post('/admin/player/give-coins', async (req, res) => {
     const result = await db.grantCoinsWithBlessing(targetProfileId, coins, note);
     if (!result) return res.status(404).json({ error: 'Player not found.' });
     const players = await db.getAllProfilesForAdmin();
+    emitToProfile(req, targetProfileId, 'admin:blessing', {
+      chalkCoins: result.profile.chalkCoins,
+      gift: result.gift,
+    });
     res.json({
       ok: true,
       message: `Blessed ${result.profile.displayName} with +${coins.toLocaleString()} Chalk Coins!`,
@@ -1569,6 +1592,7 @@ apiRouter.post('/admin/player/send-message', async (req, res) => {
     const sent = await db.sendCustomMessageToPlayer(targetProfileId, title, message);
     if (!sent) return res.status(404).json({ error: 'Player not found.' });
     const players = await db.getAllProfilesForAdmin();
+    emitToProfile(req, targetProfileId, 'admin:message', { message: sent });
     res.json({ ok: true, message: 'Custom popup message sent!', players });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1583,6 +1607,7 @@ apiRouter.post('/admin/player/ban', async (req, res) => {
     }
     if (!targetProfileId) return res.status(400).json({ error: 'Missing player ID.' });
     await db.setPlayerBan(targetProfileId, Boolean(banned), reason);
+    emitToProfile(req, targetProfileId, 'admin:ban', { banned: Boolean(banned), reason: String(reason || '') });
     const players = await db.getAllProfilesForAdmin();
     res.json({
       ok: true,
@@ -1609,6 +1634,7 @@ apiRouter.post('/friends/add', async (req, res) => {
     const { profileId, friendCode } = req.body || {};
     if (!profileId || !friendCode) return res.status(400).json({ error: 'Enter a 6-character Friend Code.' });
     const added = await db.addFriendByCode(profileId, friendCode);
+    emitToProfile(req, added.id, 'social:updated', { kind: 'friend_added' });
     const overview = await db.getFriendsOverview(profileId);
     res.json({ ok: true, added, message: `Added ${added.displayName} as a friend!`, ...overview });
   } catch (err) {
@@ -1621,6 +1647,7 @@ apiRouter.post('/friends/remove', async (req, res) => {
     const { profileId, friendId } = req.body || {};
     if (!profileId || !friendId) return res.status(400).json({ error: 'Missing friend ID.' });
     await db.removeFriend(profileId, friendId);
+    emitToProfile(req, friendId, 'social:updated', { kind: 'friend_removed' });
     const overview = await db.getFriendsOverview(profileId);
     res.json({ ok: true, ...overview });
   } catch (err) {
@@ -1635,6 +1662,8 @@ apiRouter.post('/friends/invite', async (req, res) => {
       return res.status(400).json({ error: 'Missing invite fields.' });
     }
     const invite = await db.createMatchInvite({ fromProfileId: profileId, toProfileId, roomCode, maxOvers, tournamentName });
+    emitToProfile(req, toProfileId, 'social:invite', { invite });
+    emitToProfile(req, profileId, 'social:updated', { kind: 'invite_sent' });
     res.json({ ok: true, invite });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1646,6 +1675,7 @@ apiRouter.post('/friends/invite/dismiss', async (req, res) => {
     const { profileId, inviteId } = req.body || {};
     if (!profileId || !inviteId) return res.status(400).json({ error: 'Missing invite ID.' });
     await db.dismissMatchInvite(profileId, inviteId);
+    emitToProfile(req, profileId, 'social:updated', { kind: 'invite_dismissed' });
     const overview = await db.getFriendsOverview(profileId);
     res.json({ ok: true, ...overview });
   } catch (err) {
@@ -1670,6 +1700,7 @@ apiRouter.post('/tournaments/join', async (req, res) => {
     const { profileId, code } = req.body || {};
     if (!profileId || !code) return res.status(400).json({ error: 'Enter a 6-character Tournament Code.' });
     const tournament = await db.joinFriendTournament(profileId, code);
+    emitTournamentUpdate(req, tournament);
     const overview = await db.getFriendsOverview(profileId);
     res.json({ ok: true, tournament, message: `Joined "${tournament.name}"!`, ...overview });
   } catch (err) {
@@ -1681,6 +1712,7 @@ apiRouter.post('/tournaments/start', async (req, res) => {
   try {
     const { profileId, tournamentId } = req.body || {};
     const tournament = await db.startFriendTournament(profileId, tournamentId);
+    emitTournamentUpdate(req, tournament);
     const overview = await db.getFriendsOverview(profileId);
     res.json({ ok: true, tournament, message: `Bracket started for "${tournament.name}"!`, ...overview });
   } catch (err) {
@@ -1692,6 +1724,7 @@ apiRouter.post('/tournaments/link-room', async (req, res) => {
   try {
     const { profileId, tournamentId, matchId, roomCode } = req.body || {};
     const tournament = await db.linkTournamentMatchRoom(tournamentId, matchId, roomCode);
+    emitTournamentUpdate(req, tournament);
     const overview = await db.getFriendsOverview(profileId);
     res.json({ ok: true, tournament, ...overview });
   } catch (err) {
@@ -1703,6 +1736,7 @@ apiRouter.post('/tournaments/record-winner', async (req, res) => {
   try {
     const { profileId, tournamentId, matchId, winnerProfileId } = req.body || {};
     const tournament = await db.recordTournamentMatchWinner(profileId, tournamentId, matchId, winnerProfileId);
+    emitTournamentUpdate(req, tournament);
     const overview = await db.getFriendsOverview(profileId);
     res.json({
       ok: true,

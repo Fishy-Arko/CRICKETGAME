@@ -366,8 +366,15 @@ export default function App() {
 
   useEffect(() => {
     if (!profile?.id) return;
+    const sock = getSocket();
+    const joinPresence = () => {
+      sock.emit('presence:join', { profileId: profile.id, ...presenceRef.current });
+    };
+    joinPresence();
+    sock.on('connect', joinPresence);
     const check = () => {
-        api.checkProfileStatus(presenceRef.current).then((res) => {
+      joinPresence();
+      api.checkProfileStatus(presenceRef.current).then((res) => {
         if (!res?.ok) return;
         setProfile((prev) => {
           if (!prev) return prev;
@@ -385,7 +392,10 @@ export default function App() {
     };
     check();
     const timer = setInterval(check, 25_000);
-    return () => clearInterval(timer);
+    return () => {
+      sock.off('connect', joinPresence);
+      clearInterval(timer);
+    };
   }, [profile?.id, screen]);
 
   useEffect(() => {
@@ -577,6 +587,79 @@ export default function App() {
     socket.on('player:disconnected', onDisconnected);
     socket.on('player:reconnected', onReconnected);
 
+    // Instant Live Sync listeners (zero refresh/tap needed!)
+    const onSocialInvite = ({ invite } = {}) => {
+      soundEngine.unlockChime();
+      if (invite?.fromName) {
+        showQuickToast(`⚔️ ${invite.fromName} sent you a Match Request! (${invite.maxOvers || 3} OV)`);
+      }
+      api.getFriendsOverview().then((fr) => {
+        if (Array.isArray(fr?.invites)) setPendingInvitesCount(fr.invites.length);
+      }).catch(() => {});
+      window.dispatchEvent(new Event('arko-social-sync'));
+    };
+    const onSocialUpdated = () => {
+      api.getFriendsOverview().then((fr) => {
+        if (Array.isArray(fr?.invites)) setPendingInvitesCount(fr.invites.length);
+      }).catch(() => {});
+      window.dispatchEvent(new Event('arko-social-sync'));
+    };
+    const onPresenceChanged = () => {
+      window.dispatchEvent(new Event('arko-social-sync'));
+    };
+    const onAdminBlessing = ({ chalkCoins, gift } = {}) => {
+      if (!gift) return;
+      soundEngine.godarkoFanfare();
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const prevGifts = Array.isArray(prev.adminMeta?.pendingGifts) ? prev.adminMeta.pendingGifts : [];
+        if (prevGifts.some((g) => g.id === gift.id)) return prev;
+        return {
+          ...prev,
+          chalkCoins: Number.isFinite(chalkCoins) ? chalkCoins : prev.chalkCoins,
+          adminMeta: {
+            ...(prev.adminMeta || {}),
+            pendingGifts: [...prevGifts, gift],
+          },
+        };
+      });
+    };
+    const onAdminMessage = ({ message } = {}) => {
+      if (!message) return;
+      soundEngine.unlockChime();
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const prevMsgs = Array.isArray(prev.adminMeta?.pendingMessages) ? prev.adminMeta.pendingMessages : [];
+        if (prevMsgs.some((m) => m.id === message.id)) return prev;
+        return {
+          ...prev,
+          adminMeta: {
+            ...(prev.adminMeta || {}),
+            pendingMessages: [...prevMsgs, message],
+          },
+        };
+      });
+    };
+    const onAdminBan = ({ banned, reason } = {}) => {
+      setProfile((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          adminMeta: {
+            ...(prev.adminMeta || {}),
+            banned: Boolean(banned),
+            banReason: banned ? (reason || 'Suspended by Admin Arko for exploiting bugs.') : '',
+          },
+        };
+      });
+    };
+    socket.on('social:invite', onSocialInvite);
+    socket.on('social:updated', onSocialUpdated);
+    socket.on('presence:changed', onPresenceChanged);
+    socket.on('admin:blessing', onAdminBlessing);
+    socket.on('admin:message', onAdminMessage);
+    socket.on('admin:ban', onAdminBan);
+
     return () => {
       socket.off('room:update', onRoomUpdate);
       socket.off('powerup:activated', onPowerUpActivated);
@@ -587,6 +670,12 @@ export default function App() {
       socket.off('room:reaction', onReaction);
       socket.off('player:disconnected', onDisconnected);
       socket.off('player:reconnected', onReconnected);
+      socket.off('social:invite', onSocialInvite);
+      socket.off('social:updated', onSocialUpdated);
+      socket.off('presence:changed', onPresenceChanged);
+      socket.off('admin:blessing', onAdminBlessing);
+      socket.off('admin:message', onAdminMessage);
+      socket.off('admin:ban', onAdminBan);
     };
   }, [mySlot, triggerBallFeedback, refreshProfile, showQuickToast, showPowerUpNotice]);
 
