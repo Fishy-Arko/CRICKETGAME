@@ -1875,6 +1875,12 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
         const winSlot = match?.result?.winnerSlot;
         const batDance = matchWon && (winSlot === null || winSlot === sb?.battingTeamSlot);
         const bowlDance = matchWon && (winSlot === null || winSlot === sb?.bowlingTeamSlot);
+        const previewHeroTheme = previewEvent?.kind === 'marvel' ? previewEvent.theme : null;
+        const GIRL_MARVEL_THEMES = new Set(['spider', 'scarlet', 'captain']);
+        const strikerMarvelTheme = previewHeroTheme || sb?.striker?.marvelTheme || null;
+        const strikerGender = previewHeroTheme
+          ? (GIRL_MARVEL_THEMES.has(previewHeroTheme) ? 'F' : 'M')
+          : (sb?.striker?.gender || 'M');
         return (
           <>
             {/* Striker (Batsman) — faces DOWN THE PITCH (+Z) toward the bowler in authentic side-on stance! */}
@@ -1888,7 +1894,8 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
                 jerseyNumber={sb?.striker?.number ?? 7}
                 skinColor={sb?.striker?.avatarConfig?.skin || '#d9a06c'}
                 hairColor={sb?.striker?.avatarConfig?.hair || '#1e1b18'}
-                gender={sb?.striker?.gender || 'M'}
+                gender={strikerGender}
+                marvelTheme={strikerMarvelTheme}
                 isGodarko={strikerIsGodarko}
                 goldBat={goldBat}
                 batSkin={batSkin}
@@ -1925,6 +1932,7 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
                 skinColor={sb?.bowler?.avatarConfig?.skin || '#c68642'}
                 hairColor={sb?.bowler?.avatarConfig?.hair || '#1e1b18'}
                 gender={sb?.bowler?.gender || 'M'}
+                marvelTheme={sb?.bowler?.marvelTheme || null}
                 isGodarko={bowlerIsGodarko}
                 animState={bowlDance ? 'dance' : bowlerState}
                 animProgressRef={bowlProgressRef}

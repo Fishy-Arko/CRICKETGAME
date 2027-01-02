@@ -19,6 +19,7 @@ export function CharacterRig({
   skinColor = '#d9a06c',
   hairColor = '#1e1b18',
   isGodarko = false,
+  marvelTheme = null,
   gender = 'M',
   goldBat = false,
   batSkin = 'default_bat',
@@ -385,22 +386,41 @@ export function CharacterRig({
   });
 
   const isGirl = gender === 'F' && !isGodarko && role !== 'umpire';
-  const shirt = isGodarko ? '#065f46' : role === 'umpire' ? '#f8fafc' : jerseyColor;
-  const trim = isGodarko ? '#facc15' : role === 'umpire' ? '#0f172a' : accentColor;
+  const isMarvel = Boolean(marvelTheme) && !isGodarko;
+  const marvelPalettes = {
+    spider: { shirt: '#dc2626', trim: '#2563eb', trouser: '#1d4ed8', shoe: '#dc2626', sole: '#f8fafc', skin: skinColor, metal: 0.16, emissive: '#7f1d1d', cape: null, scaleMul: 0.93 },
+    ironman: { shirt: '#b91c1c', trim: '#facc15', trouser: '#991b1b', shoe: '#facc15', sole: '#0ea5e9', skin: '#facc15', metal: 0.82, emissive: '#7f1d1d', cape: null, scaleMul: 1.04 },
+    thor: { shirt: '#1e293b', trim: '#cbd5e1', trouser: '#0f172a', shoe: '#334155', sole: '#38bdf8', skin: skinColor, metal: 0.55, emissive: '#0c4a6e', cape: '#dc2626', scaleMul: 1.06 },
+    hulk: { shirt: '#4d7c0f', trim: '#65a30d', trouser: '#6b21a8', shoe: '#4d7c0f', sole: '#365314', skin: '#65a30d', metal: 0.05, emissive: '#14532d', cape: null, scaleMul: 1.24 },
+    scarlet: { shirt: '#9f1239', trim: '#fb7185', trouser: '#4c0519', shoe: '#881337', sole: '#f472b6', skin: skinColor, metal: 0.25, emissive: '#881337', cape: '#be123c', scaleMul: 0.93 },
+    antman: { shirt: '#27272a', trim: '#ef4444', trouser: '#18181b', shoe: '#991b1b', sole: '#22d3ee', skin: skinColor, metal: 0.45, emissive: '#164e63', cape: null, scaleMul: 0.98 },
+    captain: { shirt: '#1d4ed8', trim: '#facc15', trouser: '#1e3a8a', shoe: '#b91c1c', sole: '#facc15', skin: skinColor, metal: 0.38, emissive: '#1e3a8a', cape: null, scaleMul: 0.94 },
+    panther: { shirt: '#09090b', trim: '#a855f7', trouser: '#09090b', shoe: '#18181b', sole: '#a855f7', skin: '#09090b', metal: 0.65, emissive: '#3b0764', cape: null, scaleMul: 1.03 },
+  };
+  const mp = isMarvel ? marvelPalettes[marvelTheme] || null : null;
+  const effectiveScale = scale * (mp ? mp.scaleMul : isGirl ? 0.93 : 1);
+
+  const shirt = mp ? mp.shirt : isGodarko ? '#065f46' : role === 'umpire' ? '#f8fafc' : jerseyColor;
+  const trim = mp ? mp.trim : isGodarko ? '#facc15' : role === 'umpire' ? '#0f172a' : accentColor;
   // Distinct modern dress codes: Boys wear sleek dark slate/navy trousers w/ side stripe;
   // Girls wear crisp pleated athletic cricket skort/skirt over matching compression shorts!
-  const trouser = isGodarko
-    ? '#0f172a'
-    : role === 'umpire'
-      ? '#1e293b'
-      : isGirl
+  const trouser = mp
+    ? mp.trouser
+    : isGodarko
+      ? '#0f172a'
+      : role === 'umpire'
         ? '#1e293b'
-        : '#0f172a';
-  const legSkinOrTight = isGirl ? skinColor : trouser;
+        : isGirl
+          ? '#1e293b'
+          : '#0f172a';
+  const effectiveSkin = mp ? mp.skin : skinColor;
+  const legSkinOrTight = isGirl && !mp ? skinColor : trouser;
   const sleeveCuffColor = isGodarko ? '#facc15' : trim;
-  const shoeMain = isGodarko ? '#facc15' : isGirl ? '#f8fafc' : '#0f172a';
-  const shoeSole = isGodarko ? '#065f46' : isGirl ? jerseyColor : '#e2e8f0';
-  const showPads = role === 'batsman';
+  const shoeMain = mp ? mp.shoe : isGodarko ? '#facc15' : isGirl ? '#f8fafc' : '#0f172a';
+  const shoeSole = mp ? mp.sole : isGodarko ? '#065f46' : isGirl ? jerseyColor : '#e2e8f0';
+  const showPads = role === 'batsman' && marvelTheme !== 'hulk';
+  const hasFullMask = isGodarko || marvelTheme === 'ironman' || marvelTheme === 'panther' || marvelTheme === 'spider' || marvelTheme === 'antman';
+  const capeColor = isGodarko ? '#064e3b' : mp?.cape || null;
 
   // Crisp athletic printed jersey number texture (no chunky yellow sticky-note box!)
   const numberTex = useMemo(() => {
@@ -429,7 +449,7 @@ export function CharacterRig({
   }, [numberTex]);
 
   return (
-    <group ref={rootRef} position={position} rotation={rotation} scale={scale}>
+    <group ref={rootRef} position={position} rotation={rotation} scale={effectiveScale}>
       {/* Ground Contact Shadow (grounds players crisply even in Eco Mode!) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
         <circleGeometry args={[0.45, 20]} />
@@ -537,15 +557,15 @@ export function CharacterRig({
         {isGirl && (
           <group position={[0, 0.75, 0]}>
             <mesh position={[0, -0.02, 0]} castShadow>
-              <cylinderGeometry args={[0.21, 0.305, 0.25, 20]} />
-              <meshStandardMaterial color={jerseyColor} roughness={0.46} />
+              <cylinderGeometry args={[0.21, 0.315, 0.27, 20]} />
+              <meshStandardMaterial color={mp ? mp.shirt : jerseyColor} roughness={0.46} />
             </mesh>
-            <mesh position={[0, -0.135, 0]}>
-              <cylinderGeometry args={[0.298, 0.309, 0.032, 20]} />
-              <meshStandardMaterial color="#f8fafc" roughness={0.4} />
+            <mesh position={[0, -0.145, 0]}>
+              <cylinderGeometry args={[0.308, 0.32, 0.032, 20]} />
+              <meshStandardMaterial color={mp ? mp.trim : '#f8fafc'} roughness={0.4} />
             </mesh>
-            <mesh position={[0, -0.10, 0]}>
-              <cylinderGeometry args={[0.284, 0.292, 0.02, 20]} />
+            <mesh position={[0, -0.105, 0]}>
+              <cylinderGeometry args={[0.29, 0.298, 0.02, 20]} />
               <meshStandardMaterial color={trim} roughness={0.38} />
             </mesh>
           </group>
@@ -557,17 +577,77 @@ export function CharacterRig({
           <meshStandardMaterial color={isGirl ? jerseyColor : trouser} roughness={0.52} />
         </mesh>
 
-        {/* Sculpted Upper Athletic Torso (broader shoulders for boys, fitted waist for girls) */}
+        {/* Sculpted Upper Athletic Torso (broader shoulders for boys/Hulk, fitted waist for girls) */}
         <mesh position={[0, 1.15, 0]} castShadow>
-          <cylinderGeometry args={[isGirl ? 0.255 : 0.29, isGirl ? 0.195 : 0.215, 0.62, 16]} />
+          <cylinderGeometry args={[marvelTheme === 'hulk' ? 0.34 : isGirl ? 0.245 : 0.29, marvelTheme === 'hulk' ? 0.24 : isGirl ? 0.182 : 0.215, 0.62, 16]} />
           <meshStandardMaterial
             color={shirt}
-            roughness={0.46}
-            metalness={isGodarko ? 0.35 : 0.08}
-            emissive={isGodarko ? '#064e3b' : '#000000'}
-            emissiveIntensity={isGodarko ? 0.42 : 0}
+            roughness={mp ? Math.max(0.22, 0.6 - mp.metal * 0.4) : 0.46}
+            metalness={mp ? mp.metal : isGodarko ? 0.35 : 0.08}
+            emissive={mp ? mp.emissive : isGodarko ? '#064e3b' : '#000000'}
+            emissiveIntensity={mp ? 0.28 : isGodarko ? 0.42 : 0}
           />
         </mesh>
+
+        {/* Unique Marvel Chest Emblems (Arc Reactor, Spider, Starburst, Vibranium Stripes, Thor Discs, Ant-Man Core!) */}
+        {marvelTheme === 'ironman' && (
+          <mesh position={[0, 1.24, 0.265]}>
+            <circleGeometry args={[0.075, 16]} />
+            <meshBasicMaterial color="#67e8f9" />
+          </mesh>
+        )}
+        {marvelTheme === 'spider' && (
+          <group position={[0, 1.22, 0.24]}>
+            <mesh>
+              <sphereGeometry args={[0.042, 8, 8]} />
+              <meshBasicMaterial color="#09090b" />
+            </mesh>
+            {[-1, 1].map((s) => (
+              <mesh key={s} position={[s * 0.068, 0.01, 0]} rotation={[0, 0, s * 0.55]}>
+                <boxGeometry args={[0.07, 0.014, 0.014]} />
+                <meshBasicMaterial color="#09090b" />
+              </mesh>
+            ))}
+          </group>
+        )}
+        {marvelTheme === 'captain' && (
+          <mesh position={[0, 1.24, 0.24]} rotation={[0, 0, Math.PI / 4]}>
+            <octahedronGeometry args={[0.075, 0]} />
+            <meshBasicMaterial color="#fde047" />
+          </mesh>
+        )}
+        {marvelTheme === 'panther' && (
+          <group position={[0, 1.38, 0.215]}>
+            {[-0.08, -0.04, 0, 0.04, 0.08].map((dx, i) => (
+              <mesh key={i} position={[dx, -Math.abs(dx) * 0.35, 0]} rotation={[Math.PI, 0, 0]}>
+                <coneGeometry args={[0.014, 0.06, 4]} />
+                <meshStandardMaterial color="#e2e8f0" metalness={0.9} roughness={0.2} />
+              </mesh>
+            ))}
+          </group>
+        )}
+        {marvelTheme === 'thor' && (
+          <group position={[0, 1.24, 0.27]}>
+            {[-0.09, 0.09].map((dx, i) => (
+              <mesh key={i} position={[dx, 0.06, 0]}>
+                <circleGeometry args={[0.045, 12]} />
+                <meshStandardMaterial color="#e2e8f0" metalness={0.85} roughness={0.2} />
+              </mesh>
+            ))}
+            {[-0.09, 0.09].map((dx, i) => (
+              <mesh key={i} position={[dx, -0.08, 0]}>
+                <circleGeometry args={[0.04, 12]} />
+                <meshStandardMaterial color="#e2e8f0" metalness={0.85} roughness={0.2} />
+              </mesh>
+            ))}
+          </group>
+        )}
+        {marvelTheme === 'antman' && (
+          <mesh position={[0, 1.18, 0.265]}>
+            <circleGeometry args={[0.055, 12]} />
+            <meshBasicMaterial color="#22d3ee" />
+          </mesh>
+        )}
 
         {/* Classic Cricket Polo V-Stripe / Chest Band OR Umpire Tie */}
         {role === 'umpire' ? (
@@ -606,19 +686,19 @@ export function CharacterRig({
         {/* Neck + Crisp Turned Polo Collar */}
         <mesh position={[0, 1.5, 0]}>
           <cylinderGeometry args={[0.088, 0.108, 0.15, 12]} />
-          <meshStandardMaterial color={isGodarko ? '#475569' : skinColor} roughness={0.52} />
+          <meshStandardMaterial color={isGodarko ? '#475569' : effectiveSkin} roughness={0.52} />
         </mesh>
         <mesh position={[0, 1.465, 0]} rotation={[Math.PI / 2, 0, 0]}>
           <torusGeometry args={[0.125, 0.028, 8, 18]} />
           <meshStandardMaterial color={trim} roughness={0.38} />
         </mesh>
 
-        {/* Shoulder Pauldrons for DOOMARKO */}
-        {isGodarko &&
+        {/* Shoulder Pauldrons for DOOMARKO / Iron Man / Thor / Captain Marvel */}
+        {(isGodarko || marvelTheme === 'ironman' || marvelTheme === 'thor' || marvelTheme === 'captain') &&
           [-0.31, 0.31].map((px, i) => (
             <mesh key={i} position={[px, 1.4, 0]} castShadow>
               <sphereGeometry args={[0.135, 14, 10]} />
-              <meshStandardMaterial color="#facc15" metalness={0.88} roughness={0.2} />
+              <meshStandardMaterial color={marvelTheme === 'thor' ? '#cbd5e1' : '#facc15'} metalness={0.88} roughness={0.2} />
             </mesh>
           ))}
 
@@ -630,16 +710,16 @@ export function CharacterRig({
           </mesh>
         )}
 
-        {/* Flowing DOOMARKO Royal Cape */}
-        {isGodarko && (
+        {/* Flowing Cape for DOOMARKO, Thor & Scarlet Witch */}
+        {capeColor && (
           <group ref={capeRef} position={[0, 1.42, -0.21]}>
             <mesh position={[0, -0.48, -0.04]} castShadow>
               <boxGeometry args={[0.58, 0.96, 0.045]} />
-              <meshStandardMaterial color="#064e3b" emissive="#facc15" emissiveIntensity={0.18} roughness={0.42} />
+              <meshStandardMaterial color={capeColor} emissive={isGodarko ? '#facc15' : capeColor} emissiveIntensity={0.2} roughness={0.42} />
             </mesh>
             <mesh position={[0, -0.94, -0.045]}>
               <boxGeometry args={[0.6, 0.06, 0.05]} />
-              <meshStandardMaterial color="#facc15" metalness={0.8} roughness={0.25} />
+              <meshStandardMaterial color={trim} metalness={0.7} roughness={0.25} />
             </mesh>
           </group>
         )}
@@ -648,26 +728,38 @@ export function CharacterRig({
         <mesh position={[0, 1.72, 0]} scale={[0.96, 1.04, 1.0]} castShadow>
           <sphereGeometry args={[0.215, 22, 22]} />
           <meshStandardMaterial
-            color={isGodarko ? '#64748b' : skinColor}
-            metalness={isGodarko ? 0.85 : 0}
-            roughness={isGodarko ? 0.22 : 0.54}
+            color={
+              isGodarko
+                ? '#64748b'
+                : marvelTheme === 'spider'
+                  ? '#dc2626'
+                  : marvelTheme === 'ironman'
+                    ? '#b91c1c'
+                    : marvelTheme === 'panther'
+                      ? '#09090b'
+                      : marvelTheme === 'antman'
+                        ? '#27272a'
+                        : effectiveSkin
+            }
+            metalness={isGodarko || marvelTheme === 'ironman' || marvelTheme === 'panther' ? 0.78 : 0}
+            roughness={isGodarko || marvelTheme === 'ironman' ? 0.22 : 0.52}
           />
         </mesh>
-        {!isGodarko && role !== 'spectator' && (
+        {!hasFullMask && role !== 'spectator' && (
           <>
             <mesh position={[-0.205, 1.71, -0.01]}>
               <sphereGeometry args={[0.042, 8, 8]} />
-              <meshStandardMaterial color={skinColor} roughness={0.55} />
+              <meshStandardMaterial color={effectiveSkin} roughness={0.55} />
             </mesh>
             <mesh position={[0.205, 1.71, -0.01]}>
               <sphereGeometry args={[0.042, 8, 8]} />
-              <meshStandardMaterial color={skinColor} roughness={0.55} />
+              <meshStandardMaterial color={effectiveSkin} roughness={0.55} />
             </mesh>
           </>
         )}
 
         {/* Realistic Expressive Face: Brows, Sclera+Iris Eyes, Nose Bridge & Smile */}
-        {!isGodarko && role !== 'spectator' && (
+        {!hasFullMask && role !== 'spectator' && (
           <group position={[0, 1.715, 0.196]}>
             {/* Eyebrows */}
             <mesh position={[-0.068, 0.064, 0.004]} rotation={[0, 0, isGirl ? 0.08 : -0.04]}>
@@ -726,8 +818,106 @@ export function CharacterRig({
           </group>
         )}
 
-        {/* Cricket Helmet with Curved Brim & Multi-Bar Wire Grille (Batsmen) OR Sporty Cap / Hair */}
-        {role === 'batsman' && !isGodarko ? (
+        {/* Marvel Superhero Masks & Headgear */}
+        {marvelTheme === 'spider' && (
+          <group position={[0, 1.74, 0.195]}>
+            <mesh position={[-0.072, 0.025, 0]} rotation={[0, 0, -0.28]}>
+              <sphereGeometry args={[0.052, 10, 8]} />
+              <meshBasicMaterial color="#ffffff" />
+            </mesh>
+            <mesh position={[0.072, 0.025, 0]} rotation={[0, 0, 0.28]}>
+              <sphereGeometry args={[0.052, 10, 8]} />
+              <meshBasicMaterial color="#ffffff" />
+            </mesh>
+          </group>
+        )}
+        {marvelTheme === 'ironman' && (
+          <group position={[0, 1.72, 0.155]}>
+            <mesh>
+              <boxGeometry args={[0.25, 0.24, 0.11]} />
+              <meshStandardMaterial color="#facc15" metalness={0.88} roughness={0.18} />
+            </mesh>
+            <mesh position={[-0.068, 0.032, 0.06]}>
+              <boxGeometry args={[0.068, 0.024, 0.02]} />
+              <meshBasicMaterial color="#67e8f9" />
+            </mesh>
+            <mesh position={[0.068, 0.032, 0.06]}>
+              <boxGeometry args={[0.068, 0.024, 0.02]} />
+              <meshBasicMaterial color="#67e8f9" />
+            </mesh>
+          </group>
+        )}
+        {marvelTheme === 'panther' && (
+          <group position={[0, 1.72, 0]}>
+            {/* Pointed vibranium cat ears */}
+            <mesh position={[-0.14, 0.22, -0.02]} rotation={[0, 0, 0.22]}>
+              <coneGeometry args={[0.055, 0.16, 4]} />
+              <meshStandardMaterial color="#09090b" metalness={0.8} roughness={0.22} />
+            </mesh>
+            <mesh position={[0.14, 0.22, -0.02]} rotation={[0, 0, -0.22]}>
+              <coneGeometry args={[0.055, 0.16, 4]} />
+              <meshStandardMaterial color="#09090b" metalness={0.8} roughness={0.22} />
+            </mesh>
+            {/* Glowing violet panther eyes */}
+            <mesh position={[-0.072, 0.03, 0.2]} rotation={[0, 0, -0.2]}>
+              <boxGeometry args={[0.07, 0.022, 0.02]} />
+              <meshBasicMaterial color="#e9d5ff" />
+            </mesh>
+            <mesh position={[0.072, 0.03, 0.2]} rotation={[0, 0, 0.2]}>
+              <boxGeometry args={[0.07, 0.022, 0.02]} />
+              <meshBasicMaterial color="#e9d5ff" />
+            </mesh>
+          </group>
+        )}
+        {marvelTheme === 'antman' && (
+          <group position={[0, 1.74, 0.19]}>
+            <mesh position={[-0.065, 0.03, 0]}>
+              <sphereGeometry args={[0.044, 10, 8]} />
+              <meshBasicMaterial color="#ef4444" />
+            </mesh>
+            <mesh position={[0.065, 0.03, 0]}>
+              <sphereGeometry args={[0.044, 10, 8]} />
+              <meshBasicMaterial color="#ef4444" />
+            </mesh>
+            <mesh position={[0, -0.06, 0.02]}>
+              <boxGeometry args={[0.11, 0.05, 0.04]} />
+              <meshStandardMaterial color="#cbd5e1" metalness={0.85} roughness={0.2} />
+            </mesh>
+          </group>
+        )}
+        {marvelTheme === 'scarlet' && (
+          <group position={[0, 1.88, 0.17]}>
+            {/* Iconic Scarlet Witch chaos tiara crown */}
+            <mesh position={[0, 0.04, 0]}>
+              <coneGeometry args={[0.055, 0.16, 4]} />
+              <meshStandardMaterial color="#e11d48" emissive="#fb7185" emissiveIntensity={0.65} />
+            </mesh>
+            <mesh position={[-0.1, 0.0, -0.03]} rotation={[0, 0, 0.45]}>
+              <coneGeometry args={[0.04, 0.13, 4]} />
+              <meshStandardMaterial color="#e11d48" emissive="#fb7185" emissiveIntensity={0.55} />
+            </mesh>
+            <mesh position={[0.1, 0.0, -0.03]} rotation={[0, 0, -0.45]}>
+              <coneGeometry args={[0.04, 0.13, 4]} />
+              <meshStandardMaterial color="#e11d48" emissive="#fb7185" emissiveIntensity={0.55} />
+            </mesh>
+          </group>
+        )}
+        {marvelTheme === 'thor' && (
+          <group position={[0, 1.86, 0]}>
+            {/* Silver winged Asgardian helmet accents */}
+            <mesh position={[-0.23, 0.02, -0.02]} rotation={[0, 0, 0.55]}>
+              <boxGeometry args={[0.12, 0.08, 0.025]} />
+              <meshStandardMaterial color="#e2e8f0" metalness={0.88} roughness={0.2} />
+            </mesh>
+            <mesh position={[0.23, 0.02, -0.02]} rotation={[0, 0, -0.55]}>
+              <boxGeometry args={[0.12, 0.08, 0.025]} />
+              <meshStandardMaterial color="#e2e8f0" metalness={0.88} roughness={0.2} />
+            </mesh>
+          </group>
+        )}
+
+        {/* Headgear: Boys get full batting helmet w/ wire grille; GIRLS get sleek open-face cap/visor so their face & ponytail ALWAYS show clearly! */}
+        {role === 'batsman' && !isGodarko && !hasFullMask && !isGirl ? (
           <group position={[0, 1.78, 0]}>
             <mesh castShadow>
               <sphereGeometry args={[0.24, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
@@ -765,14 +955,14 @@ export function CharacterRig({
               ))}
             </group>
           </group>
-        ) : (
+        ) : !hasFullMask ? (
           <group position={[0, 1.81, -0.02]}>
             <mesh castShadow>
               <sphereGeometry args={[0.232, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
-              <meshStandardMaterial color={isGodarko ? '#064e3b' : hairColor} roughness={0.7} />
+              <meshStandardMaterial color={marvelTheme === 'hulk' ? '#14532d' : isGodarko ? '#064e3b' : hairColor} roughness={0.7} />
             </mesh>
-            {/* Sporty fitted team cap for boys bowling/fielding; stylish headband for girls! */}
-            {!isGodarko && role !== 'umpire' && role !== 'spectator' && !isGirl && (
+            {/* Sporty fitted team cap for boys bowling/fielding; cute batting visor / headband for girls! */}
+            {!isGodarko && role !== 'umpire' && role !== 'spectator' && !isGirl && !isMarvel && (
               <group position={[0, 0.01, 0.015]}>
                 <mesh>
                   <sphereGeometry args={[0.233, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.44]} />
@@ -785,13 +975,21 @@ export function CharacterRig({
               </group>
             )}
             {isGirl && (
-              <mesh position={[0, -0.015, 0.02]} rotation={[Math.PI / 2 - 0.12, 0, 0]}>
-                <torusGeometry args={[0.215, 0.022, 8, 22]} />
-                <meshStandardMaterial color={trim} roughness={0.35} />
-              </mesh>
+              <>
+                <mesh position={[0, -0.015, 0.02]} rotation={[Math.PI / 2 - 0.12, 0, 0]}>
+                  <torusGeometry args={[0.215, 0.024, 8, 22]} />
+                  <meshStandardMaterial color={trim} roughness={0.35} />
+                </mesh>
+                {role === 'batsman' && !isMarvel && (
+                  <mesh position={[0, -0.032, 0.215]} rotation={[0.18, 0, 0]}>
+                    <boxGeometry args={[0.22, 0.02, 0.13]} />
+                    <meshStandardMaterial color={jerseyColor} roughness={0.38} />
+                  </mesh>
+                )}
+              </>
             )}
           </group>
-        )}
+        ) : null}
 
         {/* Swaying High 3D Ponytail + Ribbon Scrunchie for Girls */}
         {isGirl && (
@@ -860,10 +1058,10 @@ export function CharacterRig({
             <cylinderGeometry args={[0.077, 0.076, 0.032, 12]} />
             <meshStandardMaterial color={sleeveCuffColor} roughness={0.38} />
           </mesh>
-          {/* Forearm (bare skin for boys/girls cricket kit; coated for Umpire/DOOMARKO) */}
+          {/* Forearm (bare skin for boys/girls cricket kit; suit/green for Marvel/DOOMARKO) */}
           <mesh position={[0, -0.39, 0]} castShadow>
             <cylinderGeometry args={[0.064, 0.056, 0.28, 12]} />
-            <meshStandardMaterial color={role === 'umpire' ? shirt : isGodarko ? '#334155' : skinColor} roughness={0.5} />
+            <meshStandardMaterial color={role === 'umpire' ? shirt : isGodarko ? '#334155' : mp ? mp.skin : skinColor} roughness={0.5} />
           </mesh>
           {/* Sporty wristband */}
           {role !== 'umpire' && !isGodarko && (
