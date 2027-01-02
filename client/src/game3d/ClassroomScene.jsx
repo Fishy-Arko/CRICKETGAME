@@ -606,7 +606,7 @@ function AmbientMotes({ pitchId = 'sunny_window', count = 36 }) {
   );
 }
 
-function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', goldBat = false, neonBall = false, batSkin = 'default_bat', ballSkin = 'default_ball', lowGraphics = false }) {
+function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, cameraMode = 'broadcast', goldBat = false, neonBall = false, batSkin = 'default_bat', ballSkin = 'default_ball', lowGraphics = false }) {
   const theme = CLASSROOM_THEMES[themeKey] || CLASSROOM_THEMES.classic_green;
   const activeBallLook = BALL_SKINS[ballSkin] || (neonBall ? BALL_SKINS.neon_ball : BALL_SKINS.default_ball);
   const { camera, size } = useThree();
@@ -702,6 +702,30 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
       setMarvelBowlFx({ theme: null, active: false });
     }
   }, [match?.matchId, match?.status, match?.scoreboard?.inningsNumber, match?.scoreboard?.striker?.marvelTheme, match?.scoreboard?.strikerSlot, match?.scoreboard?.bowler?.marvelTheme, match?.scoreboard?.bowlerSlot, match?.scoreboard?.needsOpeners, match?.scoreboard?.needsNextBatter, match?.scoreboard?.needsBowler, match?.scoreboard?.legalBalls]);
+
+  const lastMarvelPreviewIdRef = useRef(null);
+  const [previewDance, setPreviewDance] = useState(false);
+
+  useEffect(() => {
+    if (!previewEvent?.id || previewEvent.id === lastMarvelPreviewIdRef.current) return;
+    lastMarvelPreviewIdRef.current = previewEvent.id;
+    if (previewEvent.kind === 'marvel' && previewEvent.theme) {
+      phaseRef.current = 'idle';
+      setPreviewDance(false);
+      marvelBatStartRef.current = -1;
+      marvelBatShookRef.current = false;
+      setMarvelBatFx({ theme: previewEvent.theme, active: true });
+    } else if (previewEvent.kind === 'dance') {
+      phaseRef.current = 'idle';
+      setMarvelBatFx({ theme: null, active: false });
+      setPreviewDance(true);
+      setTimeout(() => setPreviewDance(false), 3800);
+    } else if (previewEvent.kind === 'clear') {
+      setPreviewDance(false);
+      setMarvelBatFx({ theme: null, active: false });
+      setMarvelBowlFx({ theme: null, active: false });
+    }
+  }, [previewEvent]);
 
   useEffect(() => {
     if (!animEvent || animEvent.triggerId === lastSeqRef.current) return;
@@ -1847,7 +1871,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
 
       {/* ==================== ACTIVE CRICKETERS ==================== */}
       {(() => {
-        const matchWon = match?.status === 'completed';
+        const matchWon = match?.status === 'completed' || previewDance;
         const winSlot = match?.result?.winnerSlot;
         const batDance = matchWon && (winSlot === null || winSlot === sb?.battingTeamSlot);
         const bowlDance = matchWon && (winSlot === null || winSlot === sb?.bowlingTeamSlot);
@@ -2162,7 +2186,7 @@ function ClassroomWorld({ match, themeKey, animEvent, cameraMode = 'broadcast', 
   );
 }
 
-export function ClassroomScene({ match, themeKey = 'classic_green', animEvent = null, cameraMode = 'broadcast', goldBat = false, neonBall = false, batSkin = 'default_bat', ballSkin = 'default_ball', lowGraphics = false, paused = false }) {
+export function ClassroomScene({ match, themeKey = 'classic_green', animEvent = null, previewEvent = null, cameraMode = 'broadcast', goldBat = false, neonBall = false, batSkin = 'default_bat', ballSkin = 'default_ball', lowGraphics = false, paused = false }) {
   return (
     <div className="relative h-full w-full overflow-hidden">
       <Canvas
@@ -2182,6 +2206,7 @@ export function ClassroomScene({ match, themeKey = 'classic_green', animEvent = 
           match={match}
           themeKey={themeKey}
           animEvent={animEvent}
+          previewEvent={previewEvent}
           cameraMode={cameraMode}
           goldBat={goldBat}
           neonBall={neonBall}

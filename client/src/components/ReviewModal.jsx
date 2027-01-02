@@ -10,9 +10,12 @@ import {
   Lock,
   Mail,
   MessageSquarePlus,
+  Play,
   RefreshCw,
+  RotateCcw,
   Send,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Users,
   X,
@@ -23,9 +26,69 @@ import { getSocket } from '../services/socket.js';
 const CATEGORIES = ['Feature Request', 'Bug / Issue', 'Card Idea', 'Other'];
 const COIN_PRESETS = [500, 1000, 5000, 10000];
 
-export function ReviewModal({ defaultTeamName = '', onClose }) {
+const ANIMATION_GROUPS = [
+  {
+    title: 'Marvel Edition Entrances (8)',
+    tone: 'border-red-400/40 bg-red-950/25',
+    badge: 'bg-red-600 text-white',
+    items: [
+      { id: 'mv_spider', label: 'Spider Woman Web Drop', sub: 'Ceiling silk web + 3D spider', kind: 'marvel', theme: 'spider' },
+      { id: 'mv_ironman', label: 'Iron Man Sky Fly-In', sub: 'Repulsor beam touchdown', kind: 'marvel', theme: 'ironman' },
+      { id: 'mv_thor', label: 'Thor Thunderbolt', sub: 'Sky lightning storm + shake', kind: 'marvel', theme: 'thor' },
+      { id: 'mv_hulk', label: 'Hulk Pitch Smash', sub: 'Cracks, rubble & huge shake!', kind: 'marvel', theme: 'hulk' },
+      { id: 'mv_scarlet', label: 'Scarlet Witch Rise', sub: 'Chaos magic ground portal', kind: 'marvel', theme: 'scarlet' },
+      { id: 'mv_antman', label: 'Ant-Man Grow-Up', sub: 'Scales 0.08× → 1.0×', kind: 'marvel', theme: 'antman' },
+      { id: 'mv_captain', label: 'Captain Marvel Swoop', sub: 'Gold & blue photon beam', kind: 'marvel', theme: 'captain' },
+      { id: 'mv_panther', label: 'Black Panther Pulse', sub: 'Violet vibranium shockwave', kind: 'marvel', theme: 'panther' },
+    ],
+  },
+  {
+    title: 'Batting & Boundaries (5)',
+    tone: 'border-amber-400/35 bg-amber-950/20',
+    badge: 'bg-amber-400 text-slate-950',
+    items: [
+      { id: 'bat_six', label: 'Massive Six', sub: 'Loft + crowd cheer + confetti', kind: 'ball', banner: 'MASSIVE SIX!', ball: { runs: 6, shot: 'Six', shotDirection: 'straight', delivery: 'Yorker', shotAngle: 92, isWicket: false } },
+      { id: 'bat_four', label: 'Cracking Four', sub: 'Races to boundary!', kind: 'ball', banner: 'CRACKING FOUR!', ball: { runs: 4, shot: 'Four', shotDirection: 'off', delivery: 'Outswing', shotAngle: 175, isWicket: false } },
+      { id: 'bat_two', label: 'Double (2 Runs)', sub: 'Running between wickets', kind: 'ball', banner: '2 RUNS!', ball: { runs: 2, shot: 'Double', shotDirection: 'leg', delivery: 'Inswing', shotAngle: 18, isWicket: false } },
+      { id: 'bat_one', label: 'Single & Strike Swap', sub: 'Strike rotation run', kind: 'ball', banner: '1 RUN', ball: { runs: 1, shot: 'Single', shotDirection: 'straight', delivery: 'Off Spin', shotAngle: 88, isWicket: false } },
+      { id: 'bat_miss', label: 'Swing & Miss', sub: 'Cleanly beaten!', kind: 'ball', banner: 'SWING & MISS!', ball: { runs: 0, missedSix: true, shot: 'Six', delivery: 'Bouncer', isWicket: false } },
+    ],
+  },
+  {
+    title: 'Wickets & Dismissals (6)',
+    tone: 'border-rose-400/35 bg-rose-950/20',
+    badge: 'bg-rose-600 text-white',
+    items: [
+      { id: 'wkt_bowled', label: 'Bowled Out', sub: 'Glowing Zing stumps fly!', kind: 'ball', banner: 'BOWLED OUT!', ball: { runs: 0, isWicket: true, wicketType: 'Bowled', delivery: 'Yorker', shot: 'Four' } },
+      { id: 'wkt_behind', label: 'Caught Behind', sub: 'Nick spark + keeper dive!', kind: 'ball', banner: 'CAUGHT BEHIND!', ball: { runs: 0, isWicket: true, wicketType: 'Caught Behind', delivery: 'Outswing', shot: 'Four' } },
+      { id: 'wkt_caught', label: 'Caught Out', sub: 'Fielder runs & catches!', kind: 'ball', banner: 'CAUGHT OUT!', ball: { runs: 0, isWicket: true, wicketType: 'Caught', delivery: 'Bouncer', shot: 'Six', shotAngle: 170 } },
+      { id: 'wkt_stumped', label: 'Stump Out', sub: 'Keeper whip + Zing flash', kind: 'ball', banner: 'STUMPED!', ball: { runs: 0, isWicket: true, wicketType: 'Stumped', delivery: 'Googly', shot: 'Four' } },
+      { id: 'wkt_runout', label: 'Run Out', sub: 'Throw hits stumps mid-run!', kind: 'ball', banner: 'RUN OUT!', ball: { runs: 0, isWicket: true, wicketType: 'Run Out', delivery: 'Inswing', shot: 'Double' } },
+      { id: 'wkt_doom', label: 'DOOMARKO Wicket', sub: 'Royal purple obliteration!', kind: 'ball', banner: 'DOOMARKO WICKET!', ball: { runs: 0, isWicket: true, wicketType: 'Bowled', godarkoEvent: 'bowling', delivery: 'Yorker' } },
+    ],
+  },
+  {
+    title: 'Classroom Chaos & Legends (9)',
+    tone: 'border-purple-400/35 bg-purple-950/20',
+    badge: 'bg-purple-500 text-white',
+    items: [
+      { id: 'ch_teacher', label: 'Teacher Arrives!', sub: 'Door opens — scramble to benches!', kind: 'ball', banner: 'TEACHER ALERT!', ball: { runs: 0, isWicket: false, unexpectedEvent: { type: 'TEACHER_SCOLDING', title: 'TEACHER ALERT!' } } },
+      { id: 'ch_principal', label: 'Principal Patrol!', sub: 'Everyone freezes in fear!', kind: 'ball', banner: 'PRINCIPAL HERE!', ball: { runs: 0, isWicket: false, unexpectedEvent: { type: 'PRINCIPAL_PATROL', title: 'PRINCIPAL HERE!' } } },
+      { id: 'ch_window', label: 'Window Broken!', sub: 'Six shatters classroom glass!', kind: 'ball', banner: 'WINDOW BROKEN!', ball: { runs: 6, isWicket: false, shot: 'Six', shotAngle: 172, chaosEvent: { type: 'WINDOW_BROKEN', title: 'WINDOW BROKEN!' } } },
+      { id: 'ch_fan', label: 'Ceiling Fan Hit!', sub: 'Ball sparks off ceiling fan!', kind: 'ball', banner: 'FAN SMASHED!', ball: { runs: 6, isWicket: false, shot: 'Six', shotAngle: 95, chaosEvent: { type: 'CEILING_FAN_HIT', title: 'FAN SMASHED!' } } },
+      { id: 'ch_powercut', label: 'Power Cut!', sub: 'Classroom lights flicker dark!', kind: 'ball', banner: 'POWER CUT!', ball: { runs: 0, isWicket: false, unexpectedEvent: { type: 'POWER_CUT', title: 'POWER CUT!' } } },
+      { id: 'ch_bottle', label: 'Water Bottle Save', sub: 'Saves a boundary!', kind: 'ball', banner: 'BOTTLE SAVE!', ball: { runs: 1, isWicket: false, unexpectedEvent: { type: 'WATER_BOTTLE_SAVE', title: 'BOTTLE SAVE!' } } },
+      { id: 'ch_doom6', label: 'DOOMARKO Six', sub: 'Royal purple spotlight beam!', kind: 'ball', banner: 'DOOMARKO SIX!', ball: { runs: 6, isWicket: false, shot: 'Six', godarkoEvent: 'batting', shotAngle: 90 } },
+      { id: 'ch_slay', label: 'DOOMARKO Falls!', sub: 'Shreyan Panda slayer moment!', kind: 'ball', banner: 'DOOMARKO FALLS!', ball: { runs: 0, isWicket: true, wicketType: 'Bowled', shreyanSlayedGodarko: true } },
+      { id: 'ch_dance', label: 'Victory Dance!', sub: 'Whole team celebrates!', kind: 'dance' },
+    ],
+  },
+];
+
+export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose }) {
   const [tab, setTab] = useState('submit'); // submit | admin
-  const [adminSubTab, setAdminSubTab] = useState('players'); // players | reviews
+  const [adminSubTab, setAdminSubTab] = useState('players'); // players | reviews | animations
+  const [previewItem, setPreviewItem] = useState(null);
 
   // Review submission state
   const [originalName, setOriginalName] = useState('');
@@ -141,7 +204,49 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
         .catch(() => {});
     };
     socket.on('admin:message_seen', onSeen);
-    return () => {
+    const handleTriggerPreview = (item) => {
+    setPreviewItem(item);
+    onPreviewAnimation?.(item);
+  };
+
+  const handleClosePreview = () => {
+    setPreviewItem(null);
+    onPreviewAnimation?.({ kind: 'clear' });
+  };
+
+  if (previewItem) {
+    return (
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[90] flex justify-center px-3">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-fuchsia-400/70 bg-slate-950/90 px-4 py-2.5 shadow-[0_0_40px_rgba(217,70,239,0.45)] backdrop-blur-md">
+          <div className="text-left">
+            <div className="text-[9px] font-black uppercase tracking-widest text-fuchsia-300">
+              Admin Preview Playing
+            </div>
+            <div className="font-display text-sm font-black text-white">
+              {previewItem.label}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleTriggerPreview(previewItem)}
+            className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 transition hover:brightness-110 active:scale-95"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Replay
+          </button>
+          <button
+            type="button"
+            onClick={handleClosePreview}
+            className="inline-flex items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/20"
+          >
+            Back to Animations
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return () => {
       socket.off('admin:message_seen', onSeen);
     };
   }, [unlockedPassword]);
@@ -242,6 +347,48 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
     if (!q) return true;
     return `${p.displayName} ${p.id} ${p.tier}`.toLowerCase().includes(q);
   });
+
+  const handleTriggerPreview = (item) => {
+    setPreviewItem(item);
+    onPreviewAnimation?.(item);
+  };
+
+  const handleClosePreview = () => {
+    setPreviewItem(null);
+    onPreviewAnimation?.({ kind: 'clear' });
+  };
+
+  if (previewItem) {
+    return (
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[90] flex justify-center px-3">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-fuchsia-400/70 bg-slate-950/90 px-4 py-2.5 shadow-[0_0_40px_rgba(217,70,239,0.45)] backdrop-blur-md">
+          <div className="text-left">
+            <div className="text-[9px] font-black uppercase tracking-widest text-fuchsia-300">
+              Admin Preview Playing
+            </div>
+            <div className="font-display text-sm font-black text-white">
+              {previewItem.label}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleTriggerPreview(previewItem)}
+            className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 transition hover:brightness-110 active:scale-95"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Replay
+          </button>
+          <button
+            type="button"
+            onClick={handleClosePreview}
+            className="inline-flex items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/20"
+          >
+            Back to Animations
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -468,6 +615,16 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
                   <MessageSquarePlus className="h-3.5 w-3.5" />
                   Reviews ({unresolvedCount} Open)
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminSubTab('animations')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
+                    adminSubTab === 'animations' ? 'bg-fuchsia-500 text-white' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Animations
+                </button>
               </div>
               <div className="flex items-center gap-1.5">
                 <button
@@ -583,7 +740,49 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
                   ) : (
                     filteredPlayers.map((p) => {
                       const isExpanded = expandedPlayerId === p.id;
-                      return (
+                      const handleTriggerPreview = (item) => {
+    setPreviewItem(item);
+    onPreviewAnimation?.(item);
+  };
+
+  const handleClosePreview = () => {
+    setPreviewItem(null);
+    onPreviewAnimation?.({ kind: 'clear' });
+  };
+
+  if (previewItem) {
+    return (
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[90] flex justify-center px-3">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-fuchsia-400/70 bg-slate-950/90 px-4 py-2.5 shadow-[0_0_40px_rgba(217,70,239,0.45)] backdrop-blur-md">
+          <div className="text-left">
+            <div className="text-[9px] font-black uppercase tracking-widest text-fuchsia-300">
+              Admin Preview Playing
+            </div>
+            <div className="font-display text-sm font-black text-white">
+              {previewItem.label}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleTriggerPreview(previewItem)}
+            className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 transition hover:brightness-110 active:scale-95"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Replay
+          </button>
+          <button
+            type="button"
+            onClick={handleClosePreview}
+            className="inline-flex items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/20"
+          >
+            Back to Animations
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
                         <div
                           key={p.id}
                           className={`rounded-2xl border p-3 ${
@@ -718,7 +917,49 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
                           {Array.isArray(p.messageHistory) && p.messageHistory.length > 0 && (() => {
                             const latest = p.messageHistory[0];
                             const unseenCount = p.messageHistory.filter((m) => !m.seen).length;
-                            return (
+                            const handleTriggerPreview = (item) => {
+    setPreviewItem(item);
+    onPreviewAnimation?.(item);
+  };
+
+  const handleClosePreview = () => {
+    setPreviewItem(null);
+    onPreviewAnimation?.({ kind: 'clear' });
+  };
+
+  if (previewItem) {
+    return (
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[90] flex justify-center px-3">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-fuchsia-400/70 bg-slate-950/90 px-4 py-2.5 shadow-[0_0_40px_rgba(217,70,239,0.45)] backdrop-blur-md">
+          <div className="text-left">
+            <div className="text-[9px] font-black uppercase tracking-widest text-fuchsia-300">
+              Admin Preview Playing
+            </div>
+            <div className="font-display text-sm font-black text-white">
+              {previewItem.label}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleTriggerPreview(previewItem)}
+            className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 transition hover:brightness-110 active:scale-95"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Replay
+          </button>
+          <button
+            type="button"
+            onClick={handleClosePreview}
+            className="inline-flex items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/20"
+          >
+            Back to Animations
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
                               <button
                                 type="button"
                                 onClick={() => setMsgTargetId(msgTargetId === p.id ? null : p.id)}
@@ -866,6 +1107,45 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
                     })
                   )}
                 </div>
+              </div>
+            )}
+
+            {/* ---------- ANIMATIONS SHOWCASE TAB ---------- */}
+            {adminSubTab === 'animations' && (
+              <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
+                <p className="text-[11px] font-semibold text-slate-300">
+                  Tap any animation to hide this panel and watch it live on the <strong className="text-fuchsia-300">3D classroom pitch</strong>!
+                </p>
+                {ANIMATION_GROUPS.map((grp) => (
+                  <div key={grp.title} className={`rounded-2xl border p-3 ${grp.tone}`}>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="font-display text-xs font-black uppercase tracking-wider text-white">
+                        {grp.title}
+                      </span>
+                      <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${grp.badge}`}>
+                        Live 3D
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                      {grp.items.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleTriggerPreview(item)}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/45 px-3 py-2 text-left transition hover:border-amber-300/60 hover:bg-black/65 active:scale-[0.98]"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-extrabold text-white">{item.label}</div>
+                            <div className="truncate text-[10px] text-slate-300">{item.sub}</div>
+                          </div>
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/15 text-amber-300">
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
 

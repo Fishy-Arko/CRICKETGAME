@@ -117,6 +117,8 @@ export default function App() {
   // Visuals & overlays
   const [cameraMode, setCameraMode] = useState('broadcast');
   const [animEvent, setAnimEvent] = useState(null);
+  const [previewEvent, setPreviewEvent] = useState(null);
+  const [isAdminPreviewing, setIsAdminPreviewing] = useState(false);
   const [lastReplayBall, setLastReplayBall] = useState(null);
   const [bannerEvent, setBannerEvent] = useState(null);
   const [animationHold, setAnimationHold] = useState(false);
@@ -1905,6 +1907,7 @@ export default function App() {
             match={match}
             themeKey={activeTheme}
             animEvent={animEvent}
+            previewEvent={previewEvent}
             cameraMode={screen === 'match' ? cameraMode : 'broadcast'}
             goldBat={hasGoldBat}
             neonBall={hasNeonBall}
@@ -1920,7 +1923,7 @@ export default function App() {
       <div className="pointer-events-none fixed inset-0 z-10 bg-[radial-gradient(circle_at_center,transparent_48%,rgba(5,9,20,0.68)_100%)]" />
 
       {/* Top Navigation */}
-      {screen !== 'match' && !showIntro && (
+      {screen !== 'match' && !showIntro && !isAdminPreviewing && (
         <Navbar
           screen={screen}
           onNavigate={(s) => {
@@ -1937,7 +1940,7 @@ export default function App() {
       )}
 
       {/* Screens */}
-      {screen === 'home' && !showIntro && (
+      {screen === 'home' && !showIntro && !isAdminPreviewing && (
         <HomeScreen
           profile={profile}
           kitPresets={kitPresets}
@@ -2251,7 +2254,53 @@ export default function App() {
       {showReviewModal && (
         <ReviewModal
           defaultTeamName={teamName}
-          onClose={() => setShowReviewModal(false)}
+          onPreviewAnimation={(item) => {
+            if (!item || item.kind === 'clear') {
+              setIsAdminPreviewing(false);
+              setPreviewEvent({ id: `clr_${Date.now()}`, kind: 'clear' });
+              setAnimEvent(null);
+              return;
+            }
+            setIsAdminPreviewing(true);
+            const id = `adm_${item.id}_${Date.now()}`;
+            if (item.kind === 'marvel') {
+              setAnimEvent(null);
+              setPreviewEvent({ id, kind: 'marvel', theme: item.theme });
+              if (item.theme === 'hulk') soundEngine.wicketShatter();
+              else soundEngine.milestoneFanfare();
+            } else if (item.kind === 'dance') {
+              setAnimEvent(null);
+              setPreviewEvent({ id, kind: 'dance' });
+              soundEngine.victoryFanfare();
+            } else if (item.kind === 'ball' && item.ball) {
+              setPreviewEvent({ id: `clr_${Date.now()}`, kind: 'clear' });
+              setAnimEvent({
+                triggerId: id,
+                slowMo: false,
+                banner: item.banner || null,
+                ball: {
+                  seq: Date.now(),
+                  batterName: 'Preview Batter',
+                  bowlerName: 'Preview Bowler',
+                  commentary: item.label,
+                  ...item.ball,
+                },
+              });
+              if (item.ball.chaosEvent?.type === 'WINDOW_BROKEN') soundEngine.glassShatter();
+              else if (item.ball.unexpectedEvent) soundEngine.schoolBell();
+              else if (item.ball.godarkoEvent || item.ball.shreyanSlayedGodarko) soundEngine.godarkoFanfare();
+              else if (item.ball.isWicket) soundEngine.wicketShatter();
+              else if (item.ball.runs === 6) soundEngine.sixCelebration();
+              else if (item.ball.runs === 4) soundEngine.fourCelebration();
+              else soundEngine.batCrack(0.65);
+            }
+          }}
+          onClose={() => {
+            setIsAdminPreviewing(false);
+            setPreviewEvent({ id: `clr_${Date.now()}`, kind: 'clear' });
+            setAnimEvent(null);
+            setShowReviewModal(false);
+          }}
         />
       )}
 
