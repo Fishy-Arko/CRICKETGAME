@@ -623,7 +623,16 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
                                 className="inline-flex items-center gap-1 rounded-lg bg-purple-500/30 px-2 py-1 text-[10px] font-bold text-purple-100 hover:bg-purple-500/50"
                               >
                                 <Mail className="h-3 w-3" />
-                                Message{p.pendingMessagesCount > 0 ? ` (${p.pendingMessagesCount})` : ''}
+                                Message
+                                {p.pendingMessagesCount > 0 ? (
+                                  <span className="rounded bg-amber-400/30 px-1 text-[9px] text-amber-200">
+                                    ✓ {p.pendingMessagesCount}
+                                  </span>
+                                ) : (p.messageHistory?.length || 0) > 0 ? (
+                                  <span className="rounded bg-emerald-500/30 px-1 text-[9px] text-emerald-200">
+                                    ✓✓
+                                  </span>
+                                ) : null}
                               </button>
                               <button
                                 type="button"
@@ -718,6 +727,37 @@ export function ReviewModal({ defaultTeamName = '', onClose }) {
                                 <Send className="h-3 w-3" />
                                 Send Custom Popup
                               </button>
+
+                              {/* Read Receipts: Sent Message History (Seen vs Unseen!) */}
+                              {Array.isArray(p.messageHistory) && p.messageHistory.length > 0 && (
+                                <div className="mt-2 space-y-1.5 border-t border-purple-300/20 pt-2">
+                                  <div className="text-[9px] font-black uppercase tracking-wider text-purple-300">
+                                    Sent History ({p.messageHistory.length})
+                                  </div>
+                                  {p.messageHistory.map((m) => (
+                                    <div
+                                      key={m.id}
+                                      className="rounded-lg border border-white/10 bg-black/40 p-2 text-[10px]"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-1">
+                                        <span className="font-bold text-white">{m.title}</span>
+                                        {m.seen ? (
+                                          <span className="rounded-full bg-emerald-500/25 px-1.5 py-0.5 text-[9px] font-black text-emerald-300">
+                                            ✓✓ SEEN{m.seenAt ? ` • ${new Date(m.seenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+                                          </span>
+                                        ) : (
+                                          <span className="rounded-full bg-amber-500/25 px-1.5 py-0.5 text-[9px] font-black text-amber-200">
+                                            ✓ UNSEEN
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="mt-0.5 whitespace-pre-wrap text-slate-300">
+                                        {m.message}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                           )}
 

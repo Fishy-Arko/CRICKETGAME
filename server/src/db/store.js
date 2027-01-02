@@ -696,16 +696,19 @@ class DataStore {
     const cleanMsg = String(message || '').trim().slice(0, 500);
     if (!id || id.startsWith('__arko_') || !cleanMsg) return null;
     const map = await this.readAdminMetaMap();
-    const prev = map[id] || { profileId: id, banned: false, banReason: '', pendingGifts: [], pendingMessages: [] };
+    const prev = map[id] || { profileId: id, banned: false, banReason: '', pendingGifts: [], pendingMessages: [], messageHistory: [] };
     const entry = {
       id: generateId('msg'),
       title: String(title || 'Message from Admin Arko').trim().slice(0, 80) || 'Message from Admin Arko',
       message: cleanMsg,
       from: 'ADMIN ARKO',
       at: new Date().toISOString(),
+      seen: false,
+      seenAt: null,
     };
     const nextMsgs = [...(Array.isArray(prev.pendingMessages) ? prev.pendingMessages : []), entry].slice(-12);
-    map[id] = { ...prev, profileId: id, pendingMessages: nextMsgs };
+    const nextHistory = [entry, ...(Array.isArray(prev.messageHistory) ? prev.messageHistory : [])].slice(0, 15);
+    map[id] = { ...prev, profileId: id, pendingMessages: nextMsgs, messageHistory: nextHistory };
     await this.writeAdminMetaMap(map);
     return entry;
   }
@@ -717,8 +720,15 @@ class DataStore {
     const prev = map[id];
     if (!prev || !Array.isArray(prev.pendingMessages) || prev.pendingMessages.length === 0) return [];
     const idSet = Array.isArray(messageIds) && messageIds.length > 0 ? new Set(messageIds) : null;
+    const seenIds = new Set(
+      (idSet ? prev.pendingMessages.filter((m) => idSet.has(m.id)) : prev.pendingMessages).map((m) => m.id)
+    );
+    const nowIso = new Date().toISOString();
     const remaining = idSet ? prev.pendingMessages.filter((m) => !idSet.has(m.id)) : [];
-    map[id] = { ...prev, profileId: id, pendingMessages: remaining };
+    const updatedHistory = (Array.isArray(prev.messageHistory) ? prev.messageHistory : []).map((h) =>
+      seenIds.has(h.id) ? { ...h, seen: true, seenAt: h.seenAt || nowIso } : h
+    );
+    map[id] = { ...prev, profileId: id, pendingMessages: remaining, messageHistory: updatedHistory };
     await this.writeAdminMetaMap(map);
     return remaining;
   }
@@ -821,6 +831,7 @@ class DataStore {
         bannedAt: meta.bannedAt || null,
         pendingGiftsCount: Array.isArray(meta.pendingGifts) ? meta.pendingGifts.length : 0,
         pendingMessagesCount: Array.isArray(meta.pendingMessages) ? meta.pendingMessages.length : 0,
+        messageHistory: Array.isArray(meta.messageHistory) ? meta.messageHistory : [],
         presence,
         updatedAt: raw.updatedAt || raw.updated_at || null,
       };
