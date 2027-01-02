@@ -2718,8 +2718,10 @@ export default function App() {
 
       {/* Render Free-Tier Cold-Start Banner */}
       {serverWaking && (
-        <div className="pointer-events-none fixed left-1/2 top-16 z-[65] -translate-x-1/2 animate-pulse rounded-full border border-amber-300/60 bg-slate-950/92 px-4 py-1.5 text-xs font-extrabold text-amber-200 shadow-2xl">
-          Opening the classroom door... waking server
+        <div className="pointer-events-none fixed inset-x-0 top-16 z-[65] flex justify-center px-3">
+          <div className="animate-pulse rounded-full border border-amber-300/60 bg-slate-950/92 px-4 py-1.5 text-center text-xs font-extrabold text-amber-200 shadow-2xl">
+            Opening the classroom door... waking server
+          </div>
         </div>
       )}
 
@@ -2798,10 +2800,12 @@ export default function App() {
         </div>
       )}
 
-      {/* Global Toast (always above modals & mobile bottom dock!) */}
+      {/* Global Centered Message Popup (all notifications appear dead-center on mobile & desktop!) */}
       {toastMsg && (
-        <div className="pointer-events-none fixed bottom-24 left-1/2 z-[140] w-max max-w-[92vw] -translate-x-1/2 animate-pop-in rounded-2xl border border-amber-400/70 bg-slate-950/95 px-4 py-2.5 text-center text-xs font-bold text-amber-200 shadow-[0_8px_32px_rgba(0,0,0,0.65)] sm:bottom-6">
-          {toastMsg}
+        <div className="pointer-events-none fixed inset-0 z-[140] flex items-center justify-center p-4">
+          <div className="max-w-sm animate-pop-in rounded-2xl border-2 border-amber-300/80 bg-slate-950/95 px-5 py-3.5 text-center text-sm font-extrabold leading-snug text-amber-100 shadow-[0_16px_50px_rgba(0,0,0,0.85)]">
+            {toastMsg}
+          </div>
         </div>
       )}
     </div>

@@ -153,18 +153,20 @@ export function ShopView({
           </div>
         </div>
 
-        {/* Toast banner */}
+        {/* Centered floating toast overlay */}
         {toast && (
-          <div
-            className={`animate-pop-in rounded-2xl border px-4 py-3 text-sm font-bold shadow-xl ${
-              toast.tone === 'godarko'
-                ? 'godarko-foil border-yellow-300 text-yellow-100'
-                : toast.tone === 'error'
-                  ? 'border-rose-400/50 bg-rose-600/25 text-rose-200'
-                  : 'border-emerald-400/50 bg-emerald-600/25 text-emerald-200'
-            }`}
-          >
-            {toast.text}
+          <div className="pointer-events-none fixed inset-0 z-[130] flex items-center justify-center p-4">
+            <div
+              className={`max-w-sm animate-pop-in rounded-2xl border-2 px-5 py-3.5 text-center text-sm font-extrabold shadow-[0_16px_50px_rgba(0,0,0,0.85)] ${
+                toast.tone === 'godarko'
+                  ? 'godarko-foil border-yellow-300 text-yellow-100'
+                  : toast.tone === 'error'
+                    ? 'border-rose-400/80 bg-rose-950/95 text-rose-100'
+                    : 'border-emerald-400/80 bg-emerald-950/95 text-emerald-100'
+              }`}
+            >
+              {toast.text}
+            </div>
           </div>
         )}
 
