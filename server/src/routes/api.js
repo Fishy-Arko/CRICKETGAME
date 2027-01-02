@@ -1072,7 +1072,7 @@ apiRouter.get('/leaderboard', async (_req, res) => {
 
 apiRouter.post('/match/create', async (req, res) => {
   try {
-    const { profileId, mode = 'ai', aiDifficulty = 'Medium', maxOvers = 5, player1Name, player2Name, player1TeamIds, chaosRules = [], pitchCondition = null } = req.body || {};
+    const { profileId, mode = 'ai', aiDifficulty = 'Medium', maxOvers = 5, player1Name, player2Name, player1TeamIds, chaosRules = [], pitchCondition = null, mirrorOpponent = false } = req.body || {};
     const validMode = mode === 'local' ? 'local' : 'ai';
     const validDiff = ['Easy', 'Medium', 'Hard', 'Legendary'].includes(aiDifficulty) ? aiDifficulty : 'Medium';
     const safeChaos = Array.isArray(chaosRules) ? chaosRules.filter((r) => CHAOS_MODIFIERS.some((m) => m.id === r)) : [];
@@ -1087,9 +1087,12 @@ apiRouter.post('/match/create', async (req, res) => {
       .filter((c) => !c.isGodarko && !c.isShreyanLegend && !c.isStarterLegend && !c.isRareVariant)
       .sort(() => Math.random() - 0.5);
     const godarkoMaster = BASE_PLAYER_CARDS.find((c) => c.isGodarko);
-    const aiSquad = bossMode && godarkoMaster
-      ? [godarkoMaster, ...nonLegendPool.slice(0, 10)]
-      : nonLegendPool.slice(0, 11);
+    const isMirror = validMode === 'ai' && Boolean(mirrorOpponent) && !bossMode;
+    const aiSquad = isMirror
+      ? p1Squad.map((c) => ({ ...c }))
+      : bossMode && godarkoMaster
+        ? [godarkoMaster, ...nonLegendPool.slice(0, 10)]
+        : nonLegendPool.slice(0, 11);
 
     const match = createMatch({
       mode: validMode,
@@ -1112,10 +1115,10 @@ apiRouter.post('/match/create', async (req, res) => {
       },
       player2: {
         profileId: null,
-        name: bossMode ? 'DOOM BOSS XI' : validMode === 'ai' ? 'AI' : sanitizeName(player2Name, 'Team 2'),
+        name: isMirror ? 'Mirror Squad' : bossMode ? 'DOOM BOSS XI' : validMode === 'ai' ? 'AI' : sanitizeName(player2Name, 'Team 2'),
         teamColor: bossMode ? '#581c87' : '#dc2626',
-        godarkoUnlocked: bossMode,
-        shreyanUnlocked: false,
+        godarkoUnlocked: bossMode || (isMirror && p1Squad.some((c) => c.isGodarko)),
+        shreyanUnlocked: isMirror && p1Squad.some((c) => c.isShreyanLegend),
         squad: aiSquad,
       },
     });

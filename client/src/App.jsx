@@ -106,6 +106,7 @@ export default function App() {
   const [roomCode, setRoomCode] = useState(null);
   const [mySlot, setMySlot] = useState(0);
   const [waitingRoom, setWaitingRoom] = useState(null);
+  const [matchmaking, setMatchmaking] = useState(null); // { secondsLeft, playerName, maxOvers, opts }
   const [pendingLocks, setPendingLocks] = useState([false, false]);
   const [moveSeq, setMoveSeq] = useState(1);
   const [opponentConnected, setOpponentConnected] = useState(true);
@@ -134,6 +135,8 @@ export default function App() {
 
   const bannerTimerRef = useRef(null);
   const holdTimerRef = useRef(null);
+  const matchmakingTimerRef = useRef(null);
+  const matchmakingRef = useRef(null);
   const powerUpTimerRef = useRef(null);
   const navHistoryRef = useRef([]);
   const mySlotRef = useRef(0);
@@ -695,6 +698,22 @@ export default function App() {
       }
     };
 
+    const onMatchmakeMatched = ({ roomCode: rc, slot, sessionToken, opponentName, room } = {}) => {
+      if (matchmakingTimerRef.current) {
+        clearInterval(matchmakingTimerRef.current);
+        matchmakingTimerRef.current = null;
+      }
+      matchmakingRef.current = null;
+      setMatchmaking(null);
+      setBusy(false);
+      if (rc && sessionToken) saveRoomSession(rc, sessionToken, slot ?? 0);
+      setIsSpectator(false);
+      setShowRegister(false);
+      soundEngine.unlockChime();
+      if (room) applyRoomState(room, slot ?? 0);
+      showQuickToast(`Matched live against ${opponentName || 'Opponent'}!`);
+    };
+    socket.on('matchmake:matched', onMatchmakeMatched);
     socket.on('connect', onSocketConnect);
     socket.on('room:update', onRoomUpdate);
     socket.on('powerup:activated', onPowerUpActivated);
@@ -799,6 +818,7 @@ export default function App() {
     socket.on('admin:ban', onAdminBan);
 
     return () => {
+      socket.off('matchmake:matched', onMatchmakeMatched);
       socket.off('connect', onSocketConnect);
       socket.off('room:update', onRoomUpdate);
       socket.off('powerup:activated', onPowerUpActivated);
@@ -912,7 +932,7 @@ export default function App() {
     setShowRegister(true);
   };
 
-  const handleStartLocalOrAI = async ({ mode, aiDifficulty, maxOvers = 5, pitchCondition = null, chaosRules = [], player1Name, player2Name }) => {
+  const handleStartLocalOrAI = async ({ mode, aiDifficulty, maxOvers = 5, pitchCondition = null, chaosRules = [], player1Name, player2Name, mirrorOpponent = false }) => {
     setBusy(true);
     setRegError('');
     try {
@@ -922,6 +942,7 @@ export default function App() {
         maxOvers,
         pitchCondition,
         chaosRules,
+        mirrorOpponent,
         player1Name: player1Name || teamName || 'Team 1',
         player2Name,
         player1TeamIds: profile?.activeTeamIds,
@@ -953,6 +974,98 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const stopMatchmakeTimer = () => {
+    if (matchmakingTimerRef.current) {
+      clearInterval(matchmakingTimerRef.current);
+      matchmakingTimerRef.current = null;
+    }
+  };
+
+  const launchMirrorSquadFallback = (cfg) => {
+    if (!cfg) return;
+    stopMatchmakeTimer();
+    matchmakingRef.current = null;
+    setMatchmaking(null);
+    getSocket().emit('matchmake:cancel');
+    showQuickToast('No active players right now — playing against Mirror Squad (your saved team)!');
+    handleStartLocalOrAI({
+      mode: 'ai',
+      aiDifficulty: 'Medium',
+      maxOvers: cfg?.maxOvers || 5,
+      pitchCondition: cfg?.opts?.pitchCondition || null,
+      chaosRules: cfg?.opts?.chaosRules || [],
+      player1Name: cfg?.playerName || teamName || 'Team 1',
+      mirrorOpponent: true,
+    });
+  };
+
+  const handleCancelMatchmake = () => {
+    stopMatchmakeTimer();
+    matchmakingRef.current = null;
+    setMatchmaking(null);
+    setBusy(false);
+    getSocket().emit('matchmake:cancel');
+  };
+
+  const handleMatchmakeFallbackNow = () => {
+    const cfg = matchmakingRef.current;
+    launchMirrorSquadFallback(cfg);
+  };
+
+  const handleStartMatchmake = (playerName, maxOvers = 5, opts = {}) => {
+    setBusy(true);
+    setRegError('');
+    stopMatchmakeTimer();
+    const socket = getSocket();
+    const cfg = { playerName: playerName || teamName || 'Team 1', maxOvers, opts };
+    socket.emit(
+      'matchmake:join',
+      {
+        profileId: getProfileId(),
+        playerName: cfg.playerName,
+        maxOvers,
+        pitchCondition: opts.pitchCondition || null,
+        chaosRules: opts.chaosRules || [],
+        teamCardIds: profile?.activeTeamIds,
+      },
+      (res) => {
+        setBusy(false);
+        if (!res?.ok) return setRegError(res?.error || 'Could not start matchmaking.');
+        if (res.status === 'matched') {
+          stopMatchmakeTimer();
+          matchmakingRef.current = null;
+          setMatchmaking(null);
+          saveRoomSession(res.roomCode, res.sessionToken, res.slot);
+          setIsSpectator(false);
+          setShowRegister(false);
+          soundEngine.unlockChime();
+          applyRoomState(res.room, res.slot);
+          showQuickToast(`Matched live against ${res.opponentName || 'Opponent'}!`);
+          return;
+        }
+        const startSec = Number(res.timeoutSec) || 10;
+        matchmakingRef.current = cfg;
+        setMatchmaking({ ...cfg, secondsLeft: startSec });
+        matchmakingTimerRef.current = setInterval(() => {
+          setMatchmaking((prev) => {
+            if (!prev) {
+              stopMatchmakeTimer();
+              return null;
+            }
+            if (prev.secondsLeft <= 1) {
+              stopMatchmakeTimer();
+              setTimeout(() => {
+                if (matchmakingRef.current) launchMirrorSquadFallback(matchmakingRef.current);
+              }, 0);
+              return null;
+            }
+            return { ...prev, secondsLeft: prev.secondsLeft - 1 };
+          });
+        }, 1000);
+      }
+    );
   };
 
   const handleCreateRoom = (playerName, maxOvers = 5, opts = {}) => {
@@ -1374,6 +1487,7 @@ export default function App() {
       maxOvers: match.maxOvers || 5,
       player1Name: match.players[0].name,
       player2Name: match.players[1].name,
+      mirrorOpponent: match.players[1]?.name === 'Mirror Squad',
     });
   };
 
@@ -2221,6 +2335,9 @@ export default function App() {
           pitchConditions={pitchConditions}
           chaosModifiers={chaosModifiers}
           onClose={() => {
+            if (matchmaking) {
+              handleCancelMatchmake();
+            }
             if (waitingRoom) {
               getSocket().emit('room:leave');
               clearRoomSession();
@@ -2229,6 +2346,10 @@ export default function App() {
             setShowRegister(false);
           }}
           onStartLocalOrAI={handleStartLocalOrAI}
+          onStartMatchmake={handleStartMatchmake}
+          onCancelMatchmake={handleCancelMatchmake}
+          onMatchmakeFallbackNow={handleMatchmakeFallbackNow}
+          matchmaking={matchmaking}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
           onSpectateRoom={handleSpectateRoom}

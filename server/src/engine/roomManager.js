@@ -32,6 +32,19 @@ class RoomManager {
     this.rooms = new Map(); // roomCode -> roomObj
     this.socketToRoom = new Map(); // socketId -> { roomCode, slot }
     this.disconnectTimers = new Map(); // `${roomCode}:${slot}` -> timeoutId
+    this.matchmakingQueue = []; // live random matchmaking queue
+  }
+
+  removeFromQueue(socketId) {
+    if (!socketId) return;
+    this.matchmakingQueue = this.matchmakingQueue.filter((entry) => entry.socketId !== socketId);
+  }
+
+  pruneQueue(io) {
+    this.matchmakingQueue = this.matchmakingQueue.filter((entry) => {
+      const sock = io.sockets?.sockets?.get(entry.socketId);
+      return Boolean(sock && sock.connected);
+    });
   }
 
   disconnectTimerKey(roomCode, slot) {
@@ -281,9 +294,131 @@ class RoomManager {
 
   attach(io) {
     io.on('connection', (socket) => {
+      // Quick Matchmaking: match real active players online!
+      socket.on('matchmake:join', async (payload = {}, ack = () => {}) => {
+        try {
+          this.removeFromQueue(socket.id);
+          this.detachSocketFromOtherRooms(io, socket);
+          this.pruneQueue(io);
+
+          const myProfileId = String(payload.profileId || '').trim();
+          const myOvers = Math.max(1, Math.min(20, Math.round(Number(payload.maxOvers) || 5)));
+
+          // Prefer an opponent requesting the same overs; otherwise pair with any real active player waiting!
+          let oppIdx = this.matchmakingQueue.findIndex(
+            (e) => e.socketId !== socket.id && (!myProfileId || e.profileId !== myProfileId) && e.maxOvers === myOvers
+          );
+          if (oppIdx === -1) {
+            oppIdx = this.matchmakingQueue.findIndex(
+              (e) => e.socketId !== socket.id && (!myProfileId || e.profileId !== myProfileId)
+            );
+          }
+
+          if (oppIdx !== -1) {
+            const [opp] = this.matchmakingQueue.splice(oppIdx, 1);
+            const oppSocket = io.sockets?.sockets?.get(opp.socketId);
+            if (oppSocket && oppSocket.connected) {
+              const existingCodes = new Set(this.rooms.keys());
+              const roomCode = generateRoomCode(existingCodes);
+              const [p1Data, p2Data] = await Promise.all([
+                this.resolvePlayerPayload(opp.profileId, opp.playerName || 'Player 1', opp.teamCardIds, '#2563eb'),
+                this.resolvePlayerPayload(payload.profileId, payload.playerName || 'Player 2', payload.teamCardIds, '#dc2626'),
+              ]);
+              const p1Token = generateId('sess');
+              const p2Token = generateId('sess');
+              const matchedOvers = opp.maxOvers || myOvers;
+              const matchedPitch = opp.pitchCondition || payload.pitchCondition || null;
+              const matchedChaos = (Array.isArray(opp.chaosRules) && opp.chaosRules.length > 0)
+                ? opp.chaosRules
+                : (Array.isArray(payload.chaosRules) ? payload.chaosRules : []);
+
+              const room = {
+                roomCode,
+                status: 'playing',
+                isPublic: false,
+                maxOvers: matchedOvers,
+                pitchCondition: matchedPitch,
+                chaosRules: matchedChaos,
+                createdAt: Date.now(),
+                updatedAt: Date.now(),
+                players: [
+                  { ...p1Data, socketId: oppSocket.id, sessionToken: p1Token, connected: true },
+                  { ...p2Data, socketId: socket.id, sessionToken: p2Token, connected: true },
+                ],
+                match: null,
+                moveSeq: 1,
+                pendingMoves: { 0: null, 1: null },
+                spectators: new Set(),
+                rematchVotes: new Set(),
+              };
+
+              room.match = createMatch({
+                mode: 'multiplayer',
+                roomCode,
+                maxOvers: matchedOvers,
+                pitchCondition: matchedPitch,
+                chaosRules: matchedChaos,
+                player1: room.players[0],
+                player2: room.players[1],
+              });
+
+              this.rooms.set(roomCode, room);
+              this.socketToRoom.set(oppSocket.id, { roomCode, slot: 0 });
+              this.socketToRoom.set(socket.id, { roomCode, slot: 1 });
+              oppSocket.join(roomCode);
+              socket.join(roomCode);
+
+              const state = this.publicRoomState(room);
+              oppSocket.emit('matchmake:matched', {
+                roomCode,
+                slot: 0,
+                sessionToken: p1Token,
+                opponentName: p2Data.name,
+                room: state,
+              });
+              return ack({
+                ok: true,
+                status: 'matched',
+                roomCode,
+                slot: 1,
+                sessionToken: p2Token,
+                opponentName: p1Data.name,
+                room: state,
+              });
+            }
+          }
+
+          this.matchmakingQueue.push({
+            socketId: socket.id,
+            profileId: myProfileId,
+            playerName: sanitizeName(payload.playerName, 'Player'),
+            teamCardIds: payload.teamCardIds,
+            maxOvers: myOvers,
+            pitchCondition: payload.pitchCondition || null,
+            chaosRules: Array.isArray(payload.chaosRules) ? payload.chaosRules : [],
+            joinedAt: Date.now(),
+          });
+
+          ack({
+            ok: true,
+            status: 'searching',
+            queueSize: this.matchmakingQueue.length,
+            timeoutSec: 10,
+          });
+        } catch (err) {
+          ack({ ok: false, error: err.message || 'Matchmaking failed.' });
+        }
+      });
+
+      socket.on('matchmake:cancel', (_, ack = () => {}) => {
+        this.removeFromQueue(socket.id);
+        ack({ ok: true });
+      });
+
       // Create a new 6-character room
       socket.on('room:create', async (payload = {}, ack = () => {}) => {
         try {
+          this.removeFromQueue(socket.id);
           this.detachSocketFromOtherRooms(io, socket);
           const existingCodes = new Set(this.rooms.keys());
           const roomCode = generateRoomCode(existingCodes);
@@ -333,6 +468,7 @@ class RoomManager {
       // Join an existing room
       socket.on('room:join', async (payload = {}, ack = () => {}) => {
         try {
+          this.removeFromQueue(socket.id);
           const roomCode = String(payload.roomCode || '').trim().toUpperCase();
           const room = this.getRoom(roomCode);
           if (!room) return ack({ ok: false, error: 'Room not found. Check the 6-character code.' });
@@ -901,6 +1037,7 @@ class RoomManager {
   }
 
   async handleDisconnect(io, socket, explicitLeave) {
+    this.removeFromQueue(socket.id);
     const ctx = this.socketToRoom.get(socket.id);
     if (!ctx) return;
     this.socketToRoom.delete(socket.id);

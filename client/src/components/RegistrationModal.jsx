@@ -9,6 +9,10 @@ export function RegistrationModal({
   chaosModifiers = [],
   onClose,
   onStartLocalOrAI,
+  onStartMatchmake,
+  onCancelMatchmake,
+  onMatchmakeFallbackNow,
+  matchmaking = null,
   onCreateRoom,
   onJoinRoom,
   onSpectateRoom,
@@ -27,7 +31,7 @@ export function RegistrationModal({
   const [chaosRules, setChaosRules] = useState([]);
   const [isPublicRoom, setIsPublicRoom] = useState(true);
   const [joinCode, setJoinCode] = useState('');
-  const [mpAction, setMpAction] = useState('create'); // create | join
+  const [mpAction, setMpAction] = useState('matchmake'); // matchmake | create | join
   const [copied, setCopied] = useState(false);
 
   const toggleChaosRule = (ruleId) => {
@@ -41,6 +45,50 @@ export function RegistrationModal({
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
+
+  if (matchmaking) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+        <div className="glass-dark w-full max-w-md animate-pop-in rounded-3xl border border-emerald-400/50 p-6 text-center shadow-2xl">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-2 border-emerald-400/60 bg-emerald-500/20 text-emerald-300">
+            <Globe className="h-7 w-7 animate-pulse" />
+          </div>
+          <h2 className="mt-3 font-display text-2xl font-black text-white">Finding Real Player...</h2>
+          <p className="mt-1 text-xs text-slate-300">
+            Matching you against active players searching online right now.
+          </p>
+
+          <div className="mt-4 rounded-2xl border border-emerald-400/30 bg-black/40 p-4">
+            <div className="flex items-center justify-center gap-2 text-sm font-black text-emerald-300">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Live Matchmaking • {matchmaking.secondsLeft}s
+            </div>
+            <p className="mt-1.5 text-[11px] font-semibold text-amber-200/90">
+              If no real player joins in {matchmaking.secondsLeft}s, you&apos;ll face{' '}
+              <strong className="text-white">Mirror Squad</strong> (your saved Playing XI)!
+            </p>
+          </div>
+
+          <div className="mt-4 flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={onMatchmakeFallbackNow}
+              className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 py-2.5 text-xs font-black text-slate-950 shadow transition hover:brightness-110"
+            >
+              Play Mirror Squad Now →
+            </button>
+            <button
+              type="button"
+              onClick={onCancelMatchmake}
+              className="w-full rounded-xl bg-white/10 py-2.5 text-xs font-bold text-slate-200 transition hover:bg-white/20"
+            >
+              Cancel Search
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (waitingRoom) {
     return (
@@ -178,7 +226,7 @@ export function RegistrationModal({
             </div>
           )}
 
-          {(mode !== 'multiplayer' || mpAction === 'create') && (
+          {(mode !== 'multiplayer' || mpAction === 'create' || mpAction === 'matchmake') && (
             <div className="space-y-3">
               <div>
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
@@ -263,6 +311,12 @@ export function RegistrationModal({
                 </div>
               )}
 
+              {mode === 'multiplayer' && mpAction === 'matchmake' && (
+                <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[11px] font-semibold text-emerald-100">
+                  Matches you live against active real players online! If no one is searching after <strong>10 seconds</strong>, you&apos;ll automatically play against <strong className="text-amber-200">Mirror Squad</strong> (built from your saved Playing XI).
+                </div>
+              )}
+
               {mode === 'multiplayer' && mpAction === 'create' && (
                 <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs font-bold text-sky-200">
                   <input
@@ -279,10 +333,20 @@ export function RegistrationModal({
 
           {mode === 'multiplayer' && (
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  onClick={() => setMpAction('matchmake')}
+                  className={`rounded-xl border py-2 text-[11px] font-bold transition ${
+                    mpAction === 'matchmake'
+                      ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                      : 'border-white/10 bg-white/5 text-slate-300'
+                  }`}
+                >
+                  Quick Match
+                </button>
                 <button
                   onClick={() => setMpAction('create')}
-                  className={`rounded-xl border py-2 text-xs font-bold transition ${
+                  className={`rounded-xl border py-2 text-[11px] font-bold transition ${
                     mpAction === 'create'
                       ? 'border-sky-400 bg-sky-500/20 text-sky-200'
                       : 'border-white/10 bg-white/5 text-slate-300'
@@ -295,13 +359,13 @@ export function RegistrationModal({
                     setMpAction('join');
                     onRefreshOpenRooms?.();
                   }}
-                  className={`rounded-xl border py-2 text-xs font-bold transition ${
+                  className={`rounded-xl border py-2 text-[11px] font-bold transition ${
                     mpAction === 'join'
                       ? 'border-sky-400 bg-sky-500/20 text-sky-200'
                       : 'border-white/10 bg-white/5 text-slate-300'
                   }`}
                 >
-                  Join / Open Lobby
+                  Join / Lobby
                 </button>
               </div>
 
@@ -355,7 +419,12 @@ export function RegistrationModal({
           disabled={busy || (mode === 'multiplayer' && mpAction === 'join' && joinCode.length !== 6)}
           onClick={() => {
             if (mode === 'multiplayer') {
-              if (mpAction === 'create') {
+              if (mpAction === 'matchmake') {
+                onStartMatchmake?.(p1Name.trim() || 'Player 1', maxOvers, {
+                  pitchCondition: pitchCondition || null,
+                  chaosRules,
+                });
+              } else if (mpAction === 'create') {
                 onCreateRoom(p1Name.trim() || 'Player 1', maxOvers, {
                   isPublic: isPublicRoom,
                   pitchCondition: pitchCondition || null,
@@ -380,9 +449,11 @@ export function RegistrationModal({
         >
           {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <ArrowRight className="h-5 w-5" />}
           {mode === 'multiplayer'
-            ? mpAction === 'create'
-              ? 'Generate Room Code'
-              : 'Enter Classroom Room'
+            ? mpAction === 'matchmake'
+              ? 'Find Real Opponent'
+              : mpAction === 'create'
+                ? 'Generate Room Code'
+                : 'Enter Classroom Room'
             : 'Head to the Toss'}
         </button>
 
