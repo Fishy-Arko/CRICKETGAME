@@ -102,6 +102,7 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
   // Admin panel state (strictly password-protected on the server!)
   const [adminPassword, setAdminPassword] = useState('');
   const [unlockedPassword, setUnlockedPassword] = useState('');
+  const [unlockedAdmin, setUnlockedAdmin] = useState(null); // { name, label }
   const [reviews, setReviews] = useState([]);
   const [players, setPlayers] = useState([]);
   const [playerSearch, setPlayerSearch] = useState('');
@@ -163,6 +164,9 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
     ]);
     setReviews(revRes.reviews || []);
     setPlayers(plrRes.players || []);
+    const adminInfo = revRes.admin || plrRes.admin || { name: 'Arko', label: 'Admin Arko' };
+    setUnlockedAdmin(adminInfo);
+    return adminInfo;
   };
 
   const handleAdminUnlock = async (e) => {
@@ -172,7 +176,8 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
     setAdminBusy(true);
     try {
       const pw = adminPassword.trim();
-      await loadAdminData(pw);
+      const adminInfo = await loadAdminData(pw);
+      setMsgTitle(`Message from ${adminInfo.label}`);
       setUnlockedPassword(pw);
       setAdminPassword('');
     } catch (err) {
@@ -316,7 +321,7 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
       const res = await api.adminSendMessage(
         unlockedPassword,
         targetId,
-        msgTitle.trim() || 'Message from Admin Arko',
+        msgTitle.trim() || `Message from ${unlockedAdmin?.label || 'Admin Arko'}`,
         msgBody.trim()
       );
       setPlayers(res.players || []);
@@ -607,7 +612,7 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
               <ShieldCheck className="h-6 w-6 text-purple-300" />
             </div>
             <p className="text-xs font-semibold text-slate-300">
-              Private <strong className="text-white">Admin Arko</strong> control panel — inspect players, coins, unlocks, ban exploiters, bless coins &amp; read reviews.
+              Private <strong className="text-white">Admin Panel (Arko &amp; Shreyan)</strong> — inspect players, coins, unlocks, ban exploiters, bless coins &amp; read reviews.
             </p>
             <input
               type="password"
@@ -672,6 +677,12 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
                 </button>
               </div>
               <div className="flex items-center gap-1.5">
+                {unlockedAdmin?.label && (
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-purple-400/50 bg-purple-500/20 px-2.5 py-1 text-[10px] font-black uppercase text-purple-200">
+                    <ShieldCheck className="h-3 w-3 text-purple-300" />
+                    {unlockedAdmin.label}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={handleRefreshAdmin}
@@ -685,6 +696,7 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
                   type="button"
                   onClick={() => {
                     setUnlockedPassword('');
+                    setUnlockedAdmin(null);
                     setPlayers([]);
                     setReviews([]);
                   }}

@@ -7,6 +7,10 @@ import { Crown, Mail, Sparkles } from 'lucide-react';
 export function AdminMessageModal({ messages = [], onAck }) {
   if (!messages || messages.length === 0) return null;
   const latest = messages[messages.length - 1];
+  const rawFrom = String(latest.from || 'ADMIN ARKO').trim();
+  const fromLabel = rawFrom
+    .toLowerCase()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
 
   return (
     <div
@@ -22,14 +26,14 @@ export function AdminMessageModal({ messages = [], onAck }) {
 
         <span className="mt-3 inline-flex items-center gap-1 rounded-full border border-yellow-300/50 bg-yellow-300/15 px-3 py-1 text-[10px] font-black uppercase tracking-[0.2em] text-yellow-200">
           <Crown className="h-3 w-3" />
-          From Admin Arko
+          From {fromLabel}
         </span>
 
         <h2
           id="admin-msg-title"
           className="mt-2 font-display text-2xl font-black leading-tight text-white sm:text-3xl"
         >
-          {latest.title || 'Message from Admin Arko'}
+          {latest.title || `Message from ${fromLabel}`}
         </h2>
 
         <div className="mt-4 rounded-2xl border border-white/15 bg-black/40 px-4 py-3.5 text-left text-sm font-semibold leading-relaxed text-amber-50 whitespace-pre-wrap">

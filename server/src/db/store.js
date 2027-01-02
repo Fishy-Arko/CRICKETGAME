@@ -749,17 +749,18 @@ class DataStore {
     };
   }
 
-  async sendCustomMessageToPlayer(profileId, title = '', message = '') {
+  async sendCustomMessageToPlayer(profileId, title = '', message = '', fromLabel = 'ADMIN ARKO', defaultTitle = 'Message from Admin Arko') {
     const id = String(profileId || '').trim();
     const cleanMsg = String(message || '').trim().slice(0, 500);
     if (!id || id.startsWith('__arko_') || !cleanMsg) return null;
     const map = await this.readAdminMetaMap();
     const prev = map[id] || { profileId: id, banned: false, banReason: '', pendingGifts: [], pendingMessages: [], messageHistory: [] };
+    const safeTitle = String(title || defaultTitle).trim().slice(0, 80) || defaultTitle;
     const entry = {
       id: generateId('msg'),
-      title: String(title || 'Message from Admin Arko').trim().slice(0, 80) || 'Message from Admin Arko',
+      title: safeTitle,
       message: cleanMsg,
-      from: 'ADMIN ARKO',
+      from: String(fromLabel || 'ADMIN ARKO').trim().toUpperCase().slice(0, 32) || 'ADMIN ARKO',
       at: new Date().toISOString(),
       seen: false,
       seenAt: null,
@@ -833,7 +834,7 @@ class DataStore {
     return map[id];
   }
 
-  async grantCoinsWithBlessing(profileId, amount, note = '') {
+  async grantCoinsWithBlessing(profileId, amount, note = '', fromLabel = 'ADMIN ARKO') {
     const id = String(profileId || '').trim();
     const delta = Math.round(Number(amount) || 0);
     if (!id || id.startsWith('__arko_') || delta <= 0) return null;
@@ -847,7 +848,7 @@ class DataStore {
       id: generateId('gift'),
       amount: delta,
       note: String(note || '').trim().slice(0, 160),
-      from: 'ADMIN ARKO',
+      from: String(fromLabel || 'ADMIN ARKO').trim().toUpperCase().slice(0, 32) || 'ADMIN ARKO',
       at: new Date().toISOString(),
     };
     const nextGifts = [...(Array.isArray(prev.pendingGifts) ? prev.pendingGifts : []), gift].slice(-12);

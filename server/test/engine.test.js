@@ -409,8 +409,9 @@ test('Secret vault code hashes are distinct SHA-256 digests and reject old leake
     config.infiniteCoinsCodeHash,
     config.maxRankCodeHash,
     config.adminReviewCodeHash,
+    config.adminShreyanCodeHash,
   ];
-  assert.equal(new Set(hashes).size, 5, 'All 5 secret hashes must be unique');
+  assert.equal(new Set(hashes).size, 6, 'All 6 secret hashes must be unique');
   for (const h of hashes) {
     assert.match(h, /^[a-f0-9]{64}$/, 'Each hash must be a 64-char hex SHA-256 digest');
   }

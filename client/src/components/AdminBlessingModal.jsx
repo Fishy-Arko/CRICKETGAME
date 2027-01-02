@@ -8,6 +8,7 @@ export function AdminBlessingModal({ gifts = [], onClaim }) {
   if (!gifts || gifts.length === 0) return null;
   const totalCoins = gifts.reduce((sum, g) => sum + Number(g.amount || 0), 0);
   const notes = gifts.map((g) => g.note).filter(Boolean);
+  const sender = String(gifts[gifts.length - 1]?.from || 'ADMIN ARKO').trim().toUpperCase();
 
   return (
     <div
@@ -33,7 +34,7 @@ export function AdminBlessingModal({ gifts = [], onClaim }) {
           id="blessing-title"
           className="mt-2 font-display text-2xl font-black leading-tight text-white drop-shadow sm:text-3xl"
         >
-          ADMIN ARKO HAS BLESSED YOU!
+          {sender} HAS BLESSED YOU!
         </h2>
 
         <div className="mt-4 inline-flex items-center gap-2 rounded-2xl border-2 border-yellow-200 bg-slate-950/75 px-5 py-3 shadow-inner">

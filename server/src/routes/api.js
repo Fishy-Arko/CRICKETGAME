@@ -1461,6 +1461,16 @@ apiRouter.post('/reviews', async (req, res) => {
   }
 });
 
+function resolveAdmin(password) {
+  if (verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+    return { name: 'Arko', label: 'Admin Arko', upper: 'ADMIN ARKO' };
+  }
+  if (verifySecretCode(password, config.adminShreyanCodeHash, config.godarkoSalt)) {
+    return { name: 'Shreyan', label: 'Admin Shreyan', upper: 'ADMIN SHREYAN' };
+  }
+  return null;
+}
+
 apiRouter.post('/reviews/admin', async (req, res) => {
   try {
     const rateKey = req.ip || 'review_admin';
@@ -1468,11 +1478,12 @@ apiRouter.post('/reviews/admin', async (req, res) => {
       return res.status(429).json({ error: 'Too many password attempts. Please wait a moment.' });
     }
     const { password } = req.body || {};
-    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+    const admin = resolveAdmin(password);
+    if (!admin) {
       return res.status(403).json({ ok: false, error: 'Wrong admin password. Access denied.' });
     }
     const reviews = await db.getReviews();
-    res.json({ ok: true, reviews });
+    res.json({ ok: true, admin: { name: admin.name, label: admin.label }, reviews });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1481,7 +1492,7 @@ apiRouter.post('/reviews/admin', async (req, res) => {
 apiRouter.post('/reviews/admin/resolve', async (req, res) => {
   try {
     const { password, reviewId, resolved } = req.body || {};
-    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+    if (!resolveAdmin(password)) {
       return res.status(403).json({ ok: false, error: 'Wrong admin password.' });
     }
     await db.updateReviewResolved(reviewId, Boolean(resolved));
@@ -1495,7 +1506,7 @@ apiRouter.post('/reviews/admin/resolve', async (req, res) => {
 apiRouter.post('/reviews/admin/delete', async (req, res) => {
   try {
     const { password, reviewId } = req.body || {};
-    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+    if (!resolveAdmin(password)) {
       return res.status(403).json({ ok: false, error: 'Wrong admin password.' });
     }
     await db.deleteReview(reviewId);
@@ -1551,11 +1562,12 @@ apiRouter.post('/admin/players', async (req, res) => {
       return res.status(429).json({ error: 'Too many password attempts. Please wait a moment.' });
     }
     const { password } = req.body || {};
-    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+    const admin = resolveAdmin(password);
+    if (!admin) {
       return res.status(403).json({ ok: false, error: 'Wrong admin password. Access denied.' });
     }
     const players = await db.getAllProfilesForAdmin();
-    res.json({ ok: true, players });
+    res.json({ ok: true, admin: { name: admin.name, label: admin.label }, players });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1564,14 +1576,15 @@ apiRouter.post('/admin/players', async (req, res) => {
 apiRouter.post('/admin/player/give-coins', async (req, res) => {
   try {
     const { password, targetProfileId, amount, note } = req.body || {};
-    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+    const admin = resolveAdmin(password);
+    if (!admin) {
       return res.status(403).json({ ok: false, error: 'Wrong admin password.' });
     }
     const coins = Math.round(Number(amount) || 0);
     if (!targetProfileId || coins <= 0 || coins > 10000000) {
       return res.status(400).json({ error: 'Enter a valid coin amount (1 to 10,000,000).' });
     }
-    const result = await db.grantCoinsWithBlessing(targetProfileId, coins, note);
+    const result = await db.grantCoinsWithBlessing(targetProfileId, coins, note, admin.upper);
     if (!result) return res.status(404).json({ error: 'Player not found.' });
     const players = await db.getAllProfilesForAdmin();
     emitToProfile(req, targetProfileId, 'admin:blessing', {
@@ -1580,7 +1593,7 @@ apiRouter.post('/admin/player/give-coins', async (req, res) => {
     });
     res.json({
       ok: true,
-      message: `Blessed ${result.profile.displayName} with +${coins.toLocaleString()} Chalk Coins!`,
+      message: `${admin.label} blessed ${result.profile.displayName} with +${coins.toLocaleString()} Chalk Coins!`,
       players,
     });
   } catch (err) {
@@ -1591,17 +1604,24 @@ apiRouter.post('/admin/player/give-coins', async (req, res) => {
 apiRouter.post('/admin/player/send-message', async (req, res) => {
   try {
     const { password, targetProfileId, title, message } = req.body || {};
-    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+    const admin = resolveAdmin(password);
+    if (!admin) {
       return res.status(403).json({ ok: false, error: 'Wrong admin password.' });
     }
     if (!targetProfileId || !String(message || '').trim()) {
       return res.status(400).json({ error: 'Please enter a message to send.' });
     }
-    const sent = await db.sendCustomMessageToPlayer(targetProfileId, title, message);
+    const sent = await db.sendCustomMessageToPlayer(
+      targetProfileId,
+      title,
+      message,
+      admin.upper,
+      `Message from ${admin.label}`
+    );
     if (!sent) return res.status(404).json({ error: 'Player not found.' });
     const players = await db.getAllProfilesForAdmin();
     emitToProfile(req, targetProfileId, 'admin:message', { message: sent });
-    res.json({ ok: true, message: 'Custom popup message sent!', players });
+    res.json({ ok: true, message: `Custom popup message sent as ${admin.label}!`, players });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1674,7 +1694,7 @@ apiRouter.post('/auth/change-password', async (req, res) => {
 apiRouter.post('/admin/player/reset-password', async (req, res) => {
   try {
     const { password, targetProfileId, newPassword } = req.body || {};
-    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+    if (!resolveAdmin(password)) {
       return res.status(403).json({ ok: false, error: 'Wrong admin password.' });
     }
     if (!targetProfileId) return res.status(400).json({ error: 'Missing player ID.' });
@@ -1697,7 +1717,7 @@ apiRouter.post('/admin/player/reset-password', async (req, res) => {
 apiRouter.post('/admin/player/ban', async (req, res) => {
   try {
     const { password, targetProfileId, banned, reason, durationHours } = req.body || {};
-    if (!verifySecretCode(password, config.adminReviewCodeHash, config.godarkoSalt)) {
+    if (!resolveAdmin(password)) {
       return res.status(403).json({ ok: false, error: 'Wrong admin password.' });
     }
     if (!targetProfileId) return res.status(400).json({ error: 'Missing player ID.' });

@@ -14,6 +14,7 @@ const DEFAULT_SHREYAN_HASH = 'f823f86b4322d0dfb3c012e97335c37d6a5ecc0fb0722c05ca
 const DEFAULT_INF_COINS_HASH = '019aadde8396d1e229db55015002e42e55050ab2da5f6d35a393002d02ea9d8f';
 const DEFAULT_MAX_RANK_HASH = '059df5f24cffbc6cf250362dbcb6a0d847cd67e76cb74a4469507549770c1672';
 const DEFAULT_ADMIN_REVIEW_HASH = 'e2c06aa39d62e2b4fb32932a816216003fa426082d0905cff8f2eae6223154f9';
+const DEFAULT_ADMIN_SHREYAN_HASH = '0281d3d20cbdcc14ef6d2ca6bcc2b4b86cb090e881a284f113866377e4778249';
 
 export const config = {
   port: Number(process.env.PORT) || 3001,
@@ -26,6 +27,7 @@ export const config = {
     : path.resolve(__dirname, '../data/arko_db.json'),
   godarkoSalt: DEFAULT_SALT,
   adminReviewCodeHash: process.env.ADMIN_REVIEW_PASSWORD ? hashCodeWithSalt(process.env.ADMIN_REVIEW_PASSWORD, DEFAULT_SALT) : DEFAULT_ADMIN_REVIEW_HASH,
+  adminShreyanCodeHash: process.env.ADMIN_SHREYAN_PASSWORD ? hashCodeWithSalt(process.env.ADMIN_SHREYAN_PASSWORD, DEFAULT_SALT) : DEFAULT_ADMIN_SHREYAN_HASH,
   maxRankCodeHash: process.env.MAX_RANK_CODE ? hashCodeWithSalt(process.env.MAX_RANK_CODE, DEFAULT_SALT) : DEFAULT_MAX_RANK_HASH,
   infiniteCoinsCodeHash: process.env.INFINITE_COINS_CODE ? hashCodeWithSalt(process.env.INFINITE_COINS_CODE, DEFAULT_SALT) : DEFAULT_INF_COINS_HASH,
   shreyanCodeHash: process.env.SHREYAN_UNLOCK_CODE ? hashCodeWithSalt(process.env.SHREYAN_UNLOCK_CODE, DEFAULT_SALT) : DEFAULT_SHREYAN_HASH,

@@ -74,7 +74,7 @@ async function bootstrap() {
   });
 
   server.listen(config.port, '0.0.0.0', () => {
-    console.log(`\n🏏 ARKO Cricket Classroom Server running on http://localhost:${config.port}`);
+    console.log(`\n🏏 Cricket: Classroom Edition Server running on http://localhost:${config.port}`);
     console.log(`   DB mode: ${db.getDbMode()}`);
   });
 }
