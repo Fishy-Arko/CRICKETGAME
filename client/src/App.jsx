@@ -2265,7 +2265,7 @@ export default function App() {
             const id = `adm_${item.id}_${Date.now()}`;
             if (item.kind === 'marvel') {
               setAnimEvent(null);
-              setPreviewEvent({ id, kind: 'marvel', theme: item.theme });
+              setPreviewEvent({ id, kind: 'marvel', theme: item.theme, side: item.side || 'bat' });
               if (item.theme === 'hulk') soundEngine.wicketShatter();
               else soundEngine.milestoneFanfare();
             } else if (item.kind === 'dance') {
@@ -2355,7 +2355,8 @@ export default function App() {
               }
               setIsAdminPreviewing(true);
               setAnimEvent(null);
-              setPreviewEvent({ id: `mvp_${card.id}_${Date.now()}`, kind: 'marvel', theme: card.marvelTheme });
+              const side = card.role === 'Bowler' ? 'bowl' : 'bat';
+              setPreviewEvent({ id: `mvp_${card.id}_${Date.now()}`, kind: 'marvel', theme: card.marvelTheme, side });
               if (card.marvelTheme === 'hulk') soundEngine.wicketShatter();
               else soundEngine.milestoneFanfare();
             }}

@@ -89,6 +89,7 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
   const [tab, setTab] = useState('submit'); // submit | admin
   const [adminSubTab, setAdminSubTab] = useState('players'); // players | reviews | animations
   const [previewItem, setPreviewItem] = useState(null);
+  const [marvelPreviewSide, setMarvelPreviewSide] = useState('bat'); // bat | bowl
 
   // Review submission state
   const [originalName, setOriginalName] = useState('');
@@ -204,49 +205,7 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
         .catch(() => {});
     };
     socket.on('admin:message_seen', onSeen);
-    const handleTriggerPreview = (item) => {
-    setPreviewItem(item);
-    onPreviewAnimation?.(item);
-  };
-
-  const handleClosePreview = () => {
-    setPreviewItem(null);
-    onPreviewAnimation?.({ kind: 'clear' });
-  };
-
-  if (previewItem) {
-    return (
-      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[90] flex justify-center px-3">
-        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-fuchsia-400/70 bg-slate-950/90 px-4 py-2.5 shadow-[0_0_40px_rgba(217,70,239,0.45)] backdrop-blur-md">
-          <div className="text-left">
-            <div className="text-[9px] font-black uppercase tracking-widest text-fuchsia-300">
-              Admin Preview Playing
-            </div>
-            <div className="font-display text-sm font-black text-white">
-              {previewItem.label}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => handleTriggerPreview(previewItem)}
-            className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 transition hover:brightness-110 active:scale-95"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Replay
-          </button>
-          <button
-            type="button"
-            onClick={handleClosePreview}
-            className="inline-flex items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/20"
-          >
-            Back to Animations
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  return () => {
+    return () => {
       socket.off('admin:message_seen', onSeen);
     };
   }, [unlockedPassword]);
@@ -349,8 +308,9 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
   });
 
   const handleTriggerPreview = (item) => {
-    setPreviewItem(item);
-    onPreviewAnimation?.(item);
+    const withSide = item.kind === 'marvel' ? { ...item, side: marvelPreviewSide } : item;
+    setPreviewItem(withSide);
+    onPreviewAnimation?.(withSide);
   };
 
   const handleClosePreview = () => {
@@ -740,49 +700,7 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
                   ) : (
                     filteredPlayers.map((p) => {
                       const isExpanded = expandedPlayerId === p.id;
-                      const handleTriggerPreview = (item) => {
-    setPreviewItem(item);
-    onPreviewAnimation?.(item);
-  };
-
-  const handleClosePreview = () => {
-    setPreviewItem(null);
-    onPreviewAnimation?.({ kind: 'clear' });
-  };
-
-  if (previewItem) {
-    return (
-      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[90] flex justify-center px-3">
-        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-fuchsia-400/70 bg-slate-950/90 px-4 py-2.5 shadow-[0_0_40px_rgba(217,70,239,0.45)] backdrop-blur-md">
-          <div className="text-left">
-            <div className="text-[9px] font-black uppercase tracking-widest text-fuchsia-300">
-              Admin Preview Playing
-            </div>
-            <div className="font-display text-sm font-black text-white">
-              {previewItem.label}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => handleTriggerPreview(previewItem)}
-            className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 transition hover:brightness-110 active:scale-95"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Replay
-          </button>
-          <button
-            type="button"
-            onClick={handleClosePreview}
-            className="inline-flex items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/20"
-          >
-            Back to Animations
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
+                      return (
                         <div
                           key={p.id}
                           className={`rounded-2xl border p-3 ${
@@ -917,49 +835,7 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
                           {Array.isArray(p.messageHistory) && p.messageHistory.length > 0 && (() => {
                             const latest = p.messageHistory[0];
                             const unseenCount = p.messageHistory.filter((m) => !m.seen).length;
-                            const handleTriggerPreview = (item) => {
-    setPreviewItem(item);
-    onPreviewAnimation?.(item);
-  };
-
-  const handleClosePreview = () => {
-    setPreviewItem(null);
-    onPreviewAnimation?.({ kind: 'clear' });
-  };
-
-  if (previewItem) {
-    return (
-      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[90] flex justify-center px-3">
-        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-fuchsia-400/70 bg-slate-950/90 px-4 py-2.5 shadow-[0_0_40px_rgba(217,70,239,0.45)] backdrop-blur-md">
-          <div className="text-left">
-            <div className="text-[9px] font-black uppercase tracking-widest text-fuchsia-300">
-              Admin Preview Playing
-            </div>
-            <div className="font-display text-sm font-black text-white">
-              {previewItem.label}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => handleTriggerPreview(previewItem)}
-            className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 transition hover:brightness-110 active:scale-95"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Replay
-          </button>
-          <button
-            type="button"
-            onClick={handleClosePreview}
-            className="inline-flex items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/20"
-          >
-            Back to Animations
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
+                            return (
                               <button
                                 type="button"
                                 onClick={() => setMsgTargetId(msgTargetId === p.id ? null : p.id)}
@@ -1118,13 +994,30 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
                 </p>
                 {ANIMATION_GROUPS.map((grp) => (
                   <div key={grp.title} className={`rounded-2xl border p-3 ${grp.tone}`}>
-                    <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <span className="font-display text-xs font-black uppercase tracking-wider text-white">
                         {grp.title}
                       </span>
-                      <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${grp.badge}`}>
-                        Live 3D
-                      </span>
+                      {grp.title.startsWith('Marvel') ? (
+                        <div className="flex items-center gap-0.5 rounded-full bg-black/50 p-0.5 text-[9px] font-black uppercase">
+                          {['bat', 'bowl'].map((s) => (
+                            <button
+                              key={s}
+                              type="button"
+                              onClick={() => setMarvelPreviewSide(s)}
+                              className={`rounded-full px-2.5 py-0.5 transition ${
+                                marvelPreviewSide === s ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                              }`}
+                            >
+                              As {s === 'bat' ? 'Batter' : 'Bowler'}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${grp.badge}`}>
+                          Live 3D
+                        </span>
+                      )}
                     </div>
                     <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                       {grp.items.map((item) => (

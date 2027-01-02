@@ -679,9 +679,12 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
   const marvelBatShookRef = useRef(false);
   const marvelBowlShookRef = useRef(false);
 
+  const marvelBowlDelayRef = useRef(null);
+
   useEffect(() => {
     const curSb = match?.scoreboard;
     if (!match || match.status !== 'active' || !curSb || curSb.needsOpeners) return;
+    let batTriggeredNow = false;
     if (curSb.striker?.marvelTheme && !curSb.needsNextBatter) {
       const key = `${match.matchId}_mbat_${curSb.inningsNumber}_${curSb.strikerSlot}`;
       if (marvelBatKeyRef.current !== key) {
@@ -689,6 +692,7 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
         marvelBatStartRef.current = -1; // initialized on next useFrame tick!
         marvelBatShookRef.current = false;
         setMarvelBatFx({ theme: curSb.striker.marvelTheme, active: true });
+        batTriggeredNow = true;
       }
     } else if (!curSb.striker?.marvelTheme && marvelBatFx.active) {
       setMarvelBatFx({ theme: null, active: false });
@@ -698,13 +702,25 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
       const key = `${match.matchId}_mbowl_${curSb.inningsNumber}_${curSb.bowlerSlot}_${overNum}`;
       if (marvelBowlKeyRef.current !== key) {
         marvelBowlKeyRef.current = key;
-        marvelBowlStartRef.current = -1;
-        marvelBowlShookRef.current = false;
-        setMarvelBowlFx({ theme: curSb.bowler.marvelTheme, active: true });
+        if (marvelBowlDelayRef.current) clearTimeout(marvelBowlDelayRef.current);
+        const startBowlerFx = () => {
+          marvelBowlStartRef.current = -1;
+          marvelBowlShookRef.current = false;
+          setMarvelBowlFx({ theme: curSb.bowler.marvelTheme, active: true });
+        };
+        // If a Marvel batter AND bowler enter together, stagger so BOTH get their own full blackout spotlight!
+        if (batTriggeredNow) {
+          marvelBowlDelayRef.current = setTimeout(startBowlerFx, 2750);
+        } else {
+          startBowlerFx();
+        }
       }
     } else if (!curSb.bowler?.marvelTheme && marvelBowlFx.active) {
       setMarvelBowlFx({ theme: null, active: false });
     }
+    return () => {
+      if (marvelBowlDelayRef.current) clearTimeout(marvelBowlDelayRef.current);
+    };
   }, [match?.matchId, match?.status, match?.scoreboard?.inningsNumber, match?.scoreboard?.striker?.marvelTheme, match?.scoreboard?.strikerSlot, match?.scoreboard?.bowler?.marvelTheme, match?.scoreboard?.bowlerSlot, match?.scoreboard?.needsOpeners, match?.scoreboard?.needsNextBatter, match?.scoreboard?.needsBowler, match?.scoreboard?.legalBalls]);
 
   const lastMarvelPreviewIdRef = useRef(null);
@@ -716,9 +732,17 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
     if (previewEvent.kind === 'marvel' && previewEvent.theme) {
       phaseRef.current = 'idle';
       setPreviewDance(false);
-      marvelBatStartRef.current = -1;
-      marvelBatShookRef.current = false;
-      setMarvelBatFx({ theme: previewEvent.theme, active: true });
+      if (previewEvent.side === 'bowl') {
+        setMarvelBatFx({ theme: null, active: false });
+        marvelBowlStartRef.current = -1;
+        marvelBowlShookRef.current = false;
+        setMarvelBowlFx({ theme: previewEvent.theme, active: true });
+      } else {
+        setMarvelBowlFx({ theme: null, active: false });
+        marvelBatStartRef.current = -1;
+        marvelBatShookRef.current = false;
+        setMarvelBatFx({ theme: previewEvent.theme, active: true });
+      }
     } else if (previewEvent.kind === 'dance') {
       phaseRef.current = 'idle';
       setMarvelBatFx({ theme: null, active: false });
@@ -1345,17 +1369,20 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
         blackoutRef.current.visible = spotFade > 0.02;
         if (blackoutRef.current.material) blackoutRef.current.material.opacity = spotFade * 0.78;
       }
-      if (isBlackout) {
-        const focusBat = batElapsed <= bowlElapsed;
-        const focusZ = focusBat ? BATTING_Z + 0.48 : BOWLING_Z;
-        const focusX = focusBat ? 0.56 : 0.1;
-        desiredCam.set(focusX + (isPortrait ? 0.5 : 2.1), isPortrait ? 2.4 : 2.25, focusZ + (focusBat ? (isPortrait ? 6.2 : 5.4) : (isPortrait ? -6.2 : -5.4)));
-        lookTarget.set(focusX, 1.35, focusZ);
-      }
 
       if (ballRef.current) {
         ballRef.current.position.set(0.32, 1.3 + Math.sin(t * 2.5) * 0.05, BOWLING_Z);
       }
+    }
+
+    // Restore classroom lights instantly whenever a real ball delivery is running
+    if (phaseRef.current !== 'idle') {
+      const baseAmbient = powerFlicker ? 0.22 : pitchId === 'exam_tension' ? theme.ambientIntensity * 0.72 : theme.ambientIntensity;
+      const baseDir = powerFlicker ? 0.42 : theme.sunIntensity;
+      if (ambientLightRef.current) ambientLightRef.current.intensity = baseAmbient;
+      if (dirLightRef.current) dirLightRef.current.intensity = baseDir;
+      if (hemiLightRef.current) hemiLightRef.current.intensity = 0.45;
+      if (blackoutRef.current) blackoutRef.current.visible = false;
     }
 
     // Glowing trail orb + animated Legendary Fire / Lightning VFX follow ball
@@ -1461,8 +1488,21 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
       });
     }
 
-    // Smooth dynamic camera movement (incl. Slow-Mo side replay & Final-Ball Thriller zoom!)
-    if (animEvent?.slowMo && phaseRef.current !== 'idle') {
+    // Smooth dynamic camera movement (incl. Marvel Spotlight Blackout zoom, Slow-Mo replay & Final-Ball Thriller zoom!)
+    const mBatEl = phaseRef.current === 'idle' && marvelBatFx.active && marvelBatStartRef.current >= 0 ? t - marvelBatStartRef.current : 99;
+    const mBowlEl = phaseRef.current === 'idle' && marvelBowlFx.active && marvelBowlStartRef.current >= 0 ? t - marvelBowlStartRef.current : 99;
+    const mActiveEl = Math.min(mBatEl, mBowlEl);
+    if (mActiveEl >= 0 && mActiveEl < 2.6) {
+      const focusBat = mBatEl <= mBowlEl;
+      const focusZ = focusBat ? BATTING_Z + 0.48 : BOWLING_Z;
+      const focusX = focusBat ? 0.56 : 0.1;
+      desiredCam.set(
+        focusX + (isPortrait ? 0.4 : 2.1),
+        isPortrait ? 2.35 : 2.15,
+        focusZ + (focusBat ? (isPortrait ? 6.0 : 5.2) : (isPortrait ? -6.0 : -5.2))
+      );
+      lookTarget.set(focusX, 1.35, focusZ);
+    } else if (animEvent?.slowMo && phaseRef.current !== 'idle') {
       desiredCam.set(isPortrait ? 5.8 : 6.2, isPortrait ? 3.2 : 2.8, isPortrait ? -0.8 : -2.2);
       lookTarget.set(ballRef.current?.position.x * 0.4 || 0, Math.max(0.8, (ballRef.current?.position.y || 1.2) * 0.6), BATTING_Z + 1.2);
     } else if (godBeam && phaseRef.current !== 'idle') {
@@ -1920,11 +1960,16 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
         const batDance = matchWon && (winSlot === null || winSlot === sb?.battingTeamSlot);
         const bowlDance = matchWon && (winSlot === null || winSlot === sb?.bowlingTeamSlot);
         const previewHeroTheme = previewEvent?.kind === 'marvel' ? previewEvent.theme : null;
+        const previewHeroSide = previewEvent?.kind === 'marvel' ? (previewEvent.side || 'bat') : null;
         const GIRL_MARVEL_THEMES = new Set(['spider', 'scarlet', 'captain']);
-        const strikerMarvelTheme = previewHeroTheme || sb?.striker?.marvelTheme || null;
-        const strikerGender = previewHeroTheme
+        const strikerMarvelTheme = (previewHeroSide === 'bat' ? previewHeroTheme : null) || sb?.striker?.marvelTheme || null;
+        const strikerGender = previewHeroSide === 'bat' && previewHeroTheme
           ? (GIRL_MARVEL_THEMES.has(previewHeroTheme) ? 'F' : 'M')
           : (sb?.striker?.gender || 'M');
+        const bowlerMarvelTheme = (previewHeroSide === 'bowl' ? previewHeroTheme : null) || sb?.bowler?.marvelTheme || null;
+        const bowlerGender = previewHeroSide === 'bowl' && previewHeroTheme
+          ? (GIRL_MARVEL_THEMES.has(previewHeroTheme) ? 'F' : 'M')
+          : (sb?.bowler?.gender || 'M');
         return (
           <>
             {/* Striker (Batsman) — faces DOWN THE PITCH (+Z) toward the bowler in authentic side-on stance! */}
@@ -1975,8 +2020,8 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
                 jerseyNumber={sb?.bowler?.number ?? 1}
                 skinColor={sb?.bowler?.avatarConfig?.skin || '#c68642'}
                 hairColor={sb?.bowler?.avatarConfig?.hair || '#1e1b18'}
-                gender={sb?.bowler?.gender || 'M'}
-                marvelTheme={sb?.bowler?.marvelTheme || null}
+                gender={bowlerGender}
+                marvelTheme={bowlerMarvelTheme}
                 isGodarko={bowlerIsGodarko}
                 animState={bowlDance ? 'dance' : bowlerState}
                 animProgressRef={bowlProgressRef}
