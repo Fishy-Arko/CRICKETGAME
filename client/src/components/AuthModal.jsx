@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -8,19 +10,20 @@ import {
   LogIn,
   LogOut,
   MessageSquarePlus,
+  UserCheck,
   UserPlus,
   X,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 
 /**
- * Cross-device Account Login & Register modal.
- * Players register with Real Name + Email or Mobile Number + Password
- * so their coins, cards, ranks & friends sync seamlessly across every device!
+ * Cross-device Account Sync & Auth Gate modal.
+ * - Unsynced players see 3 clear options: Login | Register | Continue as Guest
+ * - Tapping Continue as Guest shows a warning with 2 options: Register | Your progress will not be saved
+ * - Registering links the player's current cards, coins, ranks & friends seamlessly!
  */
 export function AuthModal({ account = null, defaultRealName = '', onSuccess, onLogout, onOpenReview, onClose }) {
-  const [mode, setMode] = useState('register'); // 'login' | 'register'
-  const [confirmGuest, setConfirmGuest] = useState(false);
+  const [view, setView] = useState('choose'); // 'choose' | 'login' | 'register' | 'guest_warn'
   const [realName, setRealName] = useState(defaultRealName);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -35,7 +38,7 @@ export function AuthModal({ account = null, defaultRealName = '', onSuccess, onL
     setNotice('');
     setBusy(true);
     try {
-      if (mode === 'register') {
+      if (view === 'register') {
         const res = await api.authRegister({
           realName: realName.trim(),
           identifier: identifier.trim(),
@@ -60,7 +63,7 @@ export function AuthModal({ account = null, defaultRealName = '', onSuccess, onL
 
   return (
     <div
-      className="fixed inset-0 z-[82] flex items-center justify-center bg-slate-950/88 p-3 sm:p-5"
+      className="fixed inset-0 z-[82] flex items-center justify-center bg-slate-950/90 p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
@@ -68,7 +71,7 @@ export function AuthModal({ account = null, defaultRealName = '', onSuccess, onL
       <div className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-2 border-cyan-400/60 bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950 p-5 shadow-[0_0_55px_rgba(34,211,238,0.28)] sm:p-6">
         <button
           type="button"
-          onClick={() => (!account ? setConfirmGuest(true) : onClose())}
+          onClick={() => (!account ? setView('guest_warn') : onClose())}
           aria-label="Close account modal"
           className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-slate-200 transition hover:bg-white/20 hover:text-white"
         >
@@ -82,10 +85,22 @@ export function AuthModal({ account = null, defaultRealName = '', onSuccess, onL
             Cross-Device Play
           </span>
           <h2 id="auth-modal-title" className="mt-2 font-display text-2xl font-black text-white">
-            {account ? 'Synced Account' : mode === 'register' ? 'Create Account' : 'Login to Sync'}
+            {account
+              ? 'Synced Account'
+              : view === 'guest_warn'
+                ? 'Are You Sure?'
+                : view === 'login'
+                  ? 'Login to Sync'
+                  : view === 'register'
+                    ? 'Register & Sync'
+                    : 'Sync Your Profile'}
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-slate-300">
-            This is done to achieve a <strong className="text-cyan-300">cross-device playing experience</strong> — keep your <strong className="text-amber-300">cards, coins, ranks &amp; friends</strong> on any phone or PC!
+            {account
+              ? 'Your cards, coins, ranks & friends are safely synced across all your devices.'
+              : view === 'guest_warn'
+                ? 'Choose whether to save your progress or continue without syncing.'
+                : <>This is done to achieve a <strong className="text-cyan-300">cross-device playing experience</strong> — keep your <strong className="text-amber-300">cards, coins, ranks &amp; friends</strong> on any phone or PC!</>}
           </p>
         </div>
 
@@ -120,38 +135,99 @@ export function AuthModal({ account = null, defaultRealName = '', onSuccess, onL
               Switch Account / Log Out
             </button>
           </div>
-        ) : (
-          <>
-            {/* Mode toggle */}
-            <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-black/40 p-1">
-              <button
-                type="button"
-                onClick={() => { setMode('register'); setError(''); setNotice(''); }}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
-                  mode === 'register'
-                    ? 'bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 shadow'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                <UserPlus className="h-3.5 w-3.5" />
-                Register
-              </button>
-              <button
-                type="button"
-                onClick={() => { setMode('login'); setError(''); setNotice(''); }}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
-                  mode === 'login'
-                    ? 'bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 shadow'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                <LogIn className="h-3.5 w-3.5" />
-                Login
-              </button>
+        ) : view === 'choose' ? (
+          /* ============== 3 CLEAR OPTIONS: LOGIN / REGISTER / CONTINUE AS GUEST ============== */
+          <div className="mt-5 space-y-2.5">
+            <button
+              type="button"
+              onClick={() => { setError(''); setNotice(''); setView('login'); }}
+              className="flex w-full items-center justify-between rounded-2xl border-2 border-cyan-300/60 bg-gradient-to-r from-cyan-500/25 to-sky-600/25 px-4 py-3.5 text-left transition hover:border-cyan-300 hover:brightness-110 active:scale-[0.98]"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-400 text-slate-950 shadow">
+                  <LogIn className="h-5 w-5" />
+                </span>
+                <div>
+                  <div className="font-display text-base font-black text-white">Login</div>
+                  <div className="text-[11px] font-semibold text-cyan-200">Already synced? Load your account</div>
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => { setError(''); setNotice(''); setView('register'); }}
+              className="flex w-full items-center justify-between rounded-2xl border-2 border-amber-300/80 bg-gradient-to-r from-amber-400/25 to-yellow-500/20 px-4 py-3.5 text-left transition hover:border-amber-300 hover:brightness-110 active:scale-[0.98]"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400 text-slate-950 shadow">
+                  <UserPlus className="h-5 w-5" />
+                </span>
+                <div>
+                  <div className="font-display text-base font-black text-white">Register</div>
+                  <div className="text-[11px] font-semibold text-amber-200">Sync your profile across all devices!</div>
+                </div>
+              </div>
+              <span className="rounded-full bg-emerald-400 px-2 py-0.5 text-[9px] font-black uppercase text-slate-950">
+                Best
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setView('guest_warn')}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-xs font-extrabold text-slate-200 transition hover:bg-white/15 hover:text-white active:scale-[0.98]"
+            >
+              <UserCheck className="h-4 w-4 text-slate-400" />
+              Continue as Guest
+            </button>
+          </div>
+        ) : view === 'guest_warn' ? (
+          /* ============== GUEST WARNING: EXACTLY 2 OPTIONS ============== */
+          <div className="mt-5 space-y-3">
+            <div className="rounded-2xl border-2 border-amber-400/75 bg-amber-950/45 p-4 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-400/20 text-amber-300">
+                <AlertTriangle className="h-6 w-6" />
+              </div>
+              <div className="mt-2 font-display text-lg font-black text-amber-200">
+                Your Progress Will Not Be Saved!
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-amber-100/90">
+                Playing as a guest means if you switch phones or clear browser data, your <strong className="text-white">cards, coins, ranks &amp; friends</strong> cannot be recovered.
+              </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-              {mode === 'register' && (
+            <button
+              type="button"
+              onClick={() => { setError(''); setNotice(''); setView('register'); }}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 py-3 font-display text-sm font-black text-slate-950 shadow-xl transition hover:brightness-110 active:scale-[0.98]"
+            >
+              <UserPlus className="h-4 w-4" />
+              Register &amp; Save Progress
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full rounded-2xl border border-rose-400/45 bg-rose-500/15 py-3 text-xs font-extrabold text-rose-200 transition hover:bg-rose-500/30 active:scale-[0.98]"
+            >
+              Your Progress Will Not Be Saved — Continue
+            </button>
+          </div>
+        ) : (
+          /* ============== LOGIN / REGISTER FORM ============== */
+          <>
+            <button
+              type="button"
+              onClick={() => { setError(''); setNotice(''); setView('choose'); }}
+              className="mt-3 inline-flex items-center gap-1 text-[11px] font-bold text-slate-300 transition hover:text-white"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to options
+            </button>
+
+            <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+              {view === 'register' && (
                 <div>
                   <label htmlFor="auth-real-name" className="mb-1 block text-[11px] font-black uppercase tracking-wider text-amber-300">
                     Your Real Name *
@@ -196,7 +272,7 @@ export function AuthModal({ account = null, defaultRealName = '', onSuccess, onL
                     minLength={6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder={mode === 'register' ? 'At least 6 characters...' : 'Enter your password...'}
+                    placeholder={view === 'register' ? 'At least 6 characters...' : 'Enter your password...'}
                     className="w-full rounded-xl border border-white/15 bg-slate-950/90 px-3.5 py-2.5 pr-10 text-sm font-semibold text-white outline-none transition focus:border-cyan-400"
                   />
                   <button
@@ -227,52 +303,13 @@ export function AuthModal({ account = null, defaultRealName = '', onSuccess, onL
                 disabled={busy}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-400 py-3 font-display text-sm font-black text-slate-950 shadow-xl transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
               >
-                {mode === 'register' ? <UserPlus className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
-                {busy ? 'Syncing...' : mode === 'register' ? 'Register & Sync Progress' : 'Login & Load Progress'}
+                {view === 'register' ? <UserPlus className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
+                {busy ? 'Syncing...' : view === 'register' ? 'Register & Sync Progress' : 'Login & Load Progress'}
               </button>
             </form>
 
-            {/* Guest Play Warning Confirmation Step */}
-            {confirmGuest ? (
-              <div className="mt-4 rounded-2xl border-2 border-amber-400/70 bg-amber-950/45 p-3.5 text-center">
-                <div className="text-xs font-black uppercase tracking-wider text-amber-300">
-                  ⚠ Warning: Play as Guest
-                </div>
-                <p className="mt-1.5 text-xs font-semibold leading-relaxed text-amber-100">
-                  Your data <strong className="text-rose-300">will NOT be saved across devices</strong>! If you switch phones or clear your browser, your cards, coins, ranks &amp; friends may be lost.
-                </p>
-                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="flex-1 rounded-xl bg-amber-400 py-2 text-xs font-black text-slate-950 transition hover:brightness-110"
-                  >
-                    OK, Continue as Guest
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setConfirmGuest(false);
-                      setMode('register');
-                    }}
-                    className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20"
-                  >
-                    Register Instead
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmGuest(true)}
-                className="mt-3 w-full rounded-xl border border-white/15 bg-white/5 py-2 text-xs font-bold text-slate-300 transition hover:bg-white/10 hover:text-white"
-              >
-                Continue as Guest
-              </button>
-            )}
-
             {/* Forgot Password -> Ask in Review Section */}
-            {mode === 'login' && (
+            {view === 'login' && (
               <div className="mt-4 rounded-2xl border border-amber-300/35 bg-amber-500/10 p-3 text-center">
                 <div className="inline-flex items-center gap-1.5 text-[11px] font-black text-amber-200">
                   <KeyRound className="h-3.5 w-3.5" />

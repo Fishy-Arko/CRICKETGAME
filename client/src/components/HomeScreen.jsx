@@ -70,6 +70,26 @@ export function HomeScreen({
 
       {/* Fluid Team Name + Mode Selector */}
       <div className="pointer-events-auto mx-auto w-full max-w-3xl pb-4 sm:pb-0">
+        {/* Gentle reminder banner for unsynced / guest players */}
+        {!authAccount && onOpenAuth && (
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className="mb-2.5 flex w-full items-center justify-between gap-2 rounded-2xl border border-cyan-300/55 bg-gradient-to-r from-cyan-600/35 via-sky-700/35 to-indigo-800/45 px-3.5 py-2 text-left text-white shadow-lg transition hover:border-cyan-200 hover:brightness-110"
+          >
+            <div className="flex items-center gap-2">
+              <Globe className="h-4 w-4 shrink-0 text-cyan-300" />
+              <div className="text-[11px] font-bold leading-tight">
+                <span className="font-black text-cyan-200">Sync Your Profile!</span>{' '}
+                <span className="text-slate-200">Register or Login so your cards &amp; coins follow you across devices.</span>
+              </div>
+            </div>
+            <span className="shrink-0 rounded-lg bg-cyan-400 px-2 py-0.5 text-[10px] font-black uppercase text-slate-950">
+              Sync
+            </span>
+          </button>
+        )}
+
         {/* Live Match Request Notification Banner on Home Page */}
         {pendingInvitesCount > 0 && (
           <button
