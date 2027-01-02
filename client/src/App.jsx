@@ -104,6 +104,7 @@ export default function App() {
   const [opponentConnected, setOpponentConnected] = useState(true);
   const [reactions, setReactions] = useState([]);
   const [pendingInvitesCount, setPendingInvitesCount] = useState(0);
+  const [friendsInitialTab, setFriendsInitialTab] = useState('friends');
 
   // Registration modal
   const [showRegister, setShowRegister] = useState(false);
@@ -1701,8 +1702,15 @@ export default function App() {
           musicOn={musicOn}
           onToggleMusic={handleToggleMusic}
           onSetOrientation={handleToggleOrientation}
+          pendingInvitesCount={pendingInvitesCount}
+          onOpenFriendInbox={() => {
+            soundEngine.click();
+            setFriendsInitialTab('inbox');
+            navigateTo('friends');
+          }}
           onNavigate={(s) => {
             soundEngine.click();
+            if (s === 'friends') setFriendsInitialTab('friends');
             navigateTo(s);
           }}
         />
@@ -1723,6 +1731,7 @@ export default function App() {
       {screen === 'friends' && (
         <FriendsView
           profile={profile}
+          initialTab={friendsInitialTab}
           onChallengeFriend={handleChallengeFriend}
           onJoinRoomCode={handleJoinFriendRoom}
           onToast={showQuickToast}

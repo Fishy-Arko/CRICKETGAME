@@ -37,9 +37,9 @@ function formatLastSeen(ms) {
   return `${Math.round(min / 60)}h ago`;
 }
 
-export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToast, onInvitesCount }) {
+export function FriendsView({ profile, initialTab = 'friends', onChallengeFriend, onJoinRoomCode, onToast, onInvitesCount }) {
   const myId = getProfileId();
-  const [subTab, setSubTab] = useState('friends'); // friends | inbox | tournaments
+  const [subTab, setSubTab] = useState(initialTab); // friends | inbox | tournaments
   const [myCode, setMyCode] = useState('');
   const [friends, setFriends] = useState([]);
   const [invites, setInvites] = useState([]);
@@ -89,6 +89,10 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
       setLoading(false);
     }
   }, [applyOverview]);
+
+  useEffect(() => {
+    setSubTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     refresh();

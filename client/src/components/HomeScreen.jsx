@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, CalendarCheck, Crown, Gavel, Globe, MessageSquarePlus, Music, Play, RectangleHorizontal, ShoppingBag, Smartphone, Swords, Target, Trophy, Users, ArrowRight } from 'lucide-react';
+import { Bell, BookOpen, CalendarCheck, Crown, Gavel, Globe, MessageSquarePlus, Music, Play, RectangleHorizontal, ShoppingBag, Smartphone, Swords, Target, Trophy, UserPlus, Users, ArrowRight } from 'lucide-react';
 
 const TEAM_EMBLEMS = ['🦁', '⚡', '🔥', '👑', '🦅', '🎯', '🛡️', '🏆'];
 
@@ -25,6 +25,8 @@ export function HomeScreen({
   musicOn = false,
   onToggleMusic,
   onSetOrientation,
+  pendingInvitesCount = 0,
+  onOpenFriendInbox,
   onNavigate,
 }) {
   const [isLandscape, setIsLandscape] = useState(() =>
@@ -66,6 +68,33 @@ export function HomeScreen({
 
       {/* Fluid Team Name + Mode Selector */}
       <div className="pointer-events-auto mx-auto w-full max-w-3xl pb-4 sm:pb-0">
+        {/* Live Match Request Notification Banner on Home Page */}
+        {pendingInvitesCount > 0 && (
+          <button
+            type="button"
+            onClick={() => (onOpenFriendInbox ? onOpenFriendInbox() : onNavigate('friends'))}
+            className="mb-2.5 flex w-full animate-pulse items-center justify-between gap-2 rounded-2xl border-2 border-emerald-300 bg-gradient-to-r from-emerald-600/95 via-teal-600/95 to-indigo-700/95 px-4 py-2.5 text-left text-white shadow-[0_0_28px_rgba(16,185,129,0.5)] transition hover:brightness-110"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-black/30">
+                <Bell className="h-4 w-4 text-yellow-300" />
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">
+                  {pendingInvitesCount}
+                </span>
+              </span>
+              <div>
+                <div className="font-display text-sm font-black leading-tight">
+                  {pendingInvitesCount} New Match Request{pendingInvitesCount > 1 ? 's' : ''}!
+                </div>
+                <div className="text-[10px] font-bold text-emerald-100">
+                  A friend challenged you — tap to open Message Box!
+                </div>
+              </div>
+            </div>
+            <ArrowRight className="h-4 w-4 shrink-0 text-yellow-200" />
+          </button>
+        )}
+
         {/* Step 1: Enter Team Name + Team Kit Colors */}
         <div className="ls-home-card glass-dark mb-2.5 rounded-2xl border border-amber-300/35 p-3 shadow-2xl sm:mb-3 sm:p-4">
           <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
@@ -282,6 +311,20 @@ export function HomeScreen({
           >
             <Users className="h-3.5 w-3.5 text-sky-300" />
             Team ({profile?.ownedCardIds?.length ?? 21})
+          </button>
+          <button
+            onClick={() => (pendingInvitesCount > 0 && onOpenFriendInbox ? onOpenFriendInbox() : onNavigate('friends'))}
+            className={`glass-dark relative inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition hover:bg-white/15 sm:px-4 sm:py-2 sm:text-xs ${
+              pendingInvitesCount > 0 ? 'border border-emerald-300/80 text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.45)]' : 'text-indigo-200'
+            }`}
+          >
+            <UserPlus className="h-3.5 w-3.5 text-emerald-300" />
+            Friends
+            {pendingInvitesCount > 0 && (
+              <span className="flex h-4 min-w-4 animate-bounce items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white shadow">
+                {pendingInvitesCount}
+              </span>
+            )}
           </button>
           <button
             onClick={() => onNavigate('shop')}
