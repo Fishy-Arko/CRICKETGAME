@@ -5,14 +5,25 @@ import { POWER_UP_ICONS } from './PowerUpDock.jsx';
 import { RARITY_COLORS } from '../data/constants.js';
 
 const MARVEL_CARD_STYLES = {
-  spider: 'bg-gradient-to-br from-red-700 via-rose-800 to-blue-900 border-red-300 shadow-[0_0_26px_rgba(239,68,68,0.5)]',
-  ironman: 'bg-gradient-to-br from-red-800 via-amber-700 to-yellow-600 border-yellow-300 shadow-[0_0_26px_rgba(250,204,21,0.5)]',
-  thor: 'bg-gradient-to-br from-slate-900 via-blue-900 to-sky-600 border-sky-300 shadow-[0_0_26px_rgba(56,189,248,0.5)]',
-  hulk: 'bg-gradient-to-br from-emerald-800 via-green-700 to-purple-900 border-lime-300 shadow-[0_0_26px_rgba(132,204,22,0.45)]',
-  scarlet: 'bg-gradient-to-br from-rose-950 via-red-800 to-fuchsia-900 border-pink-300 shadow-[0_0_26px_rgba(244,114,182,0.5)]',
-  antman: 'bg-gradient-to-br from-slate-950 via-red-900 to-cyan-800 border-cyan-300 shadow-[0_0_26px_rgba(34,211,238,0.45)]',
-  captain: 'bg-gradient-to-br from-blue-900 via-rose-700 to-amber-500 border-yellow-200 shadow-[0_0_26px_rgba(253,224,71,0.5)]',
-  panther: 'bg-gradient-to-br from-zinc-950 via-indigo-950 to-purple-800 border-purple-300 shadow-[0_0_26px_rgba(168,85,247,0.5)]',
+  spider: 'bg-gradient-to-br from-red-700 via-rose-800 to-blue-900 border-red-300',
+  ironman: 'bg-gradient-to-br from-red-800 via-amber-700 to-yellow-600 border-yellow-300',
+  thor: 'bg-gradient-to-br from-slate-900 via-blue-900 to-sky-600 border-sky-300',
+  hulk: 'bg-gradient-to-br from-emerald-800 via-green-700 to-purple-900 border-lime-300',
+  scarlet: 'bg-gradient-to-br from-rose-950 via-red-800 to-fuchsia-900 border-pink-300',
+  antman: 'bg-gradient-to-br from-slate-950 via-red-900 to-cyan-800 border-cyan-300',
+  captain: 'bg-gradient-to-br from-blue-900 via-rose-700 to-amber-500 border-yellow-200',
+  panther: 'bg-gradient-to-br from-zinc-950 via-indigo-950 to-purple-800 border-purple-300',
+};
+
+const MARVEL_GLOW_COLORS = {
+  spider: 'rgba(239, 68, 68, 0.85)',
+  ironman: 'rgba(250, 204, 21, 0.88)',
+  thor: 'rgba(56, 189, 248, 0.88)',
+  hulk: 'rgba(74, 222, 128, 0.86)',
+  scarlet: 'rgba(244, 114, 182, 0.88)',
+  antman: 'rgba(34, 211, 238, 0.85)',
+  captain: 'rgba(253, 224, 71, 0.9)',
+  panther: 'rgba(168, 85, 247, 0.9)',
 };
 
 function MarvelHeroBackdrop({ theme }) {
@@ -222,7 +233,10 @@ export function PlayerCard({
   return (
     <div
       onClick={onClick}
+      style={isMarvel ? { '--marvel-glow': MARVEL_GLOW_COLORS[card.marvelTheme] || 'rgba(239,68,68,0.85)' } : undefined}
       className={`group relative overflow-hidden rounded-2xl border-2 p-3 transition-all duration-300 ${rarityBg} ${
+        isMarvel ? 'marvel-glow-card' : ''
+      } ${
         onClick ? 'cursor-pointer hover:-translate-y-1.5 hover:shadow-[0_18px_40px_rgba(0,0,0,0.5)]' : ''
       } ${selected ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-slate-950' : ''} ${
         !owned && !isGod ? 'opacity-85' : ''

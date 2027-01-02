@@ -70,6 +70,45 @@
   50% { box-shadow: 0 0 26px rgba(250, 204, 21, 0.72); }
 }
 
+@keyframes marvel-card-glow {
+  0%, 100% {
+    box-shadow:
+      0 0 14px var(--marvel-glow, rgba(239, 68, 68, 0.55)),
+      inset 0 0 16px rgba(255, 255, 255, 0.08);
+  }
+  50% {
+    box-shadow:
+      0 0 32px var(--marvel-glow, rgba(239, 68, 68, 0.92)),
+      0 0 12px rgba(255, 255, 255, 0.35),
+      inset 0 0 24px rgba(255, 255, 255, 0.16);
+  }
+}
+
+.marvel-glow-card {
+  animation: marvel-card-glow 2.3s ease-in-out infinite;
+}
+
+.marvel-glow-card::after {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    115deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 65%
+  );
+  transform: translateX(-100%);
+  animation: marvel-sheen 4.4s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes marvel-sheen {
+  0%, 55% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
 .animate-pop-in {
   animation: pop-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
@@ -136,7 +175,9 @@
     -webkit-backdrop-filter: none;
   }
   .godarko-foil,
-  .card-rarity-legendary {
+  .card-rarity-legendary,
+  .marvel-glow-card,
+  .marvel-glow-card::after {
     animation: none;
   }
 }
