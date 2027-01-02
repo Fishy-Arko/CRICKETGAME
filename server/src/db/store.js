@@ -1097,6 +1097,21 @@ class DataStore {
     return { identifier: acc.identifier, realName: acc.realName };
   }
 
+  async changeAccountPassword({ profileId, currentPassword, newPassword }) {
+    const pw = String(newPassword || '');
+    if (pw.length < 6) throw new Error('New password must be at least 6 characters.');
+    const map = await this.readAuthStoreMap();
+    const entry = Object.entries(map).find(([, v]) => v.profileId === profileId);
+    if (!entry) throw new Error('No registered account found for this profile.');
+    const [key, acc] = entry;
+    if (!verifyPassword(currentPassword, acc.passwordHash)) {
+      throw new Error('Current password is incorrect.');
+    }
+    map[key] = { ...acc, passwordHash: hashPassword(pw), passwordChangedAt: new Date().toISOString() };
+    await this.writeAuthStoreMap(map);
+    return { ok: true, identifier: acc.identifier, realName: acc.realName };
+  }
+
   // Fallback persistent Supabase storage row inside public.profiles (owned_items JSONB)
   // so reviews survive Render restarts/reloads IMMEDIATELY even before player_reviews table is created!
   async readSupabaseReviewFallback() {

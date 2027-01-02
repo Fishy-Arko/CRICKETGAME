@@ -117,6 +117,7 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
   const [adminError, setAdminError] = useState('');
   const [adminNotice, setAdminNotice] = useState('');
   const [resetPasswordsById, setResetPasswordsById] = useState({}); // playerId -> tempPassword
+  const [customResetPwById, setCustomResetPwById] = useState({}); // playerId -> admin-typed custom password
   const [copiedResetId, setCopiedResetId] = useState(null);
 
   const showAdminNotice = (msg) => {
@@ -233,12 +234,18 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
     setAdminBusy(true);
     setAdminError('');
     try {
-      const res = await api.adminResetPassword(unlockedPassword, player.id);
+      const typed = String(customResetPwById[player.id] || '').trim();
+      if (typed && typed.length < 6) {
+        setAdminBusy(false);
+        return setAdminError('Custom password must be at least 6 characters (or leave blank to auto-generate).');
+      }
+      const res = await api.adminResetPassword(unlockedPassword, player.id, typed);
       setPlayers(res.players || []);
       if (res.tempPassword) {
         setResetPasswordsById((prev) => ({ ...prev, [player.id]: res.tempPassword }));
       }
-      showAdminNotice(`Password reset! See temp password inside ${player.displayName}'s card below.`);
+      setCustomResetPwById((prev) => ({ ...prev, [player.id]: '' }));
+      showAdminNotice(`Password reset! See new password inside ${player.displayName}'s card below.`);
     } catch (err) {
       setAdminError(err.message);
     } finally {
@@ -929,14 +936,23 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
                                   <span><span className="text-slate-400">{p.authAccount.contactType === 'mobile' ? 'Mobile:' : 'Email:'}</span> <strong className="text-cyan-200">{p.authAccount.identifier}</strong></span>
                                   <span className="text-emerald-300">Password: Set (Hashed)</span>
                                 </div>
-                                <button
-                                  type="button"
-                                  disabled={adminBusy}
-                                  onClick={() => handleResetPassword(p)}
-                                  className="shrink-0 rounded-md bg-amber-400/25 px-2 py-0.5 text-[9px] font-black uppercase text-amber-200 transition hover:bg-amber-400 hover:text-slate-950"
-                                >
-                                  Reset Password
-                                </button>
+                                <div className="flex flex-wrap items-center gap-1">
+                                  <input
+                                    type="text"
+                                    value={customResetPwById[p.id] || ''}
+                                    onChange={(e) => setCustomResetPwById((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                                    placeholder="Custom pw (optional)"
+                                    className="w-32 rounded-md border border-amber-300/30 bg-slate-950 px-2 py-0.5 text-[9px] text-white outline-none focus:border-amber-300"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={adminBusy}
+                                    onClick={() => handleResetPassword(p)}
+                                    className="shrink-0 rounded-md bg-amber-400/25 px-2 py-0.5 text-[9px] font-black uppercase text-amber-200 transition hover:bg-amber-400 hover:text-slate-950"
+                                  >
+                                    Reset Password
+                                  </button>
+                                </div>
                               </div>
 
                               {/* Persistent freshly generated Temp Password box (never auto-hides!) */}

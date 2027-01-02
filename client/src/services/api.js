@@ -312,6 +312,12 @@ export const api = {
       body: JSON.stringify({ identifier, password }),
     }),
 
+  authChangePassword: ({ currentPassword, newPassword }) =>
+    request('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), currentPassword, newPassword }),
+    }),
+
   getFriendsOverview: () =>
     request(`/api/friends/${getProfileId()}`, { method: 'GET' }),
 

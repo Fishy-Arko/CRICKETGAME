@@ -1657,6 +1657,20 @@ apiRouter.post('/auth/login', async (req, res) => {
   }
 });
 
+apiRouter.post('/auth/change-password', async (req, res) => {
+  try {
+    if (!authLimiter.check(req.ip || 'auth_chg').allowed) {
+      return res.status(429).json({ error: 'Too many attempts. Please wait a minute.' });
+    }
+    const { profileId, currentPassword, newPassword } = req.body || {};
+    if (!profileId) return res.status(400).json({ error: 'Missing profileId.' });
+    await db.changeAccountPassword({ profileId, currentPassword, newPassword });
+    res.json({ ok: true, message: 'Password updated successfully!' });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 apiRouter.post('/admin/player/reset-password', async (req, res) => {
   try {
     const { password, targetProfileId, newPassword } = req.body || {};

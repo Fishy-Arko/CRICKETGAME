@@ -31,6 +31,28 @@ export function AuthModal({ account = null, defaultRealName = '', onSuccess, onL
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [showChangePw, setShowChangePw] = useState(false);
+  const [curPw, setCurPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    setPwBusy(true);
+    try {
+      const res = await api.authChangePassword({ currentPassword: curPw, newPassword: newPw });
+      setNotice(res.message || 'Password updated!');
+      setCurPw('');
+      setNewPw('');
+      setShowChangePw(false);
+    } catch (err) {
+      setError(err.message || 'Could not update password.');
+    } finally {
+      setPwBusy(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -125,6 +147,69 @@ export function AuthModal({ account = null, defaultRealName = '', onSuccess, onL
                 )}
               </div>
             </div>
+
+            {/* Reset / Change Password Option for Synced Players */}
+            {error && (
+              <div className="rounded-xl border border-rose-400/50 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-200">
+                {error}
+              </div>
+            )}
+            {notice && (
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-200">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{notice}</span>
+              </div>
+            )}
+
+            {showChangePw ? (
+              <form onSubmit={handleChangePassword} className="space-y-2.5 rounded-2xl border border-amber-300/40 bg-black/35 p-3.5 text-left">
+                <div className="flex items-center justify-between text-[11px] font-black uppercase text-amber-300">
+                  <span className="inline-flex items-center gap-1">
+                    <KeyRound className="h-3.5 w-3.5" /> Reset / Change Password
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => { setShowChangePw(false); setError(''); }}
+                    className="text-[10px] font-bold text-slate-400 hover:text-white"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <input
+                  type="password"
+                  required
+                  value={curPw}
+                  onChange={(e) => setCurPw(e.target.value)}
+                  placeholder="Current or Temp Password (TMP-...)"
+                  className="w-full rounded-xl border border-white/15 bg-slate-950/90 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-amber-400"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPw}
+                  onChange={(e) => setNewPw(e.target.value)}
+                  placeholder="New Password (min 6 characters)"
+                  className="w-full rounded-xl border border-white/15 bg-slate-950/90 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-amber-400"
+                />
+                <button
+                  type="submit"
+                  disabled={pwBusy}
+                  className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-yellow-400 py-2 text-xs font-black text-slate-950 transition hover:brightness-110 disabled:opacity-50"
+                >
+                  {pwBusy ? 'Updating...' : 'Save New Password'}
+                </button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => { setShowChangePw(true); setError(''); setNotice(''); }}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-amber-300/45 bg-amber-500/15 py-2.5 text-xs font-extrabold text-amber-200 transition hover:bg-amber-500/25"
+              >
+                <KeyRound className="h-4 w-4" />
+                Reset / Change Password
+              </button>
+            )}
 
             <button
               type="button"
