@@ -814,11 +814,11 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
       phaseTimeRef.current += delta;
       const p = Math.min(1, phaseTimeRef.current / 0.65);
       if (bowlerGroupRef.current) {
-        bowlerGroupRef.current.position.z = THREE.MathUtils.lerp(9.6, BOWLING_Z, p);
+        bowlerGroupRef.current.position.set(0.62, 0, THREE.MathUtils.lerp(9.6, BOWLING_Z, p));
       }
       if (ballRef.current) {
         ballRef.current.visible = true;
-        ballRef.current.position.set(0.32, 1.35 + Math.sin(t * 14) * 0.08, bowlerGroupRef.current?.position.z ?? BOWLING_Z);
+        ballRef.current.position.set(0.45, 1.35 + Math.sin(t * 14) * 0.08, bowlerGroupRef.current?.position.z ?? BOWLING_Z);
       }
       if (p >= 1) {
         phaseRef.current = 'delivery';
@@ -853,9 +853,10 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
       }
 
       const z = THREE.MathUtils.lerp(RELEASE_Z, BATTING_Z + 0.15, p);
+      const releaseX = curveX + (1 - p) * 0.42;
 
       if (ballRef.current) {
-        ballRef.current.position.set(curveX, y, z);
+        ballRef.current.position.set(releaseX, y, z);
         ballRef.current.rotation.x += delta * 24;
         ballRef.current.rotation.z += delta * 18;
       }
@@ -997,11 +998,11 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
           strikerGroupRef.current.position.z = THREE.MathUtils.lerp(BATTING_Z + 0.48, -4.4, sk);
         }
         if (nonStrikerGroupRef.current) {
-          nonStrikerGroupRef.current.position.x = THREE.MathUtils.lerp(-1.05, -8.8, sk);
+          nonStrikerGroupRef.current.position.x = THREE.MathUtils.lerp(-0.85, -8.8, sk);
           nonStrikerGroupRef.current.position.z = THREE.MathUtils.lerp(BOWLING_Z - 0.45, 3.2, sk);
         }
         if (bowlerGroupRef.current) {
-          bowlerGroupRef.current.position.x = THREE.MathUtils.lerp(0.1, 8.8, sk);
+          bowlerGroupRef.current.position.x = THREE.MathUtils.lerp(0.62, 8.8, sk);
           bowlerGroupRef.current.position.z = THREE.MathUtils.lerp(BOWLING_Z, 7.0, sk);
         }
         if (keeperGroupRef.current) {
@@ -1227,7 +1228,7 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
         }
         if (nonStrikerGroupRef.current) {
           nonStrikerGroupRef.current.position.z = THREE.MathUtils.lerp(BOWLING_Z - 0.45, BATTING_Z + 0.48, k);
-          nonStrikerGroupRef.current.position.x = THREE.MathUtils.lerp(-1.05, 0.56, k);
+          nonStrikerGroupRef.current.position.x = THREE.MathUtils.lerp(-0.85, 0.56, k);
         }
         if (ballRef.current) {
           const sglX = dir === 'off' ? -4.8 : dir === 'leg' ? 4.8 : 0.8;
@@ -1269,16 +1270,16 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
         catchOutAppliedRef.current = false;
         if (doorPivotRef.current) doorPivotRef.current.rotation.y = 0;
         if (authorityRef.current) authorityRef.current.position.x = 15.2;
-        if (bowlerGroupRef.current) bowlerGroupRef.current.position.set(0.1, 0, BOWLING_Z);
+        if (bowlerGroupRef.current) bowlerGroupRef.current.position.set(0.62, 0, BOWLING_Z);
         if (strikerGroupRef.current) strikerGroupRef.current.position.set(0.56, 0, BATTING_Z + 0.48);
-        if (nonStrikerGroupRef.current) nonStrikerGroupRef.current.position.set(-1.05, 0, BOWLING_Z - 0.45);
+        if (nonStrikerGroupRef.current) nonStrikerGroupRef.current.position.set(-0.85, 0, BOWLING_Z - 0.45);
         if (keeperGroupRef.current) {
           keeperGroupRef.current.position.set(0.05, 0, BATTING_Z - 2.3);
           keeperGroupRef.current.rotation.y = 0;
         }
         if (catchFielderRef.current) catchFielderRef.current.position.set(-5.8, 0, -2.5);
         if (fieldersGroupRef.current) fieldersGroupRef.current.position.set(0, 0, 0);
-        if (ballRef.current) ballRef.current.position.set(0.32, 1.35, BOWLING_Z);
+        if (ballRef.current) ballRef.current.position.set(0.45, 1.35, BOWLING_Z);
       }
     } else {
       // Idle positioning (plus Marvel Edition superhero entrance animations!)
@@ -1343,7 +1344,7 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
       };
 
       applyHeroEntrance(strikerGroupRef, marvelBatFx, marvelBatStartRef, marvelBatShookRef, [0.56, 0, BATTING_Z + 0.48]);
-      applyHeroEntrance(bowlerGroupRef, marvelBowlFx, marvelBowlStartRef, marvelBowlShookRef, [0.1, 0, BOWLING_Z + Math.sin(t * 1.4) * 0.08]);
+      applyHeroEntrance(bowlerGroupRef, marvelBowlFx, marvelBowlStartRef, marvelBowlShookRef, [0.62, 0, BOWLING_Z + Math.sin(t * 1.4) * 0.08]);
 
       // Marvel Spotlight Blackout: dim entire classroom & lock spotlight onto the entering hero!
       const batElapsed = marvelBatFx.active && marvelBatStartRef.current >= 0 ? t - marvelBatStartRef.current : 99;
@@ -1371,7 +1372,7 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
       }
 
       if (ballRef.current) {
-        ballRef.current.position.set(0.32, 1.3 + Math.sin(t * 2.5) * 0.05, BOWLING_Z);
+        ballRef.current.position.set(0.45, 1.3 + Math.sin(t * 2.5) * 0.05, BOWLING_Z);
       }
     }
 
@@ -1495,7 +1496,7 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
     if (mActiveEl >= 0 && mActiveEl < 2.6) {
       const focusBat = mBatEl <= mBowlEl;
       const focusZ = focusBat ? BATTING_Z + 0.48 : BOWLING_Z;
-      const focusX = focusBat ? 0.56 : 0.1;
+      const focusX = focusBat ? 0.56 : 0.62;
       desiredCam.set(
         focusX + (isPortrait ? 0.4 : 2.1),
         isPortrait ? 2.35 : 2.15,
@@ -1545,19 +1546,19 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
       desiredCam.set(isPortrait ? 0.9 : 1.2, isPortrait ? 2.9 : 2.55, isPortrait ? -10.2 : -8.8);
       lookTarget.set(0, 1.0, 4.5);
     } else if (cameraMode === 'bowler') {
-      desiredCam.set(0.9, 3.2, isPortrait ? 13.0 : 10.6);
+      desiredCam.set(0.95, 3.25, isPortrait ? 13.8 : 11.8);
       lookTarget.set(0, isPortrait ? 0.4 : 1.6, BATTING_Z);
     } else if (cameraMode === 'blackboard') {
       desiredCam.set(0, 4.2, isPortrait ? 9.0 : 5.2);
       lookTarget.set(0, 3.8, -13.5);
     } else if (isPortrait) {
-      // Portrait phone framing: pulls back & shifts aim slightly higher so pitch + players sit cleanly above bottom controls!
-      desiredCam.set(Math.sin(t * 0.14) * 0.6, 5.1, 13.8);
-      lookTarget.set(0, -0.35, -3.2);
+      // Portrait phone framing: pulls back & shifts aim slightly higher so pitch, umpire & players sit cleanly above bottom controls!
+      desiredCam.set(Math.sin(t * 0.14) * 0.6, 5.2, 14.8);
+      lookTarget.set(0, -0.25, -2.5);
     } else {
-      // Broadcast desktop framing showing pitch, players & live blackboard
-      desiredCam.set(Math.sin(t * 0.16) * 0.9, 4.35, 11.4);
-      lookTarget.set(0, 1.9, -4.5);
+      // Broadcast desktop framing showing pitch, umpire behind stumps, bowler, batter & live blackboard
+      desiredCam.set(Math.sin(t * 0.16) * 0.9, 4.55, 12.8);
+      lookTarget.set(0, 1.85, -3.5);
     }
 
     // Framerate-independent exponential spring camera smoothing!
@@ -1993,8 +1994,8 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
               />
             </group>
 
-            {/* Non-striker */}
-            <group ref={nonStrikerGroupRef} position={[-1.05, 0, BOWLING_Z - 0.45]}>
+            {/* Non-striker (left side of bowler's-end stumps, clear of umpire & bowler!) */}
+            <group ref={nonStrikerGroupRef} position={[-0.85, 0, BOWLING_Z - 0.45]}>
               <CharacterRig
                 role="batsman"
                 position={[0, 0, 0]}
@@ -2009,8 +2010,8 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
               />
             </group>
 
-            {/* Bowler */}
-            <group ref={bowlerGroupRef} position={[0.1, 0, BOWLING_Z]}>
+            {/* Bowler (right-arm over-the-wicket, beside umpire & clear of stumps!) */}
+            <group ref={bowlerGroupRef} position={[0.62, 0, BOWLING_Z]}>
               <CharacterRig
                 role="bowler"
                 position={[0, 0, 0]}
@@ -2104,10 +2105,10 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
               ))}
             </group>
 
-            {/* Classroom Umpire */}
+            {/* Classroom Umpire (dead-center directly behind bowler's-end stumps!) */}
             <CharacterRig
               role="umpire"
-              position={[0.95, 0, BOWLING_Z + 1.85]}
+              position={[0, 0, BOWLING_Z + 1.65]}
               rotation={[0, Math.PI, 0]}
               animState={matchWon ? 'dance' : umpireState}
               scale={0.98}
@@ -2117,7 +2118,7 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
       })()}
 
       {/* ==================== CRICKET BALL & EFFECTS ==================== */}
-      <mesh ref={ballRef} position={[0.32, 1.35, BOWLING_Z]} castShadow>
+      <mesh ref={ballRef} position={[0.45, 1.35, BOWLING_Z]} castShadow>
         <sphereGeometry args={[0.115, 16, 16]} />
         <meshStandardMaterial
           color={godBeam ? '#facc15' : activeBallLook.color}
@@ -2140,7 +2141,7 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
 
       {/* Legendary Animated Ball VFX (Inferno Fire Ball / Thunderstorm Ball) */}
       {(activeBallLook.vfx === 'fire' || activeBallLook.vfx === 'lightning') && (
-        <group ref={ballVfxRef} position={[0.32, 1.35, BOWLING_Z]}>
+        <group ref={ballVfxRef} position={[0.45, 1.35, BOWLING_Z]}>
           {!lowGraphics && (
             <pointLight
               color={activeBallLook.vfx === 'fire' ? '#f97316' : '#38bdf8'}
@@ -2247,7 +2248,7 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
       />
       <MarvelEntranceFX
         theme={marvelBowlFx.theme}
-        origin={[0.1, 0, BOWLING_Z]}
+        origin={[0.62, 0, BOWLING_Z]}
         active={marvelBowlFx.active}
         startTimeRef={marvelBowlStartRef}
         lowGraphics={lowGraphics}
@@ -2291,7 +2292,7 @@ export function ClassroomScene({ match, themeKey = 'classic_green', animEvent = 
         shadows={!lowGraphics}
         flat={lowGraphics}
         dpr={lowGraphics ? [0.75, 1] : [1, 1.5]}
-        camera={{ position: [0, 4.35, 11.4], fov: 50, near: 0.2, far: 68 }}
+        camera={{ position: [0, 4.55, 12.8], fov: 50, near: 0.2, far: 68 }}
         gl={{
           antialias: !lowGraphics,
           stencil: false,
