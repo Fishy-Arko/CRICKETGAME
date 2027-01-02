@@ -127,6 +127,15 @@ export default function App() {
   const holdTimerRef = useRef(null);
   const powerUpTimerRef = useRef(null);
   const navHistoryRef = useRef([]);
+  const mySlotRef = useRef(0);
+  const roomCodeRef = useRef(null);
+  const isMultiplayerRef = useRef(false);
+  const lastMatchIdRef = useRef(null);
+  const lastBallSeqRef = useRef('');
+
+  useEffect(() => { mySlotRef.current = mySlot; }, [mySlot]);
+  useEffect(() => { roomCodeRef.current = roomCode; }, [roomCode]);
+  useEffect(() => { isMultiplayerRef.current = isMultiplayer; }, [isMultiplayer]);
 
   const showPowerUpNotice = useCallback((notice, ms = 2400) => {
     setPowerUpNotice(notice);
@@ -461,56 +470,109 @@ export default function App() {
     }).catch(() => {});
   }, [teamName]);
 
-  // Socket.IO listeners
+  // Single authoritative helper to apply a multiplayer room snapshot cleanly
+  const applyRoomState = useCallback((state, explicitSlot = null) => {
+    if (!state) return;
+    const activeSlot = explicitSlot !== null && explicitSlot !== undefined ? explicitSlot : mySlotRef.current;
+    if (explicitSlot !== null && explicitSlot !== undefined) {
+      mySlotRef.current = explicitSlot;
+      setMySlot(explicitSlot);
+    }
+
+    if (state.roomCode) {
+      roomCodeRef.current = state.roomCode;
+      setRoomCode(state.roomCode);
+    }
+    if (typeof state.moveSeq === 'number') setMoveSeq(state.moveSeq);
+    if (Array.isArray(state.pendingLocks)) setPendingLocks(state.pendingLocks);
+    setSpectatorCount(state.spectatorCount || 0);
+
+    const opp = state.players?.find((p, idx) => p && idx !== activeSlot);
+    if (opp) setOpponentConnected(opp.connected !== false);
+
+    if (state.status === 'waiting') {
+      setWaitingRoom(state);
+    } else if (state.match) {
+      const incomingMatchId = state.match.matchId;
+      if (incomingMatchId && lastMatchIdRef.current && incomingMatchId !== lastMatchIdRef.current) {
+        // New match / rematch started — clear all stale UI holds/overlays
+        setMotmSeen(false);
+        setAnimEvent(null);
+        setLastReplayBall(null);
+        setDrsTracking(null);
+        if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+        setAnimationHold(false);
+        setPendingLocks(state.pendingLocks || [false, false]);
+        lastBallSeqRef.current = '';
+      }
+      if (incomingMatchId) lastMatchIdRef.current = incomingMatchId;
+
+      setWaitingRoom(null);
+      setShowRegister(false);
+      isMultiplayerRef.current = true;
+      setIsMultiplayer(true);
+      setMatch(state.match);
+      if (state.match.status === 'completed' && state.match.result?.reason === 'forfeit') {
+        setMotmSeen(true);
+      }
+      setScreen('match');
+    }
+  }, []);
+
+  const syncRoomFromServer = useCallback(() => {
+    const socket = getSocket();
+    const saved = loadRoomSession();
+    if (saved?.roomCode && saved?.sessionToken) {
+      socket.emit('room:reconnect', saved, (res) => {
+        if (res?.ok && res.room) {
+          applyRoomState(res.room, res.slot);
+          setIsMultiplayer(true);
+          isMultiplayerRef.current = true;
+          if (res.room.match) setShowIntro(false);
+        } else if (res?.error && /expired|not found|invalid/i.test(res.error)) {
+          clearRoomSession();
+        }
+      });
+      return;
+    }
+    if (isMultiplayerRef.current && roomCodeRef.current) {
+      socket.emit('room:sync', {}, (res) => {
+        if (res?.ok && res.room) applyRoomState(res.room, res.slot);
+      });
+    }
+  }, [applyRoomState]);
+
+  // Socket.IO listeners (registered ONCE using refs so mySlot changes NEVER drop events!)
   useEffect(() => {
     const socket = getSocket();
 
     const onRoomUpdate = (state) => {
-      if (!state) return;
-      setRoomCode(state.roomCode);
-      setMoveSeq(state.moveSeq || 1);
-      setPendingLocks(state.pendingLocks || [false, false]);
-      setSpectatorCount(state.spectatorCount || 0);
-
-      const opp = state.players?.find((p, idx) => p && idx !== mySlot);
-      if (opp) setOpponentConnected(opp.connected !== false);
-
-      if (state.status === 'waiting') {
-        setWaitingRoom(state);
-      } else if (state.match) {
-        setWaitingRoom(null);
-        setShowRegister(false);
-        setIsMultiplayer(true);
-        setMatch(state.match);
-        if (state.match.status === 'completed' && state.match.result?.reason === 'forfeit') {
-          setMotmSeen(true);
-        }
-        setScreen('match');
-      }
+      applyRoomState(state);
     };
 
     const onTossResult = ({ toss, room }) => {
       soundEngine.coinFlip();
-      if (room?.match) setMatch(room.match);
+      if (room) applyRoomState(room);
       else setMatch((prev) => (prev ? { ...prev, toss } : prev));
       setTimeout(() => {
         soundEngine.speak(`It is ${toss.result}! ${toss.winnerName} wins the toss!`, { rate: 1.12, pitch: 1.15 });
       }, 900);
     };
 
-    const onMoveLocked = ({ pendingLocks: locks }) => {
-      setPendingLocks(locks);
+    const onMoveLocked = ({ moveSeq: seq, pendingLocks: locks }) => {
+      if (typeof seq === 'number') setMoveSeq(seq);
+      if (Array.isArray(locks)) setPendingLocks(locks);
       soundEngine.lockIn();
     };
 
     const onBallResolved = ({ ball, room }) => {
-      if (room?.match) {
-        setMatch(room.match);
-        setMoveSeq(room.moveSeq || 1);
+      const ballKey = ball && room?.match ? `${room.match.matchId}_${ball.seq}_${room.moveSeq}` : '';
+      if (room) {
+        applyRoomState(room);
         if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
-    setAnimationHold(false);
-    setPendingLocks([false, false]);
-        if (room.match.status === 'innings_break') {
+        setAnimationHold(false);
+        setPendingLocks(room.pendingLocks || [false, false]);
+        if (room.match?.status === 'innings_break') {
           const inn1 = room.match.inningsSummaries?.[0];
           if (inn1) {
             setTimeout(() => {
@@ -522,7 +584,7 @@ export default function App() {
             }, 2600);
           }
         }
-        if (room.match.status === 'completed') {
+        if (room.match?.status === 'completed') {
           setTimeout(() => {
             soundEngine.victoryFanfare();
             const mvp = room.match.result?.mvp;
@@ -534,7 +596,10 @@ export default function App() {
           refreshProfile();
         }
       }
-      triggerBallFeedback(ball);
+      if (!ballKey || lastBallSeqRef.current !== ballKey) {
+        if (ballKey) lastBallSeqRef.current = ballKey;
+        triggerBallFeedback(ball);
+      }
     };
 
     const onReaction = (data) => {
@@ -545,7 +610,8 @@ export default function App() {
       }, 3200);
     };
 
-    const onDisconnected = ({ name, forfeitGraceSec }) => {
+    const onDisconnected = ({ name, forfeitGraceSec, room }) => {
+      if (room) applyRoomState(room);
       setOpponentConnected(false);
       showQuickToast(
         forfeitGraceSec
@@ -555,15 +621,13 @@ export default function App() {
     };
 
     const onRoomForfeited = ({ winnerSlot, summary, room }) => {
-      if (room?.match) {
-        setMatch(room.match);
-      }
+      if (room) applyRoomState(room);
       if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
       setAnimationHold(false);
       setPendingLocks([false, false]);
       setMotmSeen(true);
       setScreen('match');
-      if (winnerSlot === mySlot) {
+      if (winnerSlot === mySlotRef.current) {
         soundEngine.victoryFanfare();
       }
       if (summary) {
@@ -576,11 +640,11 @@ export default function App() {
     const onReconnected = ({ name, room }) => {
       setOpponentConnected(true);
       showQuickToast(`${name} reconnected!`);
-      if (room?.match) setMatch(room.match);
+      if (room) applyRoomState(room);
     };
 
     const onDrsResult = ({ tracking, room }) => {
-      if (room?.match) setMatch(room.match);
+      if (room) applyRoomState(room);
       setDrsTracking(tracking);
       soundEngine.schoolBell();
       soundEngine.speak(
@@ -592,7 +656,7 @@ export default function App() {
     };
 
     const onPowerUpActivated = ({ powerUp, banner, instantReward, room }) => {
-      if (room?.match) setMatch(room.match);
+      if (room) applyRoomState(room);
       soundEngine.powerUpActivate(powerUp?.id);
       triggerHaptic(powerUp?.id === 'ultimate_power' ? 'window' : 'four');
       showPowerUpNotice({
@@ -603,6 +667,20 @@ export default function App() {
       });
     };
 
+    const onSocketConnect = () => {
+      // Automatically rejoin & resync the live room after ANY mobile network drop or reconnect!
+      const saved = loadRoomSession();
+      if (saved?.roomCode && saved?.sessionToken) {
+        socket.emit('room:reconnect', saved, (res) => {
+          if (res?.ok && res.room) {
+            applyRoomState(res.room, res.slot);
+            if (res.room.match) setShowIntro(false);
+          }
+        });
+      }
+    };
+
+    socket.on('connect', onSocketConnect);
     socket.on('room:update', onRoomUpdate);
     socket.on('powerup:activated', onPowerUpActivated);
     socket.on('toss:result', onTossResult);
@@ -688,6 +766,7 @@ export default function App() {
     socket.on('admin:ban', onAdminBan);
 
     return () => {
+      socket.off('connect', onSocketConnect);
       socket.off('room:update', onRoomUpdate);
       socket.off('powerup:activated', onPowerUpActivated);
       socket.off('toss:result', onTossResult);
@@ -705,7 +784,18 @@ export default function App() {
       socket.off('admin:message', onAdminMessage);
       socket.off('admin:ban', onAdminBan);
     };
-  }, [mySlot, triggerBallFeedback, refreshProfile, showQuickToast, showPowerUpNotice]);
+  }, [applyRoomState, triggerBallFeedback, refreshProfile, showQuickToast, showPowerUpNotice]);
+
+  // Resync live multiplayer room whenever a mobile player switches back to the tab/app!
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        syncRoomFromServer();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [syncRoomFromServer]);
 
   // Auto-attempt landscape orientation lock when entering a live match on Android/PWA
   useEffect(() => {
@@ -729,26 +819,8 @@ export default function App() {
 
   // Auto-reconnect on reload
   useEffect(() => {
-    const saved = loadRoomSession();
-    if (!saved?.roomCode || !saved?.sessionToken) return;
-    const socket = getSocket();
-    socket.emit('room:reconnect', saved, (res) => {
-      if (res?.ok && res.room) {
-        setMySlot(res.slot);
-        setRoomCode(res.roomCode);
-        setIsMultiplayer(true);
-        setMoveSeq(res.room.moveSeq || 1);
-        setPendingLocks(res.room.pendingLocks || [false, false]);
-        if (res.room.match) {
-          setMatch(res.room.match);
-          setScreen('match');
-          setShowIntro(false);
-        }
-      } else {
-        clearRoomSession();
-      }
-    });
-  }, []);
+    syncRoomFromServer();
+  }, [syncRoomFromServer]);
 
   const handleToggleMute = () => {
     const next = !muted;
@@ -820,6 +892,12 @@ export default function App() {
         player2Name,
         player1TeamIds: profile?.activeTeamIds,
       });
+      clearRoomSession();
+      isMultiplayerRef.current = false;
+      roomCodeRef.current = null;
+      mySlotRef.current = 0;
+      lastMatchIdRef.current = res.match?.matchId || null;
+      lastBallSeqRef.current = '';
       setIsMultiplayer(false);
       setIsSpectator(false);
       setRoomCode(null);
@@ -861,10 +939,8 @@ export default function App() {
       (res) => {
         setBusy(false);
         if (!res?.ok) return setRegError(res?.error || 'Could not create room.');
-        setMySlot(res.slot);
-        setRoomCode(res.roomCode);
-        setWaitingRoom(res.room);
         saveRoomSession(res.roomCode, res.sessionToken, res.slot);
+        applyRoomState(res.room, res.slot);
       }
     );
   };
@@ -893,11 +969,9 @@ export default function App() {
           showQuickToast(res?.error || 'Could not create room.');
           return;
         }
-        setMySlot(res.slot);
-        setRoomCode(res.roomCode);
-        setWaitingRoom(res.room);
-        setShowRegister(true);
         saveRoomSession(res.roomCode, res.sessionToken, res.slot);
+        applyRoomState(res.room, res.slot);
+        setShowRegister(true);
         if (opts.tournamentId && opts.matchId) {
           try {
             await api.linkTournamentRoom(opts.tournamentId, opts.matchId, res.roomCode);
@@ -947,15 +1021,10 @@ export default function App() {
       (res) => {
         setBusy(false);
         if (!res?.ok) return setRegError(res?.error || 'Could not join room.');
-        setMySlot(res.slot);
-        setRoomCode(res.roomCode);
-        setIsMultiplayer(true);
-        setIsSpectator(false);
-        setMatch(res.room.match);
-        setMoveSeq(res.room.moveSeq || 1);
-        setShowRegister(false);
-        setScreen('match');
         saveRoomSession(res.roomCode, res.sessionToken, res.slot);
+        setIsSpectator(false);
+        setShowRegister(false);
+        applyRoomState(res.room, res.slot);
       }
     );
   };
@@ -970,13 +1039,9 @@ export default function App() {
       (res) => {
         setBusy(false);
         if (!res?.ok) return setRegError(res?.error || 'Could not spectate room.');
-        setRoomCode(res.roomCode);
-        setIsMultiplayer(true);
         setIsSpectator(true);
-        setSpectatorCount(res.room?.spectatorCount || 1);
-        if (res.room?.match) setMatch(res.room.match);
         setShowRegister(false);
-        setScreen('match');
+        applyRoomState(res.room, -1);
         showQuickToast(`👀 Watching room ${res.roomCode} live!`);
       }
     );
@@ -985,7 +1050,12 @@ export default function App() {
   const handleFlipToss = async (call) => {
     soundEngine.coinFlip();
     if (isMultiplayer) {
-      getSocket().emit('toss:flip', { call });
+      getSocket().emit('toss:flip', { call }, (res) => {
+        if (!res?.ok) {
+          showQuickToast(res?.error || 'Could not flip toss.');
+          syncRoomFromServer();
+        }
+      });
       return;
     }
     try {
@@ -1008,7 +1078,12 @@ export default function App() {
   const handleDecideToss = async (decision) => {
     soundEngine.click();
     if (isMultiplayer) {
-      getSocket().emit('toss:decide', { decision });
+      getSocket().emit('toss:decide', { decision }, (res) => {
+        if (!res?.ok) {
+          showQuickToast(res?.error || 'Could not apply toss decision.');
+          syncRoomFromServer();
+        }
+      });
       return;
     }
     try {
@@ -1024,7 +1099,10 @@ export default function App() {
     soundEngine.click();
     if (isMultiplayer) {
       getSocket().emit('lineup:openers', { strikerSlot, nonStrikerSlot }, (res) => {
-        if (!res?.ok) showQuickToast(res?.error || 'Could not lock openers.');
+        if (!res?.ok) {
+          showQuickToast(res?.error || 'Could not lock openers.');
+          syncRoomFromServer();
+        }
       });
       return;
     }
@@ -1040,7 +1118,10 @@ export default function App() {
     soundEngine.click();
     if (isMultiplayer) {
       getSocket().emit('lineup:nextBatter', { batterSlot }, (res) => {
-        if (!res?.ok) showQuickToast(res?.error || 'Could not select batter.');
+        if (!res?.ok) {
+          showQuickToast(res?.error || 'Could not select batter.');
+          syncRoomFromServer();
+        }
       });
       return;
     }
@@ -1056,7 +1137,10 @@ export default function App() {
     soundEngine.click();
     if (isMultiplayer) {
       getSocket().emit('lineup:bowler', { bowlerSlot }, (res) => {
-        if (!res?.ok) showQuickToast(res?.error || 'Could not select bowler.');
+        if (!res?.ok) {
+          showQuickToast(res?.error || 'Could not select bowler.');
+          syncRoomFromServer();
+        }
       });
       return;
     }
@@ -1074,7 +1158,10 @@ export default function App() {
       setBusy(true);
       getSocket().emit('move:submit', payload, (res) => {
         setBusy(false);
-        if (!res?.ok) showQuickToast(res?.error || 'Move rejected.');
+        if (!res?.ok) {
+          showQuickToast(res?.error || 'Move rejected.');
+          syncRoomFromServer();
+        }
       });
       return;
     }
@@ -1204,7 +1291,12 @@ export default function App() {
   const handleStartSuperOver = async () => {
     soundEngine.milestoneFanfare();
     if (isMultiplayer) {
-      getSocket().emit('match:superOver');
+      getSocket().emit('match:superOver', {}, (res) => {
+        if (!res?.ok) {
+          showQuickToast(res?.error || 'Could not start Super Over.');
+          syncRoomFromServer();
+        }
+      });
       return;
     }
     try {
@@ -1221,7 +1313,12 @@ export default function App() {
   const handleNextInnings = async () => {
     soundEngine.click();
     if (isMultiplayer) {
-      getSocket().emit('match:nextInnings');
+      getSocket().emit('match:nextInnings', {}, (res) => {
+        if (!res?.ok) {
+          showQuickToast(res?.error || 'Could not start 2nd innings.');
+          syncRoomFromServer();
+        }
+      });
       return;
     }
     const res = await api.nextInnings(match.matchId);
@@ -1255,12 +1352,19 @@ export default function App() {
         showQuickToast('🏳️ You quit the match. Opponent declared winner.');
       }
     }
+    isMultiplayerRef.current = false;
+    roomCodeRef.current = null;
+    mySlotRef.current = 0;
+    lastMatchIdRef.current = null;
+    lastBallSeqRef.current = '';
     setMatch(null);
     setIsMultiplayer(false);
     setIsSpectator(false);
     setSpectatorCount(0);
     setLastReplayBall(null);
+    setAnimEvent(null);
     setRoomCode(null);
+    setMySlot(0);
     setOpponentConnected(true);
     setMotmSeen(false);
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
@@ -1418,6 +1522,12 @@ export default function App() {
         player1Name: teamName.trim() || profile?.displayName || 'Draft XI',
         player1TeamIds: draftTeamIds,
       });
+      clearRoomSession();
+      isMultiplayerRef.current = false;
+      roomCodeRef.current = null;
+      mySlotRef.current = 0;
+      lastMatchIdRef.current = res.match?.matchId || null;
+      lastBallSeqRef.current = '';
       setIsMultiplayer(false);
       setIsSpectator(false);
       setRoomCode(null);
@@ -2041,7 +2151,10 @@ export default function App() {
           pitchConditions={pitchConditions}
           chaosModifiers={chaosModifiers}
           onClose={() => {
-            if (waitingRoom) getSocket().emit('room:leave');
+            if (waitingRoom) {
+              getSocket().emit('room:leave');
+              clearRoomSession();
+            }
             setWaitingRoom(null);
             setShowRegister(false);
           }}

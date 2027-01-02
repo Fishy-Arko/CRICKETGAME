@@ -180,6 +180,40 @@ class RoomManager {
     };
   }
 
+  detachSocketFromOtherRooms(io, socket, keepRoomCode = null) {
+    const existing = this.socketToRoom.get(socket.id);
+    if (!existing) return;
+    if (keepRoomCode && existing.roomCode === keepRoomCode) return;
+
+    this.socketToRoom.delete(socket.id);
+    socket.leave(existing.roomCode);
+
+    const oldRoom = this.getRoom(existing.roomCode);
+    if (!oldRoom) return;
+
+    if (existing.slot === -1) {
+      oldRoom.spectators?.delete(socket.id);
+      io.to(oldRoom.roomCode).emit('room:update', this.publicRoomState(oldRoom));
+      return;
+    }
+
+    const oldPlayer = oldRoom.players[existing.slot];
+    if (oldPlayer && oldPlayer.socketId === socket.id) {
+      oldPlayer.connected = false;
+      oldRoom.updatedAt = Date.now();
+      io.to(oldRoom.roomCode).emit('player:disconnected', {
+        slot: existing.slot,
+        name: oldPlayer.name,
+        explicitLeave: true,
+        room: this.publicRoomState(oldRoom),
+      });
+      if (!oldRoom.players.some((p) => p && p.connected)) {
+        this.clearRoomDisconnectTimers(oldRoom.roomCode);
+        this.rooms.delete(oldRoom.roomCode);
+      }
+    }
+  }
+
   publicRoomState(room) {
     return {
       roomCode: room.roomCode,
@@ -250,6 +284,7 @@ class RoomManager {
       // Create a new 6-character room
       socket.on('room:create', async (payload = {}, ack = () => {}) => {
         try {
+          this.detachSocketFromOtherRooms(io, socket);
           const existingCodes = new Set(this.rooms.keys());
           const roomCode = generateRoomCode(existingCodes);
           const p1Data = await this.resolvePlayerPayload(
@@ -306,13 +341,35 @@ class RoomManager {
           if (payload.sessionToken) {
             const matchSlot = room.players.findIndex((p) => p && p.sessionToken === payload.sessionToken);
             if (matchSlot !== -1) {
+              this.detachSocketFromOtherRooms(io, socket, roomCode);
               return this.handleReconnect(io, socket, room, matchSlot, ack);
             }
           }
 
-          if (room.players[1] && room.players[1].connected) {
-            return ack({ ok: false, error: 'This classroom match room is already full.' });
+          // Reconnect a disconnected slot by profileId without wiping the live match!
+          if (payload.profileId) {
+            const reconnectSlot = room.players.findIndex(
+              (p) => p && !p.connected && p.profileId && p.profileId === payload.profileId
+            );
+            if (reconnectSlot !== -1) {
+              this.detachSocketFromOtherRooms(io, socket, roomCode);
+              return this.handleReconnect(io, socket, room, reconnectSlot, ack);
+            }
           }
+
+          // Never overwrite an active match or occupied room
+          if (room.players[1]) {
+            if (room.players[1].connected || (room.match && room.match.status !== 'completed')) {
+              return ack({
+                ok: false,
+                error: room.match && room.match.status !== 'completed'
+                  ? 'This match is already in progress! Watch live as Spectator or start a new room.'
+                  : 'This classroom match room is already full.',
+              });
+            }
+          }
+
+          this.detachSocketFromOtherRooms(io, socket, roomCode);
 
           const p2Data = await this.resolvePlayerPayload(
             payload.profileId,
@@ -329,6 +386,9 @@ class RoomManager {
             connected: true,
           };
           room.status = 'playing';
+          room.moveSeq = 1;
+          room.pendingMoves = { 0: null, 1: null };
+          room.rematchVotes.clear();
           room.updatedAt = Date.now();
 
           room.match = createMatch({
@@ -345,11 +405,21 @@ class RoomManager {
           socket.join(roomCode);
 
           const state = this.publicRoomState(room);
-          io.to(roomCode).emit('room:update', state);
+          // Notify host & spectators immediately; joiner receives slot + state atomically via ack!
+          socket.to(roomCode).emit('room:update', state);
           ack({ ok: true, roomCode, slot: 1, sessionToken, room: state });
         } catch (err) {
           ack({ ok: false, error: err.message || 'Could not join room' });
         }
+      });
+
+      // Authoritative state sync request (used after tab resume / stale moveSeq / mobile hiccup)
+      socket.on('room:sync', (_, ack = () => {}) => {
+        const ctx = this.socketToRoom.get(socket.id);
+        if (!ctx) return ack({ ok: false, error: 'Not in a room.' });
+        const room = this.getRoom(ctx.roomCode);
+        if (!room) return ack({ ok: false, error: 'Room not found.' });
+        ack({ ok: true, slot: ctx.slot, room: this.publicRoomState(room) });
       });
 
       // Explicit reconnect event
@@ -359,6 +429,7 @@ class RoomManager {
         if (!room) return ack({ ok: false, error: 'Room expired or not found.' });
         const slot = room.players.findIndex((p) => p && p.sessionToken === payload.sessionToken);
         if (slot === -1) return ack({ ok: false, error: 'Invalid session token for this room.' });
+        this.detachSocketFromOtherRooms(io, socket, roomCode);
         this.handleReconnect(io, socket, room, slot, ack);
       });
 
@@ -422,6 +493,10 @@ class RoomManager {
             return ack({ ok: false, error: 'Stale or duplicate move ignored.' });
           }
 
+          if (room._resolving) {
+            return ack({ ok: false, error: 'Previous ball is resolving. Syncing...' });
+          }
+
           if (room.pendingMoves[ctx.slot]) {
             return ack({ ok: false, error: 'You have already locked in your move for this ball!' });
           }
@@ -459,22 +534,27 @@ class RoomManager {
 
           // If both players locked in, resolve delivery authoritatively!
           if (room.pendingMoves[0] && room.pendingMoves[1]) {
-            const bowlMove = room.pendingMoves[innings.bowlingIdx];
-            const batMove = room.pendingMoves[innings.battingIdx];
-            const ballResult = resolveDelivery(room.match, bowlMove, batMove);
+            room._resolving = true;
+            try {
+              const bowlMove = room.pendingMoves[innings.bowlingIdx];
+              const batMove = room.pendingMoves[innings.battingIdx];
+              const ballResult = resolveDelivery(room.match, bowlMove, batMove);
 
-            room.pendingMoves = { 0: null, 1: null };
-            room.moveSeq += 1;
-            room.updatedAt = Date.now();
+              room.pendingMoves = { 0: null, 1: null };
+              room.moveSeq += 1;
+              room.updatedAt = Date.now();
 
-            if (room.match.status === 'completed') {
-              await this.updateProfilesAfterMatch(room.match);
+              if (room.match.status === 'completed') {
+                await this.updateProfilesAfterMatch(room.match);
+              }
+
+              io.to(room.roomCode).emit('ball:resolved', {
+                ball: ballResult,
+                room: this.publicRoomState(room),
+              });
+            } finally {
+              room._resolving = false;
             }
-
-            io.to(room.roomCode).emit('ball:resolved', {
-              ball: ballResult,
-              room: this.publicRoomState(room),
-            });
           }
 
           ack({ ok: true, locked: true });
@@ -703,6 +783,7 @@ class RoomManager {
         const roomCode = String(payload.roomCode || '').trim().toUpperCase();
         const room = this.getRoom(roomCode);
         if (!room) return ack({ ok: false, error: 'Room not found. Check the 6-character code.' });
+        this.detachSocketFromOtherRooms(io, socket, roomCode);
         if (!room.spectators) room.spectators = new Set();
         const specName = sanitizeName(payload.playerName, 'Spectator');
         room.spectators.add(socket.id);
@@ -803,6 +884,9 @@ class RoomManager {
 
   handleReconnect(io, socket, room, slot, ack) {
     const player = room.players[slot];
+    if (player.socketId && player.socketId !== socket.id) {
+      this.socketToRoom.delete(player.socketId);
+    }
     player.socketId = socket.id;
     player.connected = true;
     room.updatedAt = Date.now();
@@ -812,7 +896,7 @@ class RoomManager {
     socket.join(room.roomCode);
 
     const state = this.publicRoomState(room);
-    io.to(room.roomCode).emit('player:reconnected', { slot, name: player.name, room: state });
+    socket.to(room.roomCode).emit('player:reconnected', { slot, name: player.name, room: state });
     ack({ ok: true, roomCode: room.roomCode, slot, sessionToken: player.sessionToken, room: state });
   }
 
@@ -831,6 +915,11 @@ class RoomManager {
     }
     const player = room.players[ctx.slot];
     if (!player) return;
+
+    // Ignore stale disconnect from an older socket after player already reconnected!
+    if (player.socketId && player.socketId !== socket.id) {
+      return;
+    }
 
     player.connected = false;
     room.updatedAt = Date.now();
