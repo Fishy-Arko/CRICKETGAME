@@ -44,7 +44,7 @@ import {
   TEAM_KIT_PRESETS,
   TOURNAMENT_ROUNDS,
 } from '../src/db/seedData.js';
-import { generateRoomCode, verifySecretCode } from '../src/utils/security.js';
+import { deriveFriendCode, generateRoomCode, verifySecretCode } from '../src/utils/security.js';
 import { config } from '../src/config.js';
 
 test('Custom match overs (e.g. 2 overs = 12 balls) and 12 shop abilities are supported', () => {
@@ -477,6 +477,10 @@ test('Room code generator creates unique 6-character alphanumeric codes', () => 
     assert.equal(seen.has(code), false);
     seen.add(code);
   }
+  const fc1 = deriveFriendCode('plr_friend_alpha');
+  assert.match(fc1, /^[A-HJ-NP-Z2-9]{6}$/);
+  assert.equal(fc1, deriveFriendCode('plr_friend_alpha'), 'Friend code must stay permanent per profile');
+  assert.notEqual(fc1, deriveFriendCode('plr_friend_beta'));
 });
 
 test('Spinners only bowl spin deliveries and pacers only bowl pace deliveries', () => {

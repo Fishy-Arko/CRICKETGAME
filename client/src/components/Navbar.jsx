@@ -1,10 +1,11 @@
 import React from 'react';
-import { Coins, Crown, ShoppingBag, Users, Volume2, VolumeX, Home, Trophy, Zap } from 'lucide-react';
+import { Coins, Crown, ShoppingBag, Users, Volume2, VolumeX, Home, Trophy, Zap, UserPlus } from 'lucide-react';
 
 export function Navbar({ screen, onNavigate, profile, muted, onToggleMute, lowGraphics = false, onToggleLowGraphics }) {
   const navItems = [
     { id: 'home', label: 'Play', icon: Home },
     { id: 'cards', label: 'My Team', icon: Users },
+    { id: 'friends', label: 'Friends', icon: UserPlus },
     { id: 'shop', label: 'Shop', icon: ShoppingBag },
     { id: 'leaderboard', label: 'Ranks', icon: Trophy },
   ];
@@ -106,7 +107,7 @@ export function Navbar({ screen, onNavigate, profile, muted, onToggleMute, lowGr
         aria-label="Mobile Navigation"
         className="pointer-events-auto fixed bottom-0 left-0 right-0 z-40 px-2.5 pt-1 safe-bottom sm:hidden"
       >
-        <div className="glass-dark mx-auto grid grid-cols-4 gap-1 rounded-2xl border border-white/15 p-1.5 shadow-[0_-10px_36px_rgba(0,0,0,0.55)]">
+        <div className="glass-dark mx-auto grid grid-cols-5 gap-1 rounded-2xl border border-white/15 p-1.5 shadow-[0_-10px_36px_rgba(0,0,0,0.55)]">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = screen === item.id;

@@ -38,6 +38,20 @@ export function generateId(prefix = 'id') {
   return `${prefix}_${crypto.randomBytes(8).toString('hex')}`;
 }
 
+/**
+ * Deterministic, permanent 6-character Friend Code derived from a profile ID.
+ * Uses unambiguous alphabet (no 0/O/1/I) so players can share it easily.
+ */
+export function deriveFriendCode(profileId) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const digest = crypto.createHash('sha256').update(`arko_friend_code_v1::${String(profileId || '')}`, 'utf8').digest();
+  let code = '';
+  for (let i = 0; i < 6; i++) {
+    code += alphabet[digest[i] % alphabet.length];
+  }
+  return code;
+}
+
 export function sanitizeName(name, fallback = 'Player') {
   if (typeof name !== 'string') return fallback;
   const cleaned = name.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 22);

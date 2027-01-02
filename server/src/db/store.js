@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { config } from '../config.js';
 import { BASE_PLAYER_CARDS, SHOP_ITEMS, STARTER_OWNED_CARD_IDS } from './seedData.js';
 import { normalizeInventory, STARTER_POWER_UP_INVENTORY } from '../engine/powerUpManager.js';
-import { generateId, sanitizeName } from '../utils/security.js';
+import { clamp, deriveFriendCode, generateId, generateRoomCode, sanitizeName } from '../utils/security.js';
 
 /**
  * Unified storage repository.
@@ -23,6 +23,7 @@ class DataStore {
       codeRedemptions: {},
       reviews: [],
       adminMeta: {},
+      social: { friendships: {}, tournaments: [], invites: [] },
     };
     this.presence = new Map(); // profileId -> { lastSeenMs, screen, inMatch, matchSummary }
   }
@@ -65,6 +66,13 @@ class DataStore {
           codeRedemptions: parsed.codeRedemptions || {},
           reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
           adminMeta: parsed.adminMeta && typeof parsed.adminMeta === 'object' ? parsed.adminMeta : {},
+          social: parsed.social && typeof parsed.social === 'object'
+            ? {
+                friendships: parsed.social.friendships || {},
+                tournaments: Array.isArray(parsed.social.tournaments) ? parsed.social.tournaments : [],
+                invites: Array.isArray(parsed.social.invites) ? parsed.social.invites : [],
+              }
+            : { friendships: {}, tournaments: [], invites: [] },
         };
       } else {
         this.saveLocal();
@@ -583,7 +591,7 @@ class DataStore {
 }
 
   async getLeaderboard() {
-    const SYSTEM_IDS = ['__arko_reviews_store__', '__arko_admin_meta__'];
+    const SYSTEM_IDS = ['__arko_reviews_store__', '__arko_admin_meta__', '__arko_social_store__'];
     if (this.mode === 'supabase') {
       const { data } = await this.supabase
         .from('profiles')
@@ -787,7 +795,7 @@ class DataStore {
   }
 
   async getAllProfilesForAdmin() {
-    const SYSTEM_IDS = new Set(['__arko_reviews_store__', '__arko_admin_meta__']);
+    const SYSTEM_IDS = new Set(['__arko_reviews_store__', '__arko_admin_meta__', '__arko_social_store__']);
     const metaMap = await this.readAdminMetaMap();
     const cardById = new Map(BASE_PLAYER_CARDS.map((c) => [c.id, c]));
 
@@ -1011,6 +1019,349 @@ class DataStore {
       }
     }
     return false;
+  }
+
+  // ==================== FRIENDS, MATCH INVITES & FRIEND TOURNAMENTS ====================
+  // Stored persistently inside Supabase public.profiles (__arko_social_store__) — zero SQL migration required!
+  async readSocialState() {
+    if (this.mode === 'supabase' && this.supabase) {
+      const { data, error } = await this.supabase
+        .from('profiles')
+        .select('owned_items')
+        .eq('id', '__arko_social_store__')
+        .maybeSingle();
+      if (!error) {
+        const list = Array.isArray(data?.owned_items) ? data.owned_items : [];
+        const byKey = new Map(list.filter((x) => x && x.key).map((x) => [x.key, x.data]));
+        return {
+          friendships: byKey.get('friendships') && typeof byKey.get('friendships') === 'object' ? byKey.get('friendships') : {},
+          tournaments: Array.isArray(byKey.get('tournaments')) ? byKey.get('tournaments') : [],
+          invites: Array.isArray(byKey.get('invites')) ? byKey.get('invites') : [],
+        };
+      }
+    }
+    const s = this.state.social || {};
+    return {
+      friendships: s.friendships && typeof s.friendships === 'object' ? { ...s.friendships } : {},
+      tournaments: Array.isArray(s.tournaments) ? [...s.tournaments] : [],
+      invites: Array.isArray(s.invites) ? [...s.invites] : [],
+    };
+  }
+
+  async writeSocialState(social) {
+    const clean = {
+      friendships: social?.friendships && typeof social.friendships === 'object' ? social.friendships : {},
+      tournaments: Array.isArray(social?.tournaments) ? social.tournaments.slice(0, 60) : [],
+      invites: Array.isArray(social?.invites) ? social.invites.slice(0, 120) : [],
+    };
+    if (this.mode === 'supabase' && this.supabase) {
+      const payload = [
+        { key: 'friendships', data: clean.friendships },
+        { key: 'tournaments', data: clean.tournaments },
+        { key: 'invites', data: clean.invites },
+      ];
+      const { error } = await this.supabase.from('profiles').upsert(
+        {
+          id: '__arko_social_store__',
+          display_name: '__SYSTEM_SOCIAL__',
+          chalk_coins: 0,
+          owned_items: payload,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' }
+      );
+      if (!error) return true;
+      console.warn('[DB] Supabase social_store write fallback:', error.message);
+    }
+    this.state.social = clean;
+    this.saveLocal();
+    return true;
+  }
+
+  async listAllRealProfilesLight() {
+    const SYSTEM_IDS = new Set(['__arko_reviews_store__', '__arko_admin_meta__', '__arko_social_store__']);
+    if (this.mode === 'supabase' && this.supabase) {
+      const { data, error } = await this.supabase
+        .from('profiles')
+        .select('id, display_name, wins, losses, ties, matches_played, total_runs, total_wickets, sixes_hit, highest_score, godarko_unlocked, tournament')
+        .limit(300);
+      if (!error && Array.isArray(data)) {
+        return data.filter((r) => r?.id && !SYSTEM_IDS.has(r.id)).map((r) => this.computeRankEntry(r));
+      }
+    }
+    return Object.values(this.state.profiles || {})
+      .filter((p) => p?.id && !SYSTEM_IDS.has(p.id))
+      .map((p) => this.computeRankEntry(p));
+  }
+
+  async getFriendsOverview(profileId) {
+    const myId = String(profileId || '').trim();
+    const myFriendCode = deriveFriendCode(myId);
+    const [social, allProfiles] = await Promise.all([
+      this.readSocialState(),
+      this.listAllRealProfilesLight(),
+    ]);
+    const byId = new Map(allProfiles.map((p) => [p.id, p]));
+    const friendIds = Array.isArray(social.friendships[myId]) ? social.friendships[myId] : [];
+    const friendSet = new Set(friendIds);
+
+    const friends = friendIds
+      .map((fid) => {
+        const p = byId.get(fid);
+        if (!p) return null;
+        return {
+          ...p,
+          friendCode: deriveFriendCode(fid),
+          presence: this.getPresence(fid),
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => {
+        const score = (x) => (x.presence?.status === 'playing' ? 2 : x.presence?.status === 'online' ? 1 : 0);
+        return score(b) - score(a) || b.rankPoints - a.rankPoints;
+      });
+
+    // Only keep recent invites (< 2 hours old) addressed to this player
+    const cutoff = Date.now() - 2 * 60 * 60 * 1000;
+    const invites = (social.invites || [])
+      .filter((inv) => inv.toProfileId === myId && new Date(inv.at).getTime() >= cutoff)
+      .map((inv) => ({
+        ...inv,
+        fromName: byId.get(inv.fromProfileId)?.displayName || inv.fromName || 'Friend',
+      }))
+      .slice(0, 10);
+
+    // Show tournaments user hosts, joined, OR open tournaments hosted by a friend!
+    const tournaments = (social.tournaments || [])
+      .filter((t) => {
+        if (t.hostProfileId === myId) return true;
+        if ((t.participants || []).some((pt) => pt.profileId === myId)) return true;
+        if (t.status === 'open' && friendSet.has(t.hostProfileId)) return true;
+        return false;
+      })
+      .map((t) => ({
+        ...t,
+        participants: (t.participants || []).map((pt) => ({
+          ...pt,
+          displayName: byId.get(pt.profileId)?.displayName || pt.displayName || 'Player',
+          presence: this.getPresence(pt.profileId),
+        })),
+      }))
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 20);
+
+    return { myFriendCode, friends, invites, tournaments };
+  }
+
+  async addFriendByCode(profileId, rawCode) {
+    const myId = String(profileId || '').trim();
+    const code = String(rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 6) {
+      throw new Error('Friend code must be exactly 6 characters.');
+    }
+    if (deriveFriendCode(myId) === code) {
+      throw new Error('You cannot add your own Friend Code!');
+    }
+    const [social, allProfiles] = await Promise.all([
+      this.readSocialState(),
+      this.listAllRealProfilesLight(),
+    ]);
+    const target = allProfiles.find((p) => deriveFriendCode(p.id) === code);
+    if (!target) {
+      throw new Error('No player found with that 6-character Friend Code. Ask them to open the game once first!');
+    }
+    const myList = new Set(Array.isArray(social.friendships[myId]) ? social.friendships[myId] : []);
+    const theirList = new Set(Array.isArray(social.friendships[target.id]) ? social.friendships[target.id] : []);
+    if (myList.has(target.id)) {
+      throw new Error(`${target.displayName} is already in your Friends list!`);
+    }
+    myList.add(target.id);
+    theirList.add(myId);
+    social.friendships[myId] = [...myList];
+    social.friendships[target.id] = [...theirList];
+    await this.writeSocialState(social);
+    return target;
+  }
+
+  async removeFriend(profileId, friendId) {
+    const myId = String(profileId || '').trim();
+    const fid = String(friendId || '').trim();
+    const social = await this.readSocialState();
+    social.friendships[myId] = (social.friendships[myId] || []).filter((x) => x !== fid);
+    social.friendships[fid] = (social.friendships[fid] || []).filter((x) => x !== myId);
+    await this.writeSocialState(social);
+    return true;
+  }
+
+  async createMatchInvite({ fromProfileId, toProfileId, roomCode, maxOvers = 3, tournamentName = '' }) {
+    const social = await this.readSocialState();
+    const fromProf = await this.getOrCreateProfile(fromProfileId);
+    const invite = {
+      id: generateId('inv'),
+      fromProfileId,
+      fromName: fromProf.displayName || 'Friend',
+      toProfileId,
+      roomCode: String(roomCode || '').trim().toUpperCase(),
+      maxOvers: clamp(Math.round(Number(maxOvers) || 3), 1, 20),
+      tournamentName: String(tournamentName || '').slice(0, 40),
+      at: new Date().toISOString(),
+    };
+    social.invites = [invite, ...(social.invites || []).filter((x) => !(x.fromProfileId === fromProfileId && x.toProfileId === toProfileId))].slice(0, 100);
+    await this.writeSocialState(social);
+    return invite;
+  }
+
+  async dismissMatchInvite(profileId, inviteId) {
+    const social = await this.readSocialState();
+    social.invites = (social.invites || []).filter((inv) => !(inv.id === inviteId && inv.toProfileId === profileId));
+    await this.writeSocialState(social);
+    return true;
+  }
+
+  async createFriendTournament({ hostProfileId, name, maxPlayers = 4, maxOvers = 3 }) {
+    const host = await this.getOrCreateProfile(hostProfileId);
+    const social = await this.readSocialState();
+    const existingCodes = new Set((social.tournaments || []).map((t) => t.code));
+    const code = generateRoomCode(existingCodes);
+    const cleanSize = Number(maxPlayers) >= 8 ? 8 : 4;
+    const cleanOvers = clamp(Math.round(Number(maxOvers) || 3), 1, 20);
+    const tournament = {
+      id: generateId('cup'),
+      code,
+      name: sanitizeName(name, `${host.displayName}'s Cup`),
+      hostProfileId: host.id,
+      hostName: host.displayName || 'Host',
+      maxPlayers: cleanSize,
+      maxOvers: cleanOvers,
+      status: 'open', // open | active | completed
+      participants: [{ profileId: host.id, displayName: host.displayName || 'Host', friendCode: deriveFriendCode(host.id) }],
+      rounds: [], // [ [ { id, round, p1, p2, winnerId, roomCode } ], ... ]
+      championId: null,
+      championName: null,
+      createdAt: new Date().toISOString(),
+    };
+    social.tournaments = [tournament, ...(social.tournaments || [])].slice(0, 50);
+    await this.writeSocialState(social);
+    return tournament;
+  }
+
+  async joinFriendTournament(profileId, rawCode) {
+    const code = String(rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const prof = await this.getOrCreateProfile(profileId);
+    const social = await this.readSocialState();
+    const t = (social.tournaments || []).find((x) => x.code === code);
+    if (!t) throw new Error('No tournament found with that 6-character code.');
+    if (t.status !== 'open') throw new Error('This tournament has already started or finished.');
+    if (t.participants.some((pt) => pt.profileId === prof.id)) {
+      throw new Error('You already joined this tournament!');
+    }
+    if (t.participants.length >= t.maxPlayers) {
+      throw new Error('This tournament is already full!');
+    }
+    t.participants.push({ profileId: prof.id, displayName: prof.displayName || 'Player', friendCode: deriveFriendCode(prof.id) });
+    await this.writeSocialState(social);
+    return t;
+  }
+
+  async startFriendTournament(hostProfileId, tournamentId) {
+    const social = await this.readSocialState();
+    const t = (social.tournaments || []).find((x) => x.id === tournamentId);
+    if (!t) throw new Error('Tournament not found.');
+    if (t.hostProfileId !== hostProfileId) throw new Error('Only the host can start this tournament.');
+    if (t.status !== 'open') throw new Error('Tournament already started.');
+    if (t.participants.length < 2) throw new Error('Need at least 2 players to start the bracket!');
+
+    // Shuffle players & build Round 1 knockout bracket (handle odd count with clean BYE!)
+    const shuffled = [...t.participants].sort(() => Math.random() - 0.5);
+    const round1 = [];
+    for (let i = 0; i < shuffled.length; i += 2) {
+      const p1 = shuffled[i];
+      const p2 = shuffled[i + 1] || null;
+      round1.push({
+        id: generateId('tm'),
+        round: 1,
+        p1,
+        p2,
+        winnerId: p2 ? null : p1.profileId,
+        roomCode: null,
+      });
+    }
+    t.rounds = [round1];
+    t.status = 'active';
+
+    // If Round 1 only had 1 match (2 players) wait for play; otherwise if all matches have winners auto-advance
+    this._advanceTournamentIfReady(t);
+    await this.writeSocialState(social);
+    return t;
+  }
+
+  _advanceTournamentIfReady(t) {
+    let guard = 0;
+    while (t.status === 'active' && guard++ < 5) {
+      const curRound = t.rounds[t.rounds.length - 1];
+      if (!curRound || curRound.length === 0) break;
+      if (curRound.some((m) => !m.winnerId)) break;
+      const winners = curRound.map((m) => (m.winnerId === m.p1?.profileId ? m.p1 : m.p2)).filter(Boolean);
+      if (winners.length === 1) {
+        t.status = 'completed';
+        t.championId = winners[0].profileId;
+        t.championName = winners[0].displayName;
+        break;
+      }
+      const nextRound = [];
+      const rNum = t.rounds.length + 1;
+      for (let i = 0; i < winners.length; i += 2) {
+        const p1 = winners[i];
+        const p2 = winners[i + 1] || null;
+        nextRound.push({
+          id: generateId('tm'),
+          round: rNum,
+          p1,
+          p2,
+          winnerId: p2 ? null : p1.profileId,
+          roomCode: null,
+        });
+      }
+      t.rounds.push(nextRound);
+    }
+  }
+
+  async linkTournamentMatchRoom(tournamentId, matchId, roomCode) {
+    const social = await this.readSocialState();
+    const t = (social.tournaments || []).find((x) => x.id === tournamentId);
+    if (!t) throw new Error('Tournament not found.');
+    for (const r of t.rounds || []) {
+      const m = r.find((x) => x.id === matchId);
+      if (m) {
+        m.roomCode = String(roomCode || '').trim().toUpperCase();
+        await this.writeSocialState(social);
+        return t;
+      }
+    }
+    throw new Error('Match not found in bracket.');
+  }
+
+  async recordTournamentMatchWinner(actorProfileId, tournamentId, matchId, winnerProfileId) {
+    const social = await this.readSocialState();
+    const t = (social.tournaments || []).find((x) => x.id === tournamentId);
+    if (!t) throw new Error('Tournament not found.');
+    if (t.status !== 'active') throw new Error('Tournament is not active.');
+    for (const r of t.rounds || []) {
+      const m = r.find((x) => x.id === matchId);
+      if (!m) continue;
+      const isParticipant = m.p1?.profileId === actorProfileId || m.p2?.profileId === actorProfileId;
+      if (t.hostProfileId !== actorProfileId && !isParticipant) {
+        throw new Error('Only the host or match players can report the winner.');
+      }
+      if (winnerProfileId !== m.p1?.profileId && winnerProfileId !== m.p2?.profileId) {
+        throw new Error('Invalid winner selected.');
+      }
+      m.winnerId = winnerProfileId;
+      this._advanceTournamentIfReady(t);
+      await this.writeSocialState(social);
+      return t;
+    }
+    throw new Error('Bracket match not found.');
   }
 
   getShopCatalog() {

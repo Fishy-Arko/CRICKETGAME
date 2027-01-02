@@ -1593,3 +1593,126 @@ apiRouter.post('/admin/player/ban', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// ==================== FRIENDS, 6-DIGIT CODES, MATCH INVITES & FRIEND TOURNAMENTS ====================
+apiRouter.get('/friends/:profileId', async (req, res) => {
+  try {
+    const overview = await db.getFriendsOverview(req.params.profileId);
+    res.json({ ok: true, ...overview });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/friends/add', async (req, res) => {
+  try {
+    const { profileId, friendCode } = req.body || {};
+    if (!profileId || !friendCode) return res.status(400).json({ error: 'Enter a 6-character Friend Code.' });
+    const added = await db.addFriendByCode(profileId, friendCode);
+    const overview = await db.getFriendsOverview(profileId);
+    res.json({ ok: true, added, message: `Added ${added.displayName} as a friend!`, ...overview });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/friends/remove', async (req, res) => {
+  try {
+    const { profileId, friendId } = req.body || {};
+    if (!profileId || !friendId) return res.status(400).json({ error: 'Missing friend ID.' });
+    await db.removeFriend(profileId, friendId);
+    const overview = await db.getFriendsOverview(profileId);
+    res.json({ ok: true, ...overview });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/friends/invite', async (req, res) => {
+  try {
+    const { profileId, toProfileId, roomCode, maxOvers = 3, tournamentName = '' } = req.body || {};
+    if (!profileId || !toProfileId || !roomCode) {
+      return res.status(400).json({ error: 'Missing invite fields.' });
+    }
+    const invite = await db.createMatchInvite({ fromProfileId: profileId, toProfileId, roomCode, maxOvers, tournamentName });
+    res.json({ ok: true, invite });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/friends/invite/dismiss', async (req, res) => {
+  try {
+    const { profileId, inviteId } = req.body || {};
+    if (!profileId || !inviteId) return res.status(400).json({ error: 'Missing invite ID.' });
+    await db.dismissMatchInvite(profileId, inviteId);
+    const overview = await db.getFriendsOverview(profileId);
+    res.json({ ok: true, ...overview });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/tournaments/create', async (req, res) => {
+  try {
+    const { profileId, name, maxPlayers = 4, maxOvers = 3 } = req.body || {};
+    if (!profileId) return res.status(400).json({ error: 'Missing profileId.' });
+    const tournament = await db.createFriendTournament({ hostProfileId: profileId, name, maxPlayers, maxOvers });
+    const overview = await db.getFriendsOverview(profileId);
+    res.json({ ok: true, tournament, message: `Tournament "${tournament.name}" hosted! Share code ${tournament.code}.`, ...overview });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/tournaments/join', async (req, res) => {
+  try {
+    const { profileId, code } = req.body || {};
+    if (!profileId || !code) return res.status(400).json({ error: 'Enter a 6-character Tournament Code.' });
+    const tournament = await db.joinFriendTournament(profileId, code);
+    const overview = await db.getFriendsOverview(profileId);
+    res.json({ ok: true, tournament, message: `Joined "${tournament.name}"!`, ...overview });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/tournaments/start', async (req, res) => {
+  try {
+    const { profileId, tournamentId } = req.body || {};
+    const tournament = await db.startFriendTournament(profileId, tournamentId);
+    const overview = await db.getFriendsOverview(profileId);
+    res.json({ ok: true, tournament, message: `Bracket started for "${tournament.name}"!`, ...overview });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/tournaments/link-room', async (req, res) => {
+  try {
+    const { profileId, tournamentId, matchId, roomCode } = req.body || {};
+    const tournament = await db.linkTournamentMatchRoom(tournamentId, matchId, roomCode);
+    const overview = await db.getFriendsOverview(profileId);
+    res.json({ ok: true, tournament, ...overview });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/tournaments/record-winner', async (req, res) => {
+  try {
+    const { profileId, tournamentId, matchId, winnerProfileId } = req.body || {};
+    const tournament = await db.recordTournamentMatchWinner(profileId, tournamentId, matchId, winnerProfileId);
+    const overview = await db.getFriendsOverview(profileId);
+    res.json({
+      ok: true,
+      tournament,
+      message: tournament.status === 'completed'
+        ? `🏆 ${tournament.championName} wins "${tournament.name}"!`
+        : 'Winner recorded — bracket advanced!',
+      ...overview,
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});

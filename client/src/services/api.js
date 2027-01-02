@@ -279,4 +279,61 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ password, targetProfileId, banned, reason }),
     }),
+
+  getFriendsOverview: () =>
+    request(`/api/friends/${getProfileId()}`, { method: 'GET' }),
+
+  addFriendByCode: (friendCode) =>
+    request('/api/friends/add', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), friendCode }),
+    }),
+
+  removeFriend: (friendId) =>
+    request('/api/friends/remove', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), friendId }),
+    }),
+
+  sendFriendInvite: ({ toProfileId, roomCode, maxOvers = 3, tournamentName = '' }) =>
+    request('/api/friends/invite', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), toProfileId, roomCode, maxOvers, tournamentName }),
+    }),
+
+  dismissFriendInvite: (inviteId) =>
+    request('/api/friends/invite/dismiss', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), inviteId }),
+    }),
+
+  createFriendTournament: ({ name, maxPlayers = 4, maxOvers = 3 }) =>
+    request('/api/tournaments/create', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), name, maxPlayers, maxOvers }),
+    }),
+
+  joinFriendTournament: (code) =>
+    request('/api/tournaments/join', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), code }),
+    }),
+
+  startFriendTournament: (tournamentId) =>
+    request('/api/tournaments/start', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), tournamentId }),
+    }),
+
+  linkTournamentRoom: (tournamentId, matchId, roomCode) =>
+    request('/api/tournaments/link-room', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), tournamentId, matchId, roomCode }),
+    }),
+
+  recordTournamentWinner: (tournamentId, matchId, winnerProfileId) =>
+    request('/api/tournaments/record-winner', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: getProfileId(), tournamentId, matchId, winnerProfileId }),
+    }),
 };

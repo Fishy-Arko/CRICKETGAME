@@ -35,6 +35,7 @@ import { ReviewModal } from './components/ReviewModal.jsx';
 import { ReviewPopupModal } from './components/ReviewPopupModal.jsx';
 import { AdminBlessingModal } from './components/AdminBlessingModal.jsx';
 import { AdminMessageModal } from './components/AdminMessageModal.jsx';
+import { FriendsView } from './components/FriendsView.jsx';
 import { api, getProfileId, saveProfileSnapshot } from './services/api.js';
 import { clearRoomSession, getSocket, loadRoomSession, saveRoomSession } from './services/socket.js';
 import { soundEngine } from './audio/soundEngine.js';
@@ -744,6 +745,57 @@ export default function App() {
         saveRoomSession(res.roomCode, res.sessionToken, res.slot);
       }
     );
+  };
+
+  const handleChallengeFriend = useCallback((friend, opts = {}) => {
+    const overs = Number(opts.maxOvers) || 3;
+    setBusy(true);
+    setRegError('');
+    setRegisterMode('multiplayer');
+    setShowRegister(true);
+    const socket = getSocket();
+    socket.emit(
+      'room:create',
+      {
+        profileId: getProfileId(),
+        playerName: teamName || profile?.displayName || 'Team 1',
+        maxOvers: overs,
+        isPublic: false,
+        teamCardIds: profile?.activeTeamIds,
+      },
+      async (res) => {
+        setBusy(false);
+        if (!res?.ok) return setRegError(res?.error || 'Could not create room.');
+        setMySlot(res.slot);
+        setRoomCode(res.roomCode);
+        setWaitingRoom(res.room);
+        saveRoomSession(res.roomCode, res.sessionToken, res.slot);
+        if (opts.tournamentId && opts.matchId) {
+          try {
+            await api.linkTournamentRoom(opts.tournamentId, opts.matchId, res.roomCode);
+          } catch {}
+        }
+        const targetId = friend?.profileId || friend?.id;
+        if (targetId && targetId !== getProfileId()) {
+          try {
+            await api.sendFriendInvite({
+              toProfileId: targetId,
+              roomCode: res.roomCode,
+              maxOvers: overs,
+              tournamentName: opts.tournamentName || '',
+            });
+            showQuickToast(`Invite sent to ${friend.displayName || 'friend'}! Room: ${res.roomCode}`);
+          } catch {}
+        }
+      }
+    );
+  }, [teamName, profile, showQuickToast]);
+
+  const handleJoinFriendRoom = (code) => {
+    if (!code) return;
+    setRegisterMode('multiplayer');
+    setShowRegister(true);
+    handleJoinRoom(code, teamName || profile?.displayName || 'Team 2');
   };
 
   const handleRefreshOpenRooms = () => {
@@ -1581,7 +1633,7 @@ export default function App() {
             batSkin={activeBatSkin}
             ballSkin={activeBallSkin}
             lowGraphics={lowGraphics}
-            paused={screen === 'cards' || screen === 'shop' || screen === 'leaderboard'}
+            paused={screen === 'cards' || screen === 'friends' || screen === 'shop' || screen === 'leaderboard'}
           />
         </ErrorBoundary>
       </div>
@@ -1654,6 +1706,15 @@ export default function App() {
           onSetCaptain={handleSetCaptain}
           onUpgradeCard={handleUpgradeCard}
           onOpenShop={() => navigateTo('shop')}
+        />
+      )}
+
+      {screen === 'friends' && (
+        <FriendsView
+          profile={profile}
+          onChallengeFriend={handleChallengeFriend}
+          onJoinRoomCode={handleJoinFriendRoom}
+          onToast={showQuickToast}
         />
       )}
 
