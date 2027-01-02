@@ -33,6 +33,7 @@ import { RotateOverlay } from './components/RotateOverlay.jsx';
 import { MarvelPopupModal } from './components/MarvelPopupModal.jsx';
 import { NewYearPopupModal } from './components/NewYearPopupModal.jsx';
 import { ReviewModal } from './components/ReviewModal.jsx';
+import { SettingsModal } from './components/SettingsModal.jsx';
 import { ReviewPopupModal } from './components/ReviewPopupModal.jsx';
 import { AuthModal } from './components/AuthModal.jsx';
 import { AdminBlessingModal } from './components/AdminBlessingModal.jsx';
@@ -68,6 +69,7 @@ export default function App() {
   });
   const [showPracticeNets, setShowPracticeNets] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authAccount, setAuthAccount] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -2073,10 +2075,10 @@ export default function App() {
             navigateTo(s);
           }}
           profile={profile}
-          muted={muted}
-          onToggleMute={handleToggleMute}
-          lowGraphics={lowGraphics}
-          onToggleLowGraphics={handleToggleLowGraphics}
+          onOpenSettings={() => {
+            soundEngine.click();
+            setShowSettingsModal(true);
+          }}
           pendingInvitesCount={pendingInvitesCount}
         />
       )}
@@ -2099,13 +2101,9 @@ export default function App() {
             soundEngine.click();
             setShowPracticeNets(true);
           }}
-          onOpenGuide={() => {
+          onOpenSettings={() => {
             soundEngine.click();
-            setGuideTab('bat');
-          }}
-          onOpenReview={() => {
-            soundEngine.click();
-            setShowReviewModal(true);
+            setShowSettingsModal(true);
           }}
           onOpenAuth={() => {
             soundEngine.click();
@@ -2114,11 +2112,6 @@ export default function App() {
           authAccount={authAccount}
           onSetTeamKit={handleSetTeamKit}
           onOpenQuests={() => setShowQuestsModal(true)}
-          canInstallApp={Boolean(installPromptEvent)}
-          onInstallApp={handleInstallApp}
-          musicOn={musicOn}
-          onToggleMusic={handleToggleMusic}
-          onSetOrientation={handleToggleOrientation}
           pendingInvitesCount={pendingInvitesCount}
           onOpenFriendInbox={() => {
             soundEngine.click();
@@ -2497,6 +2490,36 @@ export default function App() {
             setAnimEvent(null);
             setShowReviewModal(false);
           }}
+        />
+      )}
+
+      {showSettingsModal && (
+        <SettingsModal
+          muted={muted}
+          onToggleMute={handleToggleMute}
+          commentaryOn={commentaryOn}
+          onToggleCommentary={handleToggleCommentary}
+          musicOn={musicOn}
+          onToggleMusic={handleToggleMusic}
+          lowGraphics={lowGraphics}
+          onToggleLowGraphics={handleToggleLowGraphics}
+          onSetOrientation={handleToggleOrientation}
+          authAccount={authAccount}
+          onOpenAuth={() => {
+            soundEngine.click();
+            setShowAuthModal(true);
+          }}
+          onOpenGuide={() => {
+            soundEngine.click();
+            setGuideTab('bat');
+          }}
+          onOpenReview={() => {
+            soundEngine.click();
+            setShowReviewModal(true);
+          }}
+          canInstallApp={Boolean(installPromptEvent)}
+          onInstallApp={handleInstallApp}
+          onClose={() => setShowSettingsModal(false)}
         />
       )}
 

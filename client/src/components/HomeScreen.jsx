@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Bell, BookOpen, CalendarCheck, Crown, Gavel, Globe, MessageSquarePlus, Music, Play, RectangleHorizontal, ShoppingBag, Smartphone, Swords, Target, Trophy, UserPlus, Users, ArrowRight } from 'lucide-react';
+import React from 'react';
+import { Bell, CalendarCheck, Gavel, Globe, Play, Settings, Swords, Target, Trophy, ArrowRight } from 'lucide-react';
 
 const TEAM_EMBLEMS = ['🦁', '⚡', '🔥', '👑', '🦅', '🎯', '🛡️', '🏆'];
 
@@ -16,34 +16,15 @@ export function HomeScreen({
   onOpenCupBracket,
   onOpenAuctionDraft,
   onOpenPracticeNets,
-  onOpenGuide,
-  onOpenReview,
+  onOpenSettings,
   onOpenAuth,
   authAccount = null,
   onSetTeamKit,
   onOpenQuests,
-  canInstallApp = false,
-  onInstallApp,
-  musicOn = false,
-  onToggleMusic,
-  onSetOrientation,
   pendingInvitesCount = 0,
   onOpenFriendInbox,
   onNavigate,
 }) {
-  const [isLandscape, setIsLandscape] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth > window.innerHeight : false
-  );
-
-  useEffect(() => {
-    const sync = () => setIsLandscape(window.innerWidth > window.innerHeight);
-    window.addEventListener('resize', sync);
-    window.addEventListener('orientationchange', sync);
-    return () => {
-      window.removeEventListener('resize', sync);
-      window.removeEventListener('orientationchange', sync);
-    };
-  }, []);
   const ready = teamName.trim().length > 0;
   const activeCup = profile?.tournament?.active ? profile.tournament : null;
   const nextRoundNum = activeCup ? Math.max(1, Math.min(3, Number(activeCup.round) || 1)) : 1;
@@ -292,11 +273,11 @@ export function HomeScreen({
           </button>
         </div>
 
-        {/* Quick nav pills (tight single row on landscape phones!) */}
-        <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 sm:mt-3 sm:gap-2">
+        {/* Clean quick action row (Sound, Commentary, Music, Guide, Review, Sync & Display live inside Settings!) */}
+        <div className="mt-2.5 flex items-center justify-center gap-2 sm:mt-3">
           <button
             onClick={onOpenQuests}
-            className="glass-dark relative inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-amber-200 transition hover:bg-white/15 sm:px-4 sm:py-2 sm:text-xs"
+            className="glass-dark relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-amber-200 transition hover:bg-white/15 sm:px-4"
           >
             <CalendarCheck className="h-3.5 w-3.5 text-amber-300" />
             Quests
@@ -304,124 +285,19 @@ export function HomeScreen({
           </button>
           <button
             onClick={onOpenPracticeNets}
-            className="glass-dark inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-emerald-200 transition hover:bg-white/15 sm:px-3 sm:py-2 sm:text-xs"
+            className="glass-dark inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-emerald-200 transition hover:bg-white/15 sm:px-4"
           >
             <Target className="h-3.5 w-3.5 text-emerald-300" />
-            Nets
+            Practice Nets
           </button>
-          {onOpenGuide && (
+          {onOpenSettings && (
             <button
-              onClick={onOpenGuide}
-              className="glass-dark inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-sky-200 transition hover:bg-white/15 sm:px-3 sm:py-2 sm:text-xs"
+              onClick={onOpenSettings}
+              className="glass-dark inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-3.5 py-2 text-xs font-bold text-slate-100 transition hover:border-amber-300/50 hover:bg-white/15 sm:px-4"
             >
-              <BookOpen className="h-3.5 w-3.5 text-sky-300" />
-              Guide
+              <Settings className="h-3.5 w-3.5 text-amber-300" />
+              Settings
             </button>
-          )}
-          {onOpenAuth && (
-            <button
-              onClick={onOpenAuth}
-              className={`glass-dark inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition hover:bg-white/15 sm:px-3 sm:py-2 sm:text-xs ${
-                authAccount
-                  ? 'border-emerald-400/50 text-emerald-200'
-                  : 'border-cyan-300/45 text-cyan-200'
-              }`}
-            >
-              <Globe className={`h-3.5 w-3.5 ${authAccount ? 'text-emerald-300' : 'text-cyan-300'}`} />
-              {authAccount ? 'Synced ✓' : 'Login / Sync'}
-            </button>
-          )}
-          {onOpenReview && (
-            <button
-              onClick={onOpenReview}
-              className="glass-dark inline-flex items-center gap-1.5 rounded-xl border border-amber-300/35 px-2.5 py-1.5 text-[11px] font-bold text-amber-200 transition hover:bg-white/15 sm:px-3 sm:py-2 sm:text-xs"
-            >
-              <MessageSquarePlus className="h-3.5 w-3.5 text-amber-300" />
-              Review
-            </button>
-          )}
-          <button
-            onClick={() => onNavigate('cards')}
-            className="glass-dark inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-slate-100 transition hover:bg-white/15 sm:px-4 sm:py-2 sm:text-xs"
-          >
-            <Users className="h-3.5 w-3.5 text-sky-300" />
-            Team ({profile?.ownedCardIds?.length ?? 21})
-          </button>
-          <button
-            onClick={() => (pendingInvitesCount > 0 && onOpenFriendInbox ? onOpenFriendInbox() : onNavigate('friends'))}
-            className={`glass-dark relative inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition hover:bg-white/15 sm:px-4 sm:py-2 sm:text-xs ${
-              pendingInvitesCount > 0 ? 'border border-emerald-300/80 text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.45)]' : 'text-indigo-200'
-            }`}
-          >
-            <UserPlus className="h-3.5 w-3.5 text-emerald-300" />
-            Friends
-            {pendingInvitesCount > 0 && (
-              <span className="flex h-4 min-w-4 animate-bounce items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white shadow">
-                {pendingInvitesCount}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => onNavigate('shop')}
-            className="glass-dark inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-purple-200 transition hover:bg-white/15 sm:px-4 sm:py-2 sm:text-xs"
-          >
-            {profile?.godarkoUnlocked ? (
-              <Crown className="h-3.5 w-3.5 text-yellow-300" />
-            ) : (
-              <ShoppingBag className="h-3.5 w-3.5 text-fuchsia-300" />
-            )}
-            Shop
-          </button>
-          {canInstallApp && onInstallApp && (
-            <button
-              onClick={onInstallApp}
-              className="animate-pulse-glow inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-400 px-2.5 py-1.5 text-[11px] font-black text-slate-950 shadow-lg transition hover:brightness-110 sm:px-3.5 sm:py-2 sm:text-xs"
-            >
-              📲 Install
-            </button>
-          )}
-          {onToggleMusic && (
-            <button
-              onClick={onToggleMusic}
-              className={`glass-dark inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition hover:bg-white/15 sm:px-3 sm:py-2 sm:text-xs ${
-                musicOn ? 'text-amber-300' : 'text-slate-300'
-              }`}
-            >
-              <Music className="h-3.5 w-3.5" />
-              {musicOn ? 'Music ON' : 'Music'}
-            </button>
-          )}
-          {onSetOrientation && (
-            <div
-              role="group"
-              aria-label="Screen orientation"
-              className="glass-dark inline-flex items-center gap-0.5 rounded-xl p-0.5 sm:p-1"
-            >
-              <button
-                type="button"
-                onClick={() => onSetOrientation('portrait')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold transition sm:px-2.5 sm:py-1 sm:text-xs ${
-                  !isLandscape
-                    ? 'bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 shadow'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <Smartphone className="h-3.5 w-3.5" />
-                Portrait
-              </button>
-              <button
-                type="button"
-                onClick={() => onSetOrientation('landscape')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold transition sm:px-2.5 sm:py-1 sm:text-xs ${
-                  isLandscape
-                    ? 'bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 shadow'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <RectangleHorizontal className="h-3.5 w-3.5" />
-                Landscape
-              </button>
-            </div>
           )}
         </div>
       </div>

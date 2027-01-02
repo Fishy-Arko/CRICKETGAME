@@ -1,7 +1,7 @@
 import React from 'react';
-import { Coins, Crown, ShoppingBag, Users, Volume2, VolumeX, Home, Trophy, Zap, UserPlus } from 'lucide-react';
+import { Coins, Crown, ShoppingBag, Users, Home, Trophy, Settings, UserPlus } from 'lucide-react';
 
-export function Navbar({ screen, onNavigate, profile, muted, onToggleMute, lowGraphics = false, onToggleLowGraphics, pendingInvitesCount = 0 }) {
+export function Navbar({ screen, onNavigate, profile, onOpenSettings, pendingInvitesCount = 0 }) {
   const navItems = [
     { id: 'home', label: 'Play', icon: Home },
     { id: 'cards', label: 'My Team', icon: Users },
@@ -83,26 +83,16 @@ export function Navbar({ screen, onNavigate, profile, muted, onToggleMute, lowGr
               <span>{profile?.infiniteCoins ? '∞' : (profile?.chalkCoins ?? 1200)}</span>
             </div>
 
-            {onToggleLowGraphics && (
+            {onOpenSettings && (
               <button
-                onClick={onToggleLowGraphics}
-                title={lowGraphics ? 'Battery Saver ON (tap for High Quality 3D)' : 'Battery Saver OFF (tap for smoother performance)'}
-                aria-label="Toggle battery saver graphics"
-                className={`flex h-8 w-8 items-center justify-center rounded-xl transition ${
-                  lowGraphics ? 'bg-emerald-500/30 text-emerald-200 ring-1 ring-emerald-400/50' : 'bg-white/10 text-slate-300 hover:bg-white/20'
-                }`}
+                onClick={onOpenSettings}
+                title="Settings (Sound, Commentary, Music, Display, Review & Admin)"
+                aria-label="Open settings"
+                className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-slate-200 transition hover:bg-amber-400/20 hover:text-amber-200"
               >
-                <Zap className="h-3.5 w-3.5" />
+                <Settings className="h-4 w-4" />
               </button>
             )}
-
-            <button
-              onClick={onToggleMute}
-              aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-              className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-slate-200 transition hover:bg-white/20 hover:text-white"
-            >
-              {muted ? <VolumeX className="h-4 w-4 text-rose-300" /> : <Volume2 className="h-4 w-4 text-emerald-300" />}
-            </button>
           </div>
         </div>
       </header>
