@@ -336,7 +336,26 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
     if (sec < 60) return `${sec}s ago`;
     const min = Math.round(sec / 60);
     if (min < 60) return `${min}m ago`;
-    return `${Math.round(min / 60)}h ago`;
+    const hr = Math.round(min / 60);
+    if (hr < 24) return `${hr}h ago`;
+    const days = Math.round(hr / 24);
+    return `${days}d ago`;
+  };
+
+  const formatLastSeenDateTime = (ms) => {
+    if (!ms) return '';
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return '';
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startOfTarget = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const dayDiff = Math.round((startOfToday - startOfTarget) / 86_400_000);
+    const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (dayDiff === 0) return `Today, ${timeStr}`;
+    if (dayDiff === 1) return `Yesterday, ${timeStr}`;
+    const sameYear = d.getFullYear() === now.getFullYear();
+    const dateStr = d.toLocaleDateString([], sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+    return `${dateStr}, ${timeStr}`;
   };
 
   const handleToggleResolve = async (id, current) => {
@@ -782,20 +801,34 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
                                   {p.displayName}
                                 </span>
                                 {p.presence?.status === 'playing' ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/25 px-2 py-0.5 text-[9px] font-black uppercase text-emerald-300 ring-1 ring-emerald-400/60">
+                                  <span
+                                    title={p.presence?.lastSeenMs ? `Active now • Last ping: ${new Date(p.presence.lastSeenMs).toLocaleString()}` : 'Active now'}
+                                    className="inline-flex items-center gap-1 rounded-full bg-emerald-500/25 px-2 py-0.5 text-[9px] font-black uppercase text-emerald-300 ring-1 ring-emerald-400/60"
+                                  >
                                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300" />
                                     Playing{p.presence.matchSummary ? ` • ${p.presence.matchSummary}` : ''}
                                   </span>
                                 ) : p.presence?.status === 'online' ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/25 px-2 py-0.5 text-[9px] font-black uppercase text-sky-300">
+                                  <span
+                                    title={p.presence?.lastSeenMs ? `Online now • Last ping: ${new Date(p.presence.lastSeenMs).toLocaleString()}` : 'Online now'}
+                                    className="inline-flex items-center gap-1 rounded-full bg-sky-500/25 px-2 py-0.5 text-[9px] font-black uppercase text-sky-300"
+                                  >
                                     <span className="h-1.5 w-1.5 rounded-full bg-sky-300" />
                                     Online • {p.presence.screen || 'home'}
                                   </span>
-                                ) : (
-                                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-slate-400">
-                                    Offline{p.presence?.lastSeenMs ? ` • ${formatLastSeen(p.presence.lastSeenMs)}` : ''}
-                                  </span>
-                                )}
+                                ) : (() => {
+                                  const lastMs = p.presence?.lastSeenMs || (p.lastOnlineAt ? Date.parse(p.lastOnlineAt) : 0) || 0;
+                                  return (
+                                    <span
+                                      title={lastMs ? `Last online: ${new Date(lastMs).toLocaleString()}` : 'Never seen online'}
+                                      className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-slate-300"
+                                    >
+                                      {lastMs
+                                        ? `Offline • Last online ${formatLastSeenDateTime(lastMs)} (${formatLastSeen(lastMs)})`
+                                        : 'Offline • Never seen'}
+                                    </span>
+                                  );
+                                })()}
                                 {p.banned && (
                                   <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">
                                     BANNED{p.banDurationLabel ? ` • ${p.banDurationLabel}` : ''}

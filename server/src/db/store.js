@@ -26,6 +26,7 @@ class DataStore {
       social: { friendships: {}, tournaments: [], invites: [] },
     };
     this.presence = new Map(); // profileId -> { lastSeenMs, screen, inMatch, matchSummary }
+    this._lastPresencePersistMs = new Map(); // throttled DB updated_at heartbeat timestamps
   }
 
   async init() {
@@ -675,12 +676,26 @@ class DataStore {
   recordPresence(profileId, { screen = 'home', inMatch = false, matchSummary = '' } = {}) {
     const id = String(profileId || '').trim();
     if (!id || id.startsWith('__arko_')) return;
+    const now = Date.now();
     this.presence.set(id, {
-      lastSeenMs: Date.now(),
+      lastSeenMs: now,
       screen: String(screen || 'home').slice(0, 24),
       inMatch: Boolean(inMatch),
       matchSummary: String(matchSummary || '').slice(0, 80),
     });
+    // Persist last-online timestamp in DB at most once every 2 minutes so it survives server restarts
+    const lastPersist = this._lastPresencePersistMs.get(id) || 0;
+    if (now - lastPersist >= 120_000) {
+      this._lastPresencePersistMs.set(id, now);
+      const iso = new Date(now).toISOString();
+      if (this.mode === 'supabase' && this.supabase) {
+        Promise.resolve(
+          this.supabase.from('profiles').update({ updated_at: iso }).eq('id', id)
+        ).catch(() => {});
+      } else if (this.state.profiles?.[id]) {
+        this.state.profiles[id].updatedAt = iso;
+      }
+    }
   }
 
   getPresence(profileId) {
@@ -881,7 +896,20 @@ class DataStore {
         }));
       const meta = metaMap[raw.id] || {};
       const activeBan = this.isBanCurrentlyActive(meta);
-      const presence = this.getPresence(raw.id);
+      const livePresence = this.getPresence(raw.id);
+      const authAcc = authByProfileId.get(raw.id);
+      const updatedAtRaw = raw.updatedAt || raw.updated_at || null;
+      const updatedAtMs = updatedAtRaw ? Date.parse(updatedAtRaw) : 0;
+      const lastLoginMs = authAcc?.lastLoginAt ? Date.parse(authAcc.lastLoginAt) : 0;
+      const lastOnlineMs = Math.max(
+        livePresence.lastSeenMs || 0,
+        Number.isFinite(updatedAtMs) ? updatedAtMs : 0,
+        Number.isFinite(lastLoginMs) ? lastLoginMs : 0
+      );
+      const presence = {
+        ...livePresence,
+        lastSeenMs: lastOnlineMs > 0 ? lastOnlineMs : null,
+      };
       return {
         id: raw.id,
         displayName: raw.displayName || raw.display_name || 'Challenger',
@@ -908,19 +936,26 @@ class DataStore {
         pendingMessagesCount: Array.isArray(meta.pendingMessages) ? meta.pendingMessages.length : 0,
         messageHistory: Array.isArray(meta.messageHistory) ? meta.messageHistory : [],
         authAccount: (() => {
-          const acc = authByProfileId.get(raw.id);
-          if (!acc) return null;
+          if (!authAcc) return null;
           return {
-            realName: acc.realName || '',
-            identifier: acc.identifier || '',
-            contactType: acc.contactType || 'email',
-            registeredAt: acc.createdAt || null,
-            lastLoginAt: acc.lastLoginAt || null,
+            realName: authAcc.realName || '',
+            identifier: authAcc.identifier || '',
+            contactType: authAcc.contactType || 'email',
+            registeredAt: authAcc.createdAt || null,
+            lastLoginAt: authAcc.lastLoginAt || null,
           };
         })(),
         presence,
-        updatedAt: raw.updatedAt || raw.updated_at || null,
+        lastOnlineAt: lastOnlineMs > 0 ? new Date(lastOnlineMs).toISOString() : null,
+        updatedAt: updatedAtRaw,
       };
+    };
+
+    const sortByActivity = (a, b) => {
+      const rankStatus = (p) => (p.presence?.status === 'playing' ? 2 : p.presence?.status === 'online' ? 1 : 0);
+      const diff = rankStatus(b) - rankStatus(a);
+      if (diff !== 0) return diff;
+      return (b.presence?.lastSeenMs || 0) - (a.presence?.lastSeenMs || 0);
     };
 
     if (this.mode === 'supabase' && this.supabase) {
@@ -938,13 +973,14 @@ class DataStore {
         }
         return rows
           .filter((r) => r?.id && !SYSTEM_IDS.has(r.id))
-          .map((r) => buildSummary(r, cardsByProfile.get(r.id) || [...STARTER_OWNED_CARD_IDS]));
+          .map((r) => buildSummary(r, cardsByProfile.get(r.id) || [...STARTER_OWNED_CARD_IDS]))
+          .sort(sortByActivity);
       }
     }
     return Object.values(this.state.profiles || {})
       .filter((p) => p?.id && !SYSTEM_IDS.has(p.id))
       .map((p) => buildSummary(p, p.ownedCardIds || []))
-      .sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+      .sort(sortByActivity);
   }
 
   // ==================== CROSS-DEVICE AUTH ACCOUNTS (Salted scrypt hashes!) ====================
