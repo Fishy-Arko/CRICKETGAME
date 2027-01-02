@@ -116,6 +116,8 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState('');
   const [adminNotice, setAdminNotice] = useState('');
+  const [resetPasswordsById, setResetPasswordsById] = useState({}); // playerId -> tempPassword
+  const [copiedResetId, setCopiedResetId] = useState(null);
 
   const showAdminNotice = (msg) => {
     setAdminNotice(msg);
@@ -233,12 +235,27 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
     try {
       const res = await api.adminResetPassword(unlockedPassword, player.id);
       setPlayers(res.players || []);
-      showAdminNotice(res.message || `Temp password: ${res.tempPassword}`);
+      if (res.tempPassword) {
+        setResetPasswordsById((prev) => ({ ...prev, [player.id]: res.tempPassword }));
+      }
+      showAdminNotice(`Password reset! See temp password inside ${player.displayName}'s card below.`);
     } catch (err) {
       setAdminError(err.message);
     } finally {
       setAdminBusy(false);
     }
+  };
+
+  const handleCopyTempPassword = (playerId, pw) => {
+    navigator.clipboard?.writeText(pw).catch(() => {});
+    setCopiedResetId(playerId);
+    setTimeout(() => setCopiedResetId(null), 1800);
+  };
+
+  const handleSendTempPasswordAsMessage = (player, pw) => {
+    setMsgTargetId(player.id);
+    setMsgTitle('Your Password Was Reset');
+    setMsgBody(`Hi ${player.authAccount?.realName || player.displayName}! Admin Arko reset your password. Your new temporary password is: ${pw}`);
   };
 
   const handleBanWithDuration = async (player, durationHours = null) => {
@@ -905,20 +922,65 @@ export function ReviewModal({ defaultTeamName = '', onPreviewAnimation, onClose 
 
                           {/* Cross-Device Account Details (never shows plaintext password!) */}
                           {p.authAccount && (
-                            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-400/35 bg-cyan-950/35 px-2.5 py-1.5 text-[10px] text-cyan-100">
-                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                                <span><span className="text-slate-400">Real Name:</span> <strong className="text-white">{p.authAccount.realName}</strong></span>
-                                <span><span className="text-slate-400">{p.authAccount.contactType === 'mobile' ? 'Mobile:' : 'Email:'}</span> <strong className="text-cyan-200">{p.authAccount.identifier}</strong></span>
-                                <span className="text-emerald-300">Password: Set (Hashed)</span>
+                            <div className="mt-1.5 space-y-1.5 rounded-lg border border-cyan-400/35 bg-cyan-950/35 px-2.5 py-1.5 text-[10px] text-cyan-100">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                                  <span><span className="text-slate-400">Real Name:</span> <strong className="text-white">{p.authAccount.realName}</strong></span>
+                                  <span><span className="text-slate-400">{p.authAccount.contactType === 'mobile' ? 'Mobile:' : 'Email:'}</span> <strong className="text-cyan-200">{p.authAccount.identifier}</strong></span>
+                                  <span className="text-emerald-300">Password: Set (Hashed)</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={adminBusy}
+                                  onClick={() => handleResetPassword(p)}
+                                  className="shrink-0 rounded-md bg-amber-400/25 px-2 py-0.5 text-[9px] font-black uppercase text-amber-200 transition hover:bg-amber-400 hover:text-slate-950"
+                                >
+                                  Reset Password
+                                </button>
                               </div>
-                              <button
-                                type="button"
-                                disabled={adminBusy}
-                                onClick={() => handleResetPassword(p)}
-                                className="shrink-0 rounded-md bg-amber-400/25 px-2 py-0.5 text-[9px] font-black uppercase text-amber-200 transition hover:bg-amber-400 hover:text-slate-950"
-                              >
-                                Reset Password
-                              </button>
+
+                              {/* Persistent freshly generated Temp Password box (never auto-hides!) */}
+                              {resetPasswordsById[p.id] && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/70 bg-amber-950/60 px-2.5 py-1.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[9px] font-black uppercase tracking-wider text-amber-300">
+                                      New Temp Password:
+                                    </span>
+                                    <code className="select-all rounded bg-black/60 px-2 py-0.5 font-mono text-xs font-black tracking-wider text-yellow-200">
+                                      {resetPasswordsById[p.id]}
+                                    </code>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCopyTempPassword(p.id, resetPasswordsById[p.id])}
+                                      className="rounded bg-amber-400 px-2 py-0.5 text-[9px] font-black uppercase text-slate-950 hover:bg-amber-300"
+                                    >
+                                      {copiedResetId === p.id ? 'Copied ✓' : 'Copy'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSendTempPasswordAsMessage(p, resetPasswordsById[p.id])}
+                                      className="rounded bg-purple-500 px-2 py-0.5 text-[9px] font-black uppercase text-white hover:bg-purple-400"
+                                    >
+                                      Send via Msg
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setResetPasswordsById((prev) => {
+                                          const copy = { ...prev };
+                                          delete copy[p.id];
+                                          return copy;
+                                        })
+                                      }
+                                      className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-bold text-slate-300 hover:bg-white/20"
+                                    >
+                                      Hide
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           )}
 
