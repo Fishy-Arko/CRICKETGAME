@@ -739,6 +739,23 @@ export default function App() {
       }).catch(() => {});
       window.dispatchEvent(new Event('arko-social-sync'));
     };
+    const onSocialInviteDeclined = ({ byName, roomCode: declinedCode, message } = {}) => {
+      const text = message || `${byName || 'Your friend'} doesn't want to play right now.`;
+      showQuickToast(`❌ ${text}`);
+      if (declinedCode && roomCodeRef.current === declinedCode) {
+        setWaitingRoom((prev) => {
+          if (prev && prev.roomCode === declinedCode) {
+            setShowRegister(false);
+            return null;
+          }
+          return prev;
+        });
+      }
+      api.getFriendsOverview().then((fr) => {
+        if (Array.isArray(fr?.invites)) setPendingInvitesCount(fr.invites.length);
+      }).catch(() => {});
+      window.dispatchEvent(new Event('arko-social-sync'));
+    };
     const onSocialUpdated = () => {
       api.getFriendsOverview().then((fr) => {
         if (Array.isArray(fr?.invites)) setPendingInvitesCount(fr.invites.length);
@@ -812,6 +829,7 @@ export default function App() {
       });
     };
     socket.on('social:invite', onSocialInvite);
+    socket.on('social:invite_declined', onSocialInviteDeclined);
     socket.on('social:updated', onSocialUpdated);
     socket.on('presence:changed', onPresenceChanged);
     socket.on('admin:blessing', onAdminBlessing);
@@ -833,6 +851,7 @@ export default function App() {
       socket.off('player:reconnected', onReconnected);
       socket.off('room:forfeited', onRoomForfeited);
       socket.off('social:invite', onSocialInvite);
+      socket.off('social:invite_declined', onSocialInviteDeclined);
       socket.off('social:updated', onSocialUpdated);
       socket.off('presence:changed', onPresenceChanged);
       socket.off('admin:blessing', onAdminBlessing);

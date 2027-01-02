@@ -1594,11 +1594,14 @@ class DataStore {
 
   async dismissMatchInvite(profileId, inviteId) {
     const social = await this.readSocialState();
+    const target = (social.invites || []).find(
+      (inv) => inv.id === inviteId && (inv.toProfileId === profileId || inv.fromProfileId === profileId)
+    ) || null;
     social.invites = (social.invites || []).filter(
       (inv) => !(inv.id === inviteId && (inv.toProfileId === profileId || inv.fromProfileId === profileId))
     );
     await this.writeSocialState(social);
-    return true;
+    return target;
   }
 
   async createFriendTournament({ hostProfileId, name, maxPlayers = 4, maxOvers = 3 }) {

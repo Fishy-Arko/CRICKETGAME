@@ -165,7 +165,7 @@ export function FriendsView({ profile, initialTab = 'friends', onChallengeFriend
 
   const handleAcceptInvite = async (inv) => {
     try {
-      const res = await api.dismissFriendInvite(inv.id);
+      const res = await api.dismissFriendInvite(inv.id, true);
       applyOverview(res);
     } catch {}
     onJoinRoomCode?.(inv.roomCode);
@@ -173,7 +173,7 @@ export function FriendsView({ profile, initialTab = 'friends', onChallengeFriend
 
   const handleDeclineInvite = async (inv) => {
     try {
-      const res = await api.dismissFriendInvite(inv.id);
+      const res = await api.dismissFriendInvite(inv.id, false);
       applyOverview(res);
     } catch {}
   };

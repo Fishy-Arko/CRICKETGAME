@@ -345,10 +345,10 @@ export const api = {
       body: JSON.stringify({ profileId: getProfileId(), toProfileId, roomCode, maxOvers, tournamentName }),
     }),
 
-  dismissFriendInvite: (inviteId) =>
+  dismissFriendInvite: (inviteId, accepted = false) =>
     request('/api/friends/invite/dismiss', {
       method: 'POST',
-      body: JSON.stringify({ profileId: getProfileId(), inviteId }),
+      body: JSON.stringify({ profileId: getProfileId(), inviteId, accepted }),
     }),
 
   createFriendTournament: ({ name, maxPlayers = 4, maxOvers = 3 }) =>

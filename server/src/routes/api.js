@@ -1830,10 +1830,30 @@ apiRouter.post('/friends/invite', async (req, res) => {
 
 apiRouter.post('/friends/invite/dismiss', async (req, res) => {
   try {
-    const { profileId, inviteId } = req.body || {};
+    const { profileId, inviteId, accepted = false } = req.body || {};
     if (!profileId || !inviteId) return res.status(400).json({ error: 'Missing invite ID.' });
-    await db.dismissMatchInvite(profileId, inviteId);
+    const removed = await db.dismissMatchInvite(profileId, inviteId);
     emitToProfile(req, profileId, 'social:updated', { kind: 'invite_dismissed' });
+    if (removed) {
+      const isSenderCancelling = removed.fromProfileId === profileId;
+      const otherProfileId = isSenderCancelling ? removed.toProfileId : removed.fromProfileId;
+      if (otherProfileId) {
+        emitToProfile(req, otherProfileId, 'social:updated', { kind: accepted ? 'invite_accepted' : 'invite_declined' });
+        if (!accepted) {
+          const actor = await db.getOrCreateProfile(profileId);
+          const actorName = actor?.displayName || 'Your friend';
+          const msg = isSenderCancelling
+            ? `${actorName} cancelled the match request — doesn't want to play right now.`
+            : `${actorName} declined your match request — doesn't want to play right now.`;
+          emitToProfile(req, otherProfileId, 'social:invite_declined', {
+            byName: actorName,
+            roomCode: removed.roomCode || '',
+            role: isSenderCancelling ? 'sender' : 'receiver',
+            message: msg,
+          });
+        }
+      }
+    }
     const overview = await db.getFriendsOverview(profileId);
     res.json({ ok: true, ...overview });
   } catch (err) {
