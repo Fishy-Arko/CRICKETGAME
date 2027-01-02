@@ -960,7 +960,10 @@ class DataStore {
         const list = Array.isArray(data?.owned_items) ? data.owned_items : [];
         const map = {};
         for (const item of list) {
-          if (item?.identifier && item?.profileId) map[item.identifier] = item;
+          if (item?.identifier && item?.profileId) {
+            const key = item.canonicalKey || normalizeContactIdentifier(item.identifier)?.canonicalKey || item.identifier;
+            map[key] = item;
+          }
         }
         return map;
       }
@@ -1018,11 +1021,24 @@ class DataStore {
     }
 
     const map = await this.readAuthStoreMap();
-    if (map[parsed.identifier]) {
-      throw new Error('That email or mobile number is already registered. Please switch to Login!');
+    const existingEntry = Object.values(map).find((acc) => {
+      const p = normalizeContactIdentifier(acc.identifier);
+      return acc.canonicalKey === parsed.canonicalKey || p?.canonicalKey === parsed.canonicalKey || acc.identifier === parsed.identifier;
+    });
+    if (existingEntry) {
+      throw new Error(
+        `That ${parsed.contactType === 'mobile' ? 'mobile number' : 'email'} is already registered to another player! Each user must use a unique phone number or email. Switch to Login instead.`
+      );
     }
 
     const pid = String(profileId || '').trim() || generateId('plr');
+    const alreadySyncedProfile = Object.values(map).find((acc) => acc.profileId === pid);
+    if (alreadySyncedProfile) {
+      throw new Error(
+        `This profile is already registered with ${alreadySyncedProfile.identifier}. Log out first if you want to create a new account.`
+      );
+    }
+
     const profile = await this.getOrCreateProfile(pid, cleanName);
     if (!profile.displayName || profile.displayName === 'Challenger') {
       profile.displayName = cleanName;
@@ -1030,14 +1046,11 @@ class DataStore {
     }
 
     const nowIso = new Date().toISOString();
-    // If this profile was previously bound to another identifier, replace cleanly
-    for (const [k, v] of Object.entries(map)) {
-      if (v.profileId === pid) delete map[k];
-    }
-    map[parsed.identifier] = {
+    map[parsed.canonicalKey] = {
       profileId: pid,
       realName: cleanName,
       identifier: parsed.identifier,
+      canonicalKey: parsed.canonicalKey,
       contactType: parsed.contactType,
       passwordHash: hashPassword(pw),
       createdAt: nowIso,
@@ -1063,13 +1076,18 @@ class DataStore {
       throw new Error('Enter a valid email address or 10-digit mobile number.');
     }
     const map = await this.readAuthStoreMap();
-    const acc = map[parsed.identifier];
+    const matchEntry = Object.entries(map).find(([, acc]) => {
+      const p = normalizeContactIdentifier(acc.identifier);
+      return acc.canonicalKey === parsed.canonicalKey || p?.canonicalKey === parsed.canonicalKey || acc.identifier === parsed.identifier;
+    });
+    const accKey = matchEntry?.[0];
+    const acc = matchEntry?.[1];
     if (!acc || !verifyPassword(password, acc.passwordHash)) {
       throw new Error('Invalid email/mobile or password. Forgot it? Ask Admin Arko in the Review section!');
     }
     const nowIso = new Date().toISOString();
     acc.lastLoginAt = nowIso;
-    map[parsed.identifier] = acc;
+    map[accKey] = acc;
     await this.writeAuthStoreMap(map);
 
     const profile = await this.getOrCreateProfile(acc.profileId, acc.realName);

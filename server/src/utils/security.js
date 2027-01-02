@@ -42,6 +42,9 @@ export function verifyPassword(password, storedHash) {
 
 /**
  * Accepts either an email address or a mobile number and normalizes it consistently.
+ * - Mobile numbers with country code / leading 0 (e.g. +91 98765-43210, 09876543210)
+ *   canonicalize to the same 10-digit number so duplicates are strictly blocked!
+ * - Emails are lowercased/trimmed; Gmail dots & +aliases canonicalize to prevent dupes.
  */
 export function normalizeContactIdentifier(raw) {
   const text = String(raw || '').trim();
@@ -49,11 +52,19 @@ export function normalizeContactIdentifier(raw) {
   if (text.includes('@')) {
     const email = text.toLowerCase();
     const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-    return ok ? { identifier: email, contactType: 'email' } : null;
+    if (!ok) return null;
+    const [localPart, domain] = email.split('@');
+    let canonical = email;
+    if (domain === 'gmail.com' || domain === 'googlemail.com') {
+      const stripped = localPart.split('+')[0].replace(/\./g, '');
+      canonical = `${stripped}@gmail.com`;
+    }
+    return { identifier: email, canonicalKey: `email:${canonical}`, contactType: 'email' };
   }
   const digits = text.replace(/\D/g, '');
   if (digits.length >= 10 && digits.length <= 15) {
-    return { identifier: digits, contactType: 'mobile' };
+    const last10 = digits.slice(-10);
+    return { identifier: last10, canonicalKey: `mobile:${last10}`, contactType: 'mobile' };
   }
   return null;
 }
