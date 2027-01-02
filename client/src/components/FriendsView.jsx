@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   Crown,
+  Mail,
   Play,
   RefreshCw,
   Swords,
@@ -14,12 +15,35 @@ import {
 } from 'lucide-react';
 import { api, getProfileId } from '../services/api.js';
 
-export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToast }) {
+const PITCH_OPTS = [
+  { id: '', label: 'Random' },
+  { id: 'sunny_window', label: 'Sunny Window' },
+  { id: 'chalk_dusty', label: 'Chalk Dusty' },
+  { id: 'wet_floor', label: 'Wet Floor' },
+  { id: 'exam_tension', label: 'Exam Tension' },
+];
+
+const CHAOS_OPTS = [
+  { id: 'double_events', label: '2x Chaos Events' },
+  { id: 'sixes_only', label: 'Sixes Frenzy' },
+];
+
+function formatLastSeen(ms) {
+  if (!ms) return '';
+  const sec = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (sec < 60) return `${sec}s ago`;
+  const min = Math.round(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  return `${Math.round(min / 60)}h ago`;
+}
+
+export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToast, onInvitesCount }) {
   const myId = getProfileId();
-  const [subTab, setSubTab] = useState('friends'); // friends | tournaments
+  const [subTab, setSubTab] = useState('friends'); // friends | inbox | tournaments
   const [myCode, setMyCode] = useState('');
   const [friends, setFriends] = useState([]);
   const [invites, setInvites] = useState([]);
+  const [sentInvites, setSentInvites] = useState([]);
   const [tournaments, setTournaments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -30,19 +54,29 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
   // Add friend state
   const [friendCodeInput, setFriendCodeInput] = useState('');
 
+  // Quick Challenge Picker Modal state (so tapping Play lets you pick Overs/Pitch/Chaos instantly!)
+  const [challengeTarget, setChallengeTarget] = useState(null);
+  const [challengeOvers, setChallengeOvers] = useState(3);
+  const [challengePitch, setChallengePitch] = useState('');
+  const [challengeChaos, setChallengeChaos] = useState([]);
+
   // Tournament host/join state
   const [cupName, setCupName] = useState('');
   const [cupOvers, setCupOvers] = useState(3);
   const [cupSize, setCupSize] = useState(4);
   const [cupCodeInput, setCupCodeInput] = useState('');
 
-  const applyOverview = (res) => {
+  const applyOverview = useCallback((res) => {
     if (!res) return;
     if (res.myFriendCode) setMyCode(res.myFriendCode);
     if (Array.isArray(res.friends)) setFriends(res.friends);
-    if (Array.isArray(res.invites)) setInvites(res.invites);
+    if (Array.isArray(res.invites)) {
+      setInvites(res.invites);
+      onInvitesCount?.(res.invites.length);
+    }
+    if (Array.isArray(res.sentInvites)) setSentInvites(res.sentInvites);
     if (Array.isArray(res.tournaments)) setTournaments(res.tournaments);
-  };
+  }, [onInvitesCount]);
 
   const refresh = useCallback(async () => {
     setError('');
@@ -54,11 +88,11 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyOverview]);
 
   useEffect(() => {
     refresh();
-    const timer = setInterval(refresh, 20_000);
+    const timer = setInterval(refresh, 12_000);
     return () => clearInterval(timer);
   }, [refresh]);
 
@@ -108,9 +142,22 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
     }
   };
 
+  const handleSendChallenge = () => {
+    if (!challengeTarget) return;
+    const f = challengeTarget;
+    const opts = {
+      maxOvers: challengeOvers,
+      pitchCondition: challengePitch || null,
+      chaosRules: challengeChaos,
+    };
+    setChallengeTarget(null);
+    onChallengeFriend?.(f, opts);
+  };
+
   const handleAcceptInvite = async (inv) => {
     try {
-      await api.dismissFriendInvite(inv.id);
+      const res = await api.dismissFriendInvite(inv.id);
+      applyOverview(res);
     } catch {}
     onJoinRoomCode?.(inv.roomCode);
   };
@@ -201,6 +248,30 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
     });
   };
 
+  const renderPresenceBadge = (p) => {
+    if (p?.status === 'playing') {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/25 px-2 py-0.5 text-[9px] font-black uppercase text-emerald-300 ring-1 ring-emerald-400/50">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300" />
+          Playing{p.matchSummary ? ` • ${p.matchSummary}` : ''}
+        </span>
+      );
+    }
+    if (p?.status === 'online') {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/25 px-2 py-0.5 text-[9px] font-black uppercase text-sky-300">
+          <span className="h-1.5 w-1.5 rounded-full bg-sky-300" />
+          Online{p.screen ? ` • ${p.screen}` : ''}
+        </span>
+      );
+    }
+    return (
+      <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-slate-400">
+        Offline{p?.lastSeenMs ? ` • ${formatLastSeen(p.lastSeenMs)}` : ''}
+      </span>
+    );
+  };
+
   const roundLabel = (rIdx, totalRounds) => {
     if (rIdx === totalRounds - 1 && totalRounds >= 1) return 'Grand Final';
     if (rIdx === totalRounds - 2) return 'Semifinals';
@@ -218,7 +289,7 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
               Friends &amp; Tournaments
             </h2>
             <p className="mt-0.5 text-xs text-slate-300">
-              Share your 6-digit code to add friends, challenge them live, or host knockout cups!
+              Share your 6-digit code to add friends, send match requests, or host knockout cups!
             </p>
           </div>
 
@@ -244,11 +315,11 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
 
         {/* Sub-Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1.5 rounded-2xl bg-white/10 p-1">
+          <div className="flex flex-wrap gap-1.5 rounded-2xl bg-white/10 p-1">
             <button
               type="button"
               onClick={() => setSubTab('friends')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-black transition ${
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black transition ${
                 subTab === 'friends'
                   ? 'bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 shadow'
                   : 'text-slate-200 hover:text-white'
@@ -256,6 +327,18 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
             >
               <Users className="h-3.5 w-3.5" />
               Friends ({friends.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('inbox')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black transition ${
+                subTab === 'inbox'
+                  ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow'
+                  : 'text-slate-200 hover:text-white'
+              }`}
+            >
+              <Mail className="h-3.5 w-3.5" />
+              Message Box
               {invites.length > 0 && (
                 <span className="rounded-full bg-rose-500 px-1.5 text-[9px] text-white">
                   {invites.length}
@@ -265,7 +348,7 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
             <button
               type="button"
               onClick={() => setSubTab('tournaments')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-black transition ${
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black transition ${
                 subTab === 'tournaments'
                   ? 'bg-gradient-to-r from-purple-500 to-amber-400 text-slate-950 shadow'
                   : 'text-slate-200 hover:text-white'
@@ -322,45 +405,19 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
               </button>
             </form>
 
-            {/* Incoming Live Match Invites */}
+            {/* Quick peek banner if unread match requests arrived! */}
             {invites.length > 0 && (
-              <div className="space-y-2 rounded-2xl border-2 border-emerald-400/60 bg-emerald-950/35 p-3.5">
-                <div className="text-[11px] font-black uppercase tracking-wider text-emerald-300">
-                  Incoming Match Invites ({invites.length})
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-emerald-400/60 bg-emerald-950/40 px-4 py-3">
+                <div className="text-xs font-extrabold text-emerald-200">
+                  📬 You have <strong className="text-white">{invites.length}</strong> incoming match request{invites.length > 1 ? 's' : ''}!
                 </div>
-                {invites.map((inv) => (
-                  <div
-                    key={inv.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/45 p-3"
-                  >
-                    <div>
-                      <div className="font-display text-sm font-black text-white">
-                        ⚔️ {inv.fromName} challenged you!
-                      </div>
-                      <div className="text-[11px] text-emerald-200">
-                        {inv.maxOvers} Overs • Room <span className="font-mono font-black">{inv.roomCode}</span>
-                        {inv.tournamentName ? ` • ${inv.tournamentName}` : ''}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleAcceptInvite(inv)}
-                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-400 px-3.5 py-1.5 text-xs font-black text-slate-950 shadow hover:bg-emerald-300"
-                      >
-                        <Play className="h-3.5 w-3.5 fill-slate-950" />
-                        Accept &amp; Join
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeclineInvite(inv)}
-                        className="rounded-xl bg-white/10 p-1.5 text-slate-300 hover:bg-rose-500/30 hover:text-white"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                <button
+                  type="button"
+                  onClick={() => setSubTab('inbox')}
+                  className="rounded-xl bg-emerald-400 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-emerald-300"
+                >
+                  Open Message Box →
+                </button>
               </div>
             )}
 
@@ -386,19 +443,7 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
                           {f.displayName}
                         </span>
                         {f.godarkoUnlocked && <Crown className="h-3.5 w-3.5 text-yellow-300" />}
-                        {f.presence?.status === 'playing' ? (
-                          <span className="rounded-full bg-emerald-500/25 px-2 py-0.5 text-[9px] font-black uppercase text-emerald-300">
-                            ● Playing
-                          </span>
-                        ) : f.presence?.status === 'online' ? (
-                          <span className="rounded-full bg-sky-500/25 px-2 py-0.5 text-[9px] font-black uppercase text-sky-300">
-                            ● Online
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-slate-400">
-                            Offline
-                          </span>
-                        )}
+                        {renderPresenceBadge(f.presence)}
                       </div>
                       <div className="mt-0.5 flex flex-wrap gap-x-2.5 text-[10px] font-bold text-slate-400">
                         <span className="font-mono text-amber-300">{f.friendCode}</span>
@@ -410,7 +455,12 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
                     <div className="flex shrink-0 items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => onChallengeFriend?.(f, { maxOvers: 3 })}
+                        onClick={() => {
+                          setChallengeTarget(f);
+                          setChallengeOvers(3);
+                          setChallengePitch('');
+                          setChallengeChaos([]);
+                        }}
                         className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-blue-500 to-indigo-600 px-3 py-2 text-xs font-black text-white shadow transition hover:brightness-110"
                       >
                         <Swords className="h-3.5 w-3.5" />
@@ -432,10 +482,123 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
           </div>
         )}
 
+        {/* ==================== MESSAGE BOX (MATCH REQUESTS INBOX & SENT) ==================== */}
+        {subTab === 'inbox' && (
+          <div className="space-y-4">
+            {/* Incoming Requests */}
+            <div className="space-y-2.5 rounded-3xl border border-emerald-400/40 bg-black/45 p-4">
+              <div className="flex items-center justify-between">
+                <h3 className="flex items-center gap-2 font-display text-lg font-black text-emerald-300">
+                  <Mail className="h-5 w-5" />
+                  Incoming Match Requests ({invites.length})
+                </h3>
+              </div>
+              {invites.length === 0 ? (
+                <p className="rounded-xl bg-white/5 p-5 text-center text-xs text-slate-400">
+                  No incoming match requests right now. When a friend challenges you, it will appear here!
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {invites.map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-emerald-400/35 bg-emerald-950/35 p-3.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-display text-sm font-black text-white">
+                            ⚔️ {inv.fromName} challenged you!
+                          </span>
+                          {renderPresenceBadge(inv.fromPresence)}
+                        </div>
+                        <div className="mt-0.5 text-[11px] font-semibold text-emerald-200">
+                          {inv.maxOvers} Overs • Room{' '}
+                          <span className="font-mono font-black text-yellow-200">{inv.roomCode}</span>
+                          {inv.tournamentName ? ` • ${inv.tournamentName}` : ''}
+                          <span className="ml-2 text-slate-400">
+                            {new Date(inv.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleAcceptInvite(inv)}
+                          className="inline-flex items-center gap-1 rounded-xl bg-emerald-400 px-3.5 py-2 text-xs font-black text-slate-950 shadow hover:bg-emerald-300"
+                        >
+                          <Play className="h-3.5 w-3.5 fill-slate-950" />
+                          Accept &amp; Play
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeclineInvite(inv)}
+                          className="rounded-xl bg-white/10 p-2 text-slate-300 hover:bg-rose-500/30 hover:text-white"
+                          aria-label="Decline invite"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Sent Outgoing Requests */}
+            <div className="space-y-2.5 rounded-3xl border border-indigo-400/35 bg-black/45 p-4">
+              <h3 className="font-display text-base font-black text-indigo-200">
+                Sent Requests ({sentInvites.length})
+              </h3>
+              {sentInvites.length === 0 ? (
+                <p className="rounded-xl bg-white/5 p-4 text-center text-xs text-slate-400">
+                  No outgoing challenges sent yet. Tap <strong>Play</strong> next to a friend to send one!
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {sentInvites.map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-950/70 p-3"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-display text-sm font-black text-white">
+                            To: {inv.toName}
+                          </span>
+                          {renderPresenceBadge(inv.toPresence)}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-300">
+                          {inv.maxOvers} OV • Room <span className="font-mono font-bold text-amber-300">{inv.roomCode}</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => copyText(inv.roomCode, inv.id)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[10px] font-bold text-amber-200 hover:bg-white/20"
+                        >
+                          {copiedKey === inv.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                          Copy
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeclineInvite(inv)}
+                          className="rounded-lg bg-rose-500/20 px-2.5 py-1 text-[10px] font-bold text-rose-200 hover:bg-rose-500/35"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* ==================== FRIEND TOURNAMENTS TAB ==================== */}
         {subTab === 'tournaments' && (
           <div className="space-y-4">
-            {/* Host + Join Row */}
             <div className="grid grid-cols-1 gap-3 md:grid-cols-[1.4fr_1fr]">
               <form
                 onSubmit={handleCreateCup}
@@ -514,7 +677,6 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
               </div>
             </div>
 
-            {/* Tournaments List & Live Knockout Brackets */}
             {tournaments.length === 0 ? (
               <div className="rounded-2xl border border-white/10 bg-black/35 p-8 text-center text-xs text-slate-400">
                 No friend tournaments yet. Host one above and share the 6-digit code with your friends!
@@ -587,7 +749,6 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
                         </div>
                       )}
 
-                      {/* Participants strip while open */}
                       {t.status === 'open' && (
                         <div className="mt-3 flex flex-wrap gap-1.5">
                           {t.participants.map((pt) => (
@@ -601,7 +762,6 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
                         </div>
                       )}
 
-                      {/* Knockout Bracket Rounds */}
                       {t.rounds?.length > 0 && (
                         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                           {t.rounds.map((round, rIdx) => (
@@ -666,6 +826,100 @@ export function FriendsView({ profile, onChallengeFriend, onJoinRoomCode, onToas
           </div>
         )}
       </div>
+
+      {/* ==================== CHALLENGE SETUP POPUP (PICK OVERS / PITCH / CHAOS!) ==================== */}
+      {challengeTarget && (
+        <div className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm">
+          <div className="relative w-full max-w-md space-y-4 rounded-3xl border-2 border-indigo-400/70 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-950 p-5 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setChallengeTarget(null)}
+              className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-slate-200 hover:bg-white/20"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <div>
+              <div className="text-[10px] font-black uppercase tracking-widest text-indigo-300">
+                1v1 Live Challenge
+              </div>
+              <h3 className="font-display text-2xl font-black text-white">
+                Play vs {challengeTarget.displayName}
+              </h3>
+              <div className="mt-1">{renderPresenceBadge(challengeTarget.presence)}</div>
+            </div>
+
+            <div>
+              <div className="mb-1 text-[10px] font-black uppercase text-amber-300">Overs</div>
+              <div className="flex flex-wrap gap-1.5">
+                {[1, 2, 3, 5, 10].map((ov) => (
+                  <button
+                    key={ov}
+                    type="button"
+                    onClick={() => setChallengeOvers(ov)}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-black transition ${
+                      challengeOvers === ov ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-slate-200'
+                    }`}
+                  >
+                    {ov} OV
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 text-[10px] font-black uppercase text-sky-300">Pitch Condition</div>
+              <div className="flex flex-wrap gap-1.5">
+                {PITCH_OPTS.map((pt) => (
+                  <button
+                    key={pt.id}
+                    type="button"
+                    onClick={() => setChallengePitch(pt.id)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                      challengePitch === pt.id ? 'bg-sky-400 text-slate-950' : 'bg-white/10 text-slate-200'
+                    }`}
+                  >
+                    {pt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 text-[10px] font-black uppercase text-purple-300">Chaos Modifiers</div>
+              <div className="flex flex-wrap gap-1.5">
+                {CHAOS_OPTS.map((ch) => {
+                  const active = challengeChaos.includes(ch.id);
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() =>
+                        setChallengeChaos((prev) =>
+                          active ? prev.filter((x) => x !== ch.id) : [...prev, ch.id]
+                        )
+                      }
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                        active ? 'bg-purple-400 text-slate-950' : 'bg-white/10 text-slate-200'
+                      }`}
+                    >
+                      {ch.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSendChallenge}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-600 py-3 font-display text-sm font-black text-white shadow-xl transition hover:brightness-110"
+            >
+              <Swords className="h-4 w-4" />
+              Send Challenge &amp; Open Room
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

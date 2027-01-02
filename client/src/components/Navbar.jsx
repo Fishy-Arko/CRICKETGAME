@@ -1,7 +1,7 @@
 import React from 'react';
 import { Coins, Crown, ShoppingBag, Users, Volume2, VolumeX, Home, Trophy, Zap, UserPlus } from 'lucide-react';
 
-export function Navbar({ screen, onNavigate, profile, muted, onToggleMute, lowGraphics = false, onToggleLowGraphics }) {
+export function Navbar({ screen, onNavigate, profile, muted, onToggleMute, lowGraphics = false, onToggleLowGraphics, pendingInvitesCount = 0 }) {
   const navItems = [
     { id: 'home', label: 'Play', icon: Home },
     { id: 'cards', label: 'My Team', icon: Users },
@@ -50,6 +50,11 @@ export function Navbar({ screen, onNavigate, profile, muted, onToggleMute, lowGr
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{item.label}</span>
+                  {item.id === 'friends' && pendingInvitesCount > 0 && (
+                    <span className="ml-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">
+                      {pendingInvitesCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -121,7 +126,14 @@ export function Navbar({ screen, onNavigate, profile, muted, onToggleMute, lowGr
                     : 'text-slate-300 hover:bg-white/10 hover:text-white'
                 }`}
               >
-                <Icon className="h-5 w-5" />
+                <span className="relative">
+                  <Icon className="h-5 w-5" />
+                  {item.id === 'friends' && pendingInvitesCount > 0 && (
+                    <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">
+                      {pendingInvitesCount}
+                    </span>
+                  )}
+                </span>
                 <span className="text-[10px] font-extrabold tracking-wide">{item.label}</span>
               </button>
             );

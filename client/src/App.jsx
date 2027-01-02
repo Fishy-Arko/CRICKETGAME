@@ -103,6 +103,7 @@ export default function App() {
   const [moveSeq, setMoveSeq] = useState(1);
   const [opponentConnected, setOpponentConnected] = useState(true);
   const [reactions, setReactions] = useState([]);
+  const [pendingInvitesCount, setPendingInvitesCount] = useState(0);
 
   // Registration modal
   const [showRegister, setShowRegister] = useState(false);
@@ -365,7 +366,7 @@ export default function App() {
   useEffect(() => {
     if (!profile?.id) return;
     const check = () => {
-      api.checkProfileStatus(presenceRef.current).then((res) => {
+        api.checkProfileStatus(presenceRef.current).then((res) => {
         if (!res?.ok) return;
         setProfile((prev) => {
           if (!prev) return prev;
@@ -376,6 +377,9 @@ export default function App() {
             adminMeta: res.adminMeta || prev.adminMeta,
           };
         });
+      }).catch(() => {});
+      api.getFriendsOverview().then((fr) => {
+        if (Array.isArray(fr?.invites)) setPendingInvitesCount(fr.invites.length);
       }).catch(() => {});
     };
     check();
@@ -752,7 +756,7 @@ export default function App() {
     setBusy(true);
     setRegError('');
     setRegisterMode('multiplayer');
-    setShowRegister(true);
+    showQuickToast(`Creating room for ${friend?.displayName || 'friend'}...`);
     const socket = getSocket();
     socket.emit(
       'room:create',
@@ -761,14 +765,20 @@ export default function App() {
         playerName: teamName || profile?.displayName || 'Team 1',
         maxOvers: overs,
         isPublic: false,
+        pitchCondition: opts.pitchCondition || null,
+        chaosRules: Array.isArray(opts.chaosRules) ? opts.chaosRules : [],
         teamCardIds: profile?.activeTeamIds,
       },
       async (res) => {
         setBusy(false);
-        if (!res?.ok) return setRegError(res?.error || 'Could not create room.');
+        if (!res?.ok) {
+          showQuickToast(res?.error || 'Could not create room.');
+          return;
+        }
         setMySlot(res.slot);
         setRoomCode(res.roomCode);
         setWaitingRoom(res.room);
+        setShowRegister(true);
         saveRoomSession(res.roomCode, res.sessionToken, res.slot);
         if (opts.tournamentId && opts.matchId) {
           try {
@@ -784,7 +794,7 @@ export default function App() {
               maxOvers: overs,
               tournamentName: opts.tournamentName || '',
             });
-            showQuickToast(`Invite sent to ${friend.displayName || 'friend'}! Room: ${res.roomCode}`);
+            showQuickToast(`Match request sent to ${friend.displayName || 'friend'}! Room: ${res.roomCode}`);
           } catch {}
         }
       }
@@ -1654,6 +1664,7 @@ export default function App() {
           onToggleMute={handleToggleMute}
           lowGraphics={lowGraphics}
           onToggleLowGraphics={handleToggleLowGraphics}
+          pendingInvitesCount={pendingInvitesCount}
         />
       )}
 
@@ -1715,6 +1726,7 @@ export default function App() {
           onChallengeFriend={handleChallengeFriend}
           onJoinRoomCode={handleJoinFriendRoom}
           onToast={showQuickToast}
+          onInvitesCount={setPendingInvitesCount}
         />
       )}
 

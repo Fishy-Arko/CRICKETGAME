@@ -1121,15 +1121,24 @@ class DataStore {
         return score(b) - score(a) || b.rankPoints - a.rankPoints;
       });
 
-    // Only keep recent invites (< 2 hours old) addressed to this player
+    // Only keep recent invites (< 2 hours old)
     const cutoff = Date.now() - 2 * 60 * 60 * 1000;
     const invites = (social.invites || [])
       .filter((inv) => inv.toProfileId === myId && new Date(inv.at).getTime() >= cutoff)
       .map((inv) => ({
         ...inv,
         fromName: byId.get(inv.fromProfileId)?.displayName || inv.fromName || 'Friend',
+        fromPresence: this.getPresence(inv.fromProfileId),
       }))
-      .slice(0, 10);
+      .slice(0, 15);
+    const sentInvites = (social.invites || [])
+      .filter((inv) => inv.fromProfileId === myId && new Date(inv.at).getTime() >= cutoff)
+      .map((inv) => ({
+        ...inv,
+        toName: byId.get(inv.toProfileId)?.displayName || 'Friend',
+        toPresence: this.getPresence(inv.toProfileId),
+      }))
+      .slice(0, 15);
 
     // Show tournaments user hosts, joined, OR open tournaments hosted by a friend!
     const tournaments = (social.tournaments || [])
@@ -1150,7 +1159,7 @@ class DataStore {
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       .slice(0, 20);
 
-    return { myFriendCode, friends, invites, tournaments };
+    return { myFriendCode, friends, invites, sentInvites, tournaments };
   }
 
   async addFriendByCode(profileId, rawCode) {
@@ -1213,7 +1222,9 @@ class DataStore {
 
   async dismissMatchInvite(profileId, inviteId) {
     const social = await this.readSocialState();
-    social.invites = (social.invites || []).filter((inv) => !(inv.id === inviteId && inv.toProfileId === profileId));
+    social.invites = (social.invites || []).filter(
+      (inv) => !(inv.id === inviteId && (inv.toProfileId === profileId || inv.fromProfileId === profileId))
+    );
     await this.writeSocialState(social);
     return true;
   }
