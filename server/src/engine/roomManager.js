@@ -1064,6 +1064,32 @@ class RoomManager {
     const canForfeit =
       Boolean(room.match && room.match.status !== 'completed' && room.players[0] && room.players[1]);
 
+    // If host cancels/leaves a waiting room before anyone joins, also cancel any pending friend invites & notify them!
+    if (explicitLeave && !room.match && ctx.slot === 0) {
+      try {
+        const removedInvites = await db.dismissInvitesByRoomCode(room.roomCode, player.profileId);
+        for (const inv of removedInvites) {
+          if (!inv?.toProfileId) continue;
+          const msg = `${player.name || 'Your friend'} cancelled the match request — doesn't want to play right now.`;
+          const notice = await db.queueSocialNotice({
+            toProfileId: inv.toProfileId,
+            byName: player.name || 'Your friend',
+            roomCode: room.roomCode,
+            role: 'sender',
+            message: msg,
+          });
+          io.to(`user:${inv.toProfileId}`).emit('social:updated', { kind: 'invite_declined' });
+          io.to(`user:${inv.toProfileId}`).emit('social:invite_declined', {
+            id: notice?.id,
+            byName: player.name || 'Your friend',
+            roomCode: room.roomCode,
+            role: 'sender',
+            message: msg,
+          });
+        }
+      } catch {}
+    }
+
     if (explicitLeave && canForfeit) {
       await this.forfeitMatch(io, room, ctx.slot, 'forfeit');
       if (!room.players.some((p) => p && p.connected)) {

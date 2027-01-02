@@ -1409,6 +1409,7 @@ class DataStore {
           friendships: byKey.get('friendships') && typeof byKey.get('friendships') === 'object' ? byKey.get('friendships') : {},
           tournaments: Array.isArray(byKey.get('tournaments')) ? byKey.get('tournaments') : [],
           invites: Array.isArray(byKey.get('invites')) ? byKey.get('invites') : [],
+          notices: Array.isArray(byKey.get('notices')) ? byKey.get('notices') : [],
         };
       }
     }
@@ -1417,20 +1418,25 @@ class DataStore {
       friendships: s.friendships && typeof s.friendships === 'object' ? { ...s.friendships } : {},
       tournaments: Array.isArray(s.tournaments) ? [...s.tournaments] : [],
       invites: Array.isArray(s.invites) ? [...s.invites] : [],
+      notices: Array.isArray(s.notices) ? [...s.notices] : [],
     };
   }
 
   async writeSocialState(social) {
+    const cutoff = Date.now() - 10 * 60 * 1000;
+    const rawNotices = Array.isArray(social?.notices) ? social.notices : [];
     const clean = {
       friendships: social?.friendships && typeof social.friendships === 'object' ? social.friendships : {},
       tournaments: Array.isArray(social?.tournaments) ? social.tournaments.slice(0, 60) : [],
       invites: Array.isArray(social?.invites) ? social.invites.slice(0, 120) : [],
+      notices: rawNotices.filter((n) => n && (!n.at || Date.parse(n.at) >= cutoff)).slice(0, 40),
     };
     if (this.mode === 'supabase' && this.supabase) {
       const payload = [
         { key: 'friendships', data: clean.friendships },
         { key: 'tournaments', data: clean.tournaments },
         { key: 'invites', data: clean.invites },
+        { key: 'notices', data: clean.notices },
       ];
       const { error } = await this.supabase.from('profiles').upsert(
         {
@@ -1531,7 +1537,46 @@ class DataStore {
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       .slice(0, 20);
 
-    return { myFriendCode, friends, invites, sentInvites, tournaments };
+    // Drain any queued declined/cancelled match request notices for this player (mobile reconnect-safe!)
+    const allNotices = Array.isArray(social.notices) ? social.notices : [];
+    const notices = allNotices.filter((n) => n && n.toProfileId === myId);
+    if (notices.length > 0) {
+      social.notices = allNotices.filter((n) => n && n.toProfileId !== myId);
+      await this.writeSocialState(social);
+    }
+
+    return { myFriendCode, friends, invites, sentInvites, tournaments, notices };
+  }
+
+  async queueSocialNotice({ toProfileId, byName, roomCode = '', role = 'receiver', message }) {
+    const targetId = String(toProfileId || '').trim();
+    if (!targetId || !message) return null;
+    const social = await this.readSocialState();
+    const notice = {
+      id: generateId('ntc'),
+      toProfileId: targetId,
+      byName: String(byName || 'Friend').slice(0, 40),
+      roomCode: String(roomCode || '').trim().toUpperCase(),
+      role,
+      message: String(message).slice(0, 180),
+      at: new Date().toISOString(),
+    };
+    social.notices = [notice, ...(Array.isArray(social.notices) ? social.notices : [])].slice(0, 40);
+    await this.writeSocialState(social);
+    return notice;
+  }
+
+  async dismissInvitesByRoomCode(roomCode, actorProfileId = null) {
+    const code = String(roomCode || '').trim().toUpperCase();
+    if (!code) return [];
+    const social = await this.readSocialState();
+    const removed = (social.invites || []).filter(
+      (inv) => inv.roomCode === code && (!actorProfileId || inv.fromProfileId === actorProfileId)
+    );
+    if (removed.length === 0) return [];
+    social.invites = (social.invites || []).filter((inv) => !removed.includes(inv));
+    await this.writeSocialState(social);
+    return removed;
   }
 
   async addFriendByCode(profileId, rawCode) {

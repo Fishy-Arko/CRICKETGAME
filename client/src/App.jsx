@@ -171,10 +171,33 @@ export default function App() {
     });
   }, []);
 
-  const showQuickToast = useCallback((text) => {
+  const toastTimerRef = useRef(null);
+  const seenDeclineIdsRef = useRef(new Set());
+
+  const showQuickToast = useCallback((text, durationMs = 4200) => {
     setToastMsg(text);
-    setTimeout(() => setToastMsg(''), 3200);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMsg(''), durationMs);
   }, []);
+
+  const handleDeclineNotice = useCallback((notice) => {
+    if (!notice) return;
+    if (notice.id) {
+      if (seenDeclineIdsRef.current.has(notice.id)) return;
+      seenDeclineIdsRef.current.add(notice.id);
+    }
+    const text = notice.message || `${notice.byName || 'Your friend'} doesn't want to play right now.`;
+    showQuickToast(`❌ ${text}`, 5500);
+    if (notice.roomCode && roomCodeRef.current === notice.roomCode) {
+      setWaitingRoom((prev) => {
+        if (prev && prev.roomCode === notice.roomCode) {
+          setShowRegister(false);
+          return null;
+        }
+        return prev;
+      });
+    }
+  }, [showQuickToast]);
 
   const triggerBallFeedback = useCallback((ball) => {
     if (!ball) return;
@@ -417,15 +440,21 @@ export default function App() {
       }).catch(() => {});
       api.getFriendsOverview().then((fr) => {
         if (Array.isArray(fr?.invites)) setPendingInvitesCount(fr.invites.length);
+        if (Array.isArray(fr?.notices)) fr.notices.forEach((n) => handleDeclineNotice(n));
       }).catch(() => {});
     };
     check();
     const timer = setInterval(check, 25_000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+    document.addEventListener('visibilitychange', onVis);
     return () => {
       sock.off('connect', joinPresence);
+      document.removeEventListener('visibilitychange', onVis);
       clearInterval(timer);
     };
-  }, [profile?.id, screen]);
+  }, [profile?.id, screen, handleDeclineNotice]);
 
   useEffect(() => {
     return () => {
@@ -739,26 +768,18 @@ export default function App() {
       }).catch(() => {});
       window.dispatchEvent(new Event('arko-social-sync'));
     };
-    const onSocialInviteDeclined = ({ byName, roomCode: declinedCode, message } = {}) => {
-      const text = message || `${byName || 'Your friend'} doesn't want to play right now.`;
-      showQuickToast(`❌ ${text}`);
-      if (declinedCode && roomCodeRef.current === declinedCode) {
-        setWaitingRoom((prev) => {
-          if (prev && prev.roomCode === declinedCode) {
-            setShowRegister(false);
-            return null;
-          }
-          return prev;
-        });
-      }
+    const onSocialInviteDeclined = (notice = {}) => {
+      handleDeclineNotice(notice);
       api.getFriendsOverview().then((fr) => {
         if (Array.isArray(fr?.invites)) setPendingInvitesCount(fr.invites.length);
+        if (Array.isArray(fr?.notices)) fr.notices.forEach((n) => handleDeclineNotice(n));
       }).catch(() => {});
       window.dispatchEvent(new Event('arko-social-sync'));
     };
     const onSocialUpdated = () => {
       api.getFriendsOverview().then((fr) => {
         if (Array.isArray(fr?.invites)) setPendingInvitesCount(fr.invites.length);
+        if (Array.isArray(fr?.notices)) fr.notices.forEach((n) => handleDeclineNotice(n));
       }).catch(() => {});
       window.dispatchEvent(new Event('arko-social-sync'));
     };
@@ -859,7 +880,7 @@ export default function App() {
       socket.off('admin:message', onAdminMessage);
       socket.off('admin:ban', onAdminBan);
     };
-  }, [applyRoomState, triggerBallFeedback, refreshProfile, showQuickToast, showPowerUpNotice]);
+  }, [applyRoomState, triggerBallFeedback, refreshProfile, showQuickToast, showPowerUpNotice, handleDeclineNotice]);
 
   // Resync live multiplayer room whenever a mobile player switches back to the tab/app!
   useEffect(() => {
@@ -2777,9 +2798,9 @@ export default function App() {
         </div>
       )}
 
-      {/* Global Toast */}
+      {/* Global Toast (always above modals & mobile bottom dock!) */}
       {toastMsg && (
-        <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 animate-pop-in rounded-2xl border border-amber-400/50 bg-slate-950/92 px-4 py-2 text-xs font-bold text-amber-200 shadow-2xl">
+        <div className="pointer-events-none fixed bottom-24 left-1/2 z-[140] w-max max-w-[92vw] -translate-x-1/2 animate-pop-in rounded-2xl border border-amber-400/70 bg-slate-950/95 px-4 py-2.5 text-center text-xs font-bold text-amber-200 shadow-[0_8px_32px_rgba(0,0,0,0.65)] sm:bottom-6">
           {toastMsg}
         </div>
       )}

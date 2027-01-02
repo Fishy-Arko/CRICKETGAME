@@ -1842,13 +1842,22 @@ apiRouter.post('/friends/invite/dismiss', async (req, res) => {
         if (!accepted) {
           const actor = await db.getOrCreateProfile(profileId);
           const actorName = actor?.displayName || 'Your friend';
+          const role = isSenderCancelling ? 'sender' : 'receiver';
           const msg = isSenderCancelling
             ? `${actorName} cancelled the match request — doesn't want to play right now.`
             : `${actorName} declined your match request — doesn't want to play right now.`;
-          emitToProfile(req, otherProfileId, 'social:invite_declined', {
+          const notice = await db.queueSocialNotice({
+            toProfileId: otherProfileId,
             byName: actorName,
             roomCode: removed.roomCode || '',
-            role: isSenderCancelling ? 'sender' : 'receiver',
+            role,
+            message: msg,
+          });
+          emitToProfile(req, otherProfileId, 'social:invite_declined', {
+            id: notice?.id,
+            byName: actorName,
+            roomCode: removed.roomCode || '',
+            role,
             message: msg,
           });
         }
