@@ -1,5 +1,5 @@
 import React from 'react';
-import { Crown, Flame, RotateCcw, Trophy, Home, ArrowRight, FileText, X } from 'lucide-react';
+import { Crown, Flame, RotateCcw, Trophy, Home, ArrowRight, FileText, LogOut, X } from 'lucide-react';
 import { FullScorecard } from './FullScorecard.jsx';
 import { ShareCardButton } from './ShareCardButton.jsx';
 
@@ -91,7 +91,7 @@ export function EventBanner({ event }) {
   );
 }
 
-export function InningsBreakModal({ match, onNextInnings }) {
+export function InningsBreakModal({ match, onNextInnings, onExit }) {
   const inn1 = match?.inningsSummaries?.[0];
   if (!inn1) return null;
   const target = inn1.runs + 1;
@@ -125,6 +125,17 @@ export function InningsBreakModal({ match, onNextInnings }) {
           Start 2nd Innings
           <ArrowRight className="h-5 w-5" />
         </button>
+
+        {onExit && (
+          <button
+            type="button"
+            onClick={onExit}
+            className="mt-2.5 inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/15 px-4 py-1.5 text-[11px] font-extrabold uppercase tracking-wider text-rose-200 transition hover:bg-rose-500/30"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Leave Match
+          </button>
+        )}
       </div>
     </div>
   );
@@ -156,6 +167,12 @@ export function MatchResultModal({ match, onRematch, onHome, onNextTournamentRou
           </div>
         )}
 
+        {res.reason === 'forfeit' && (
+          <div className="mt-2 inline-flex items-center gap-1 rounded-full border border-rose-400/40 bg-rose-500/20 px-3 py-0.5 text-[10px] font-black uppercase tracking-widest text-rose-200">
+            {didWin ? 'WON BY FORFEIT' : 'MATCH FORFEITED'}
+          </div>
+        )}
+
         <h2 className="mt-3 font-display text-3xl font-black text-white sm:text-4xl">
           {wonCupFinal
             ? 'CUP CHAMPION!'
@@ -180,7 +197,9 @@ export function MatchResultModal({ match, onRematch, onHome, onNextTournamentRou
 
         {/* Reward notice */}
         <div className="mt-3 text-xs font-bold text-emerald-300">
-          +{didWin ? res.rewards.winnerCoins : isTie ? 150 : res.rewards.participantCoins} Chalk Coins Earned!
+          {!didWin && res.reason === 'forfeit'
+            ? '0 Chalk Coins (Match Forfeited)'
+            : `+${didWin ? res.rewards.winnerCoins : isTie ? 150 : res.rewards.participantCoins} Chalk Coins Earned!`}
         </div>
 
         {/* Next Tournament Round CTA */}

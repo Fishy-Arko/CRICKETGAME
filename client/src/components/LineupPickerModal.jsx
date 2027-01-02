@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Crown, Shield, Swords, Zap } from 'lucide-react';
+import { Crown, LogOut, Shield, Swords, Zap } from 'lucide-react';
 import { AvatarSvg } from './AvatarSvg.jsx';
 
 /**
@@ -14,9 +14,11 @@ export function LineupPickerModal({
   candidates = [],
   canPick = true,
   striker = null,
+  isMultiplayer = false,
   onConfirmOpeners,
   onConfirmBatter,
   onConfirmBowler,
+  onExit,
 }) {
   const [strikerSlot, setStrikerSlot] = useState(candidates[0]?.slot ?? 0);
   const [nonStrikerSlot, setNonStrikerSlot] = useState(candidates[1]?.slot ?? 1);
@@ -42,6 +44,16 @@ export function LineupPickerModal({
           <p className="mt-1 text-xs text-slate-300">
             Waiting for <span className="font-bold text-amber-300">{teamName}</span> to lock their lineup.
           </p>
+          {onExit && (
+            <button
+              type="button"
+              onClick={onExit}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/15 px-4 py-2 text-[11px] font-extrabold uppercase tracking-wider text-rose-200 transition hover:bg-rose-500/30 active:scale-95"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              {isMultiplayer ? 'Quit & Forfeit Match' : 'Leave Match'}
+            </button>
+          )}
         </div>
       </div>
     );
@@ -113,16 +125,29 @@ export function LineupPickerModal({
               </div>
             )}
           </div>
-          {mode === 'openers' && (
-            <div className="flex gap-2 text-[11px] font-bold">
-              <span className="rounded-lg bg-amber-400/20 px-2.5 py-1 text-amber-300">
-                ⚡ Striker: {candidates.find((c) => c.slot === strikerSlot)?.name || '—'}
-              </span>
-              <span className="rounded-lg bg-sky-500/20 px-2.5 py-1 text-sky-300">
-                Other End: {candidates.find((c) => c.slot === nonStrikerSlot)?.name || '—'}
-              </span>
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            {mode === 'openers' && (
+              <div className="flex gap-2 text-[11px] font-bold">
+                <span className="rounded-lg bg-amber-400/20 px-2.5 py-1 text-amber-300">
+                  ⚡ Striker: {candidates.find((c) => c.slot === strikerSlot)?.name || '—'}
+                </span>
+                <span className="rounded-lg bg-sky-500/20 px-2.5 py-1 text-sky-300">
+                  Other End: {candidates.find((c) => c.slot === nonStrikerSlot)?.name || '—'}
+                </span>
+              </div>
+            )}
+            {onExit && (
+              <button
+                type="button"
+                onClick={onExit}
+                title={isMultiplayer ? 'Quit & Forfeit Match' : 'Leave Match'}
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-rose-400/35 bg-rose-500/15 px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-rose-200 transition hover:bg-rose-500/30 active:scale-95"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{isMultiplayer ? 'Forfeit' : 'Exit'}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 md:grid-cols-4">

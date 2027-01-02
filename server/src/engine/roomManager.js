@@ -31,6 +31,89 @@ class RoomManager {
   constructor() {
     this.rooms = new Map(); // roomCode -> roomObj
     this.socketToRoom = new Map(); // socketId -> { roomCode, slot }
+    this.disconnectTimers = new Map(); // `${roomCode}:${slot}` -> timeoutId
+  }
+
+  disconnectTimerKey(roomCode, slot) {
+    return `${String(roomCode || '').toUpperCase()}:${slot}`;
+  }
+
+  clearDisconnectTimer(roomCode, slot) {
+    const key = this.disconnectTimerKey(roomCode, slot);
+    const timer = this.disconnectTimers.get(key);
+    if (timer) {
+      clearTimeout(timer);
+      this.disconnectTimers.delete(key);
+    }
+  }
+
+  clearRoomDisconnectTimers(roomCode) {
+    this.clearDisconnectTimer(roomCode, 0);
+    this.clearDisconnectTimer(roomCode, 1);
+  }
+
+  async forfeitMatch(io, room, forfeiterSlot, reason = 'forfeit') {
+    if (!room?.match || room.match.status === 'completed') return null;
+    if (forfeiterSlot !== 0 && forfeiterSlot !== 1) return null;
+
+    const winnerSlot = 1 - forfeiterSlot;
+    const winner = room.players[winnerSlot];
+    const leaver = room.players[forfeiterSlot];
+    if (!winner || !leaver) return null;
+
+    this.clearRoomDisconnectTimers(room.roomCode);
+
+    const isTimeout = reason === 'disconnect_timeout';
+    const summary = isTimeout
+      ? `${winner.name} wins by forfeit! (${leaver.name} disconnected)`
+      : `${winner.name} wins by forfeit! (${leaver.name} quit the match)`;
+
+    const winnerCaptain =
+      winner.squad?.find((c) => c.id === winner.captainId) || winner.squad?.[0] || null;
+
+    room.match.status = 'completed';
+    room.match.result = {
+      winnerSlot,
+      winnerName: winner.name,
+      margin: 'by forfeit',
+      reason: 'forfeit',
+      forfeiterSlot,
+      forfeiterName: leaver.name,
+      summary,
+      mvp: {
+        name: winnerCaptain?.name || winner.name,
+        teamName: winner.name,
+        role: winnerCaptain?.role || 'Captain',
+        rarity: winnerCaptain?.rarity || 'Common',
+        isGodarko: Boolean(winnerCaptain?.isGodarko),
+        isShreyanLegend: Boolean(winnerCaptain?.isShreyanLegend),
+        avatarConfig: winnerCaptain?.avatarConfig || {},
+        stat: 'Won by Forfeit',
+        headline: isTimeout ? `${leaver.name} disconnected` : `${leaver.name} left the match`,
+      },
+      rewards: {
+        winnerCoins: 250,
+        participantCoins: 0,
+      },
+    };
+    room.status = 'completed';
+    room.pendingMoves = { 0: null, 1: null };
+    room.updatedAt = Date.now();
+
+    await this.updateProfilesAfterMatch(room.match);
+
+    const state = this.publicRoomState(room);
+    io.to(room.roomCode).emit('room:forfeited', {
+      winnerSlot,
+      winnerName: winner.name,
+      forfeiterSlot,
+      forfeiterName: leaver.name,
+      reason,
+      summary,
+      room: state,
+    });
+    io.to(room.roomCode).emit('room:update', state);
+    return state;
   }
 
   getRoom(roomCode) {
@@ -535,6 +618,8 @@ class RoomManager {
         room.rematchVotes.add(ctx.slot);
         if (room.rematchVotes.size >= 2) {
           room.rematchVotes.clear();
+          this.clearRoomDisconnectTimers(room.roomCode);
+          room.status = 'playing';
           room.match = createMatch({
             mode: 'multiplayer',
             roomCode: room.roomCode,
@@ -649,6 +734,53 @@ class RoomManager {
         });
       });
 
+      // Explicit forfeit: quitter loses, opponent immediately declared winner!
+      socket.on('room:forfeit', async (_, ack = () => {}) => {
+        try {
+          const ctx = this.socketToRoom.get(socket.id);
+          if (!ctx) return ack({ ok: false, error: 'Not in a room.' });
+          const room = this.getRoom(ctx.roomCode);
+          if (!room) {
+            this.socketToRoom.delete(socket.id);
+            return ack({ ok: true, forfeited: false });
+          }
+
+          if (ctx.slot === -1) {
+            await this.handleDisconnect(io, socket, true);
+            return ack({ ok: true, forfeited: false });
+          }
+
+          const player = room.players[ctx.slot];
+          if (player) player.connected = false;
+          this.clearDisconnectTimer(room.roomCode, ctx.slot);
+
+          let state = null;
+          if (room.match && room.match.status !== 'completed' && room.players[0] && room.players[1]) {
+            state = await this.forfeitMatch(io, room, ctx.slot, 'forfeit');
+          } else {
+            state = this.publicRoomState(room);
+            io.to(room.roomCode).emit('player:disconnected', {
+              slot: ctx.slot,
+              name: player?.name || 'Player',
+              explicitLeave: true,
+              room: state,
+            });
+          }
+
+          this.socketToRoom.delete(socket.id);
+          socket.leave(room.roomCode);
+
+          if (!room.players.some((p) => p && p.connected)) {
+            this.clearRoomDisconnectTimers(room.roomCode);
+            this.rooms.delete(room.roomCode);
+          }
+
+          ack({ ok: true, forfeited: Boolean(room.match?.result?.reason === 'forfeit'), room: state });
+        } catch (err) {
+          ack({ ok: false, error: err.message });
+        }
+      });
+
       socket.on('room:leave', () => {
         this.handleDisconnect(io, socket, true);
       });
@@ -674,6 +806,7 @@ class RoomManager {
     player.socketId = socket.id;
     player.connected = true;
     room.updatedAt = Date.now();
+    this.clearDisconnectTimer(room.roomCode, slot);
 
     this.socketToRoom.set(socket.id, { roomCode: room.roomCode, slot });
     socket.join(room.roomCode);
@@ -683,7 +816,7 @@ class RoomManager {
     ack({ ok: true, roomCode: room.roomCode, slot, sessionToken: player.sessionToken, room: state });
   }
 
-  handleDisconnect(io, socket, explicitLeave) {
+  async handleDisconnect(io, socket, explicitLeave) {
     const ctx = this.socketToRoom.get(socket.id);
     if (!ctx) return;
     this.socketToRoom.delete(socket.id);
@@ -702,14 +835,45 @@ class RoomManager {
     player.connected = false;
     room.updatedAt = Date.now();
 
+    const canForfeit =
+      Boolean(room.match && room.match.status !== 'completed' && room.players[0] && room.players[1]);
+
+    if (explicitLeave && canForfeit) {
+      await this.forfeitMatch(io, room, ctx.slot, 'forfeit');
+      if (!room.players.some((p) => p && p.connected)) {
+        this.clearRoomDisconnectTimers(room.roomCode);
+        this.rooms.delete(room.roomCode);
+      }
+      return;
+    }
+
+    const graceSec = !explicitLeave && canForfeit ? 30 : 0;
     io.to(room.roomCode).emit('player:disconnected', {
       slot: ctx.slot,
       name: player.name,
       explicitLeave,
+      forfeitGraceSec: graceSec || undefined,
       room: this.publicRoomState(room),
     });
 
+    if (graceSec > 0) {
+      this.clearDisconnectTimer(room.roomCode, ctx.slot);
+      const timerKey = this.disconnectTimerKey(room.roomCode, ctx.slot);
+      const timer = setTimeout(() => {
+        this.disconnectTimers.delete(timerKey);
+        const liveRoom = this.getRoom(room.roomCode);
+        if (!liveRoom) return;
+        const p = liveRoom.players[ctx.slot];
+        if (!p || p.connected) return;
+        if (!liveRoom.match || liveRoom.match.status === 'completed') return;
+        this.forfeitMatch(io, liveRoom, ctx.slot, 'disconnect_timeout').catch(() => {});
+      }, graceSec * 1000);
+      timer.unref?.();
+      this.disconnectTimers.set(timerKey, timer);
+    }
+
     if (!room.players.some((p) => p && p.connected) && explicitLeave) {
+      this.clearRoomDisconnectTimers(room.roomCode);
       this.rooms.delete(room.roomCode);
     }
   }

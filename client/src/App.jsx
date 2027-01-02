@@ -482,6 +482,9 @@ export default function App() {
         setShowRegister(false);
         setIsMultiplayer(true);
         setMatch(state.match);
+        if (state.match.status === 'completed' && state.match.result?.reason === 'forfeit') {
+          setMotmSeen(true);
+        }
         setScreen('match');
       }
     };
@@ -542,9 +545,32 @@ export default function App() {
       }, 3200);
     };
 
-    const onDisconnected = ({ name }) => {
+    const onDisconnected = ({ name, forfeitGraceSec }) => {
       setOpponentConnected(false);
-      showQuickToast(`${name} disconnected. Waiting for reconnection...`);
+      showQuickToast(
+        forfeitGraceSec
+          ? `${name} disconnected — forfeit win in ${forfeitGraceSec}s if they don't return.`
+          : `${name} disconnected. Waiting for reconnection...`
+      );
+    };
+
+    const onRoomForfeited = ({ winnerSlot, summary, room }) => {
+      if (room?.match) {
+        setMatch(room.match);
+      }
+      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+      setAnimationHold(false);
+      setPendingLocks([false, false]);
+      setMotmSeen(true);
+      setScreen('match');
+      if (winnerSlot === mySlot) {
+        soundEngine.victoryFanfare();
+      }
+      if (summary) {
+        showQuickToast(`🏳️ ${summary}`);
+        soundEngine.speak(summary, { urgent: true, rate: 1.08, pitch: 1.12 });
+      }
+      refreshProfile();
     };
 
     const onReconnected = ({ name, room }) => {
@@ -586,6 +612,7 @@ export default function App() {
     socket.on('room:reaction', onReaction);
     socket.on('player:disconnected', onDisconnected);
     socket.on('player:reconnected', onReconnected);
+    socket.on('room:forfeited', onRoomForfeited);
 
     // Instant Live Sync listeners (zero refresh/tap needed!)
     const onSocialInvite = ({ invite } = {}) => {
@@ -670,6 +697,7 @@ export default function App() {
       socket.off('room:reaction', onReaction);
       socket.off('player:disconnected', onDisconnected);
       socket.off('player:reconnected', onReconnected);
+      socket.off('room:forfeited', onRoomForfeited);
       socket.off('social:invite', onSocialInvite);
       socket.off('social:updated', onSocialUpdated);
       socket.off('presence:changed', onPresenceChanged);
@@ -1220,8 +1248,12 @@ export default function App() {
 
   const handleExitMatch = useCallback(() => {
     if (isMultiplayer) {
-      getSocket().emit('room:leave');
+      const shouldForfeit = !isSpectator && match && match.status !== 'completed';
+      getSocket().emit(shouldForfeit ? 'room:forfeit' : 'room:leave');
       clearRoomSession();
+      if (shouldForfeit) {
+        showQuickToast('🏳️ You quit the match. Opponent declared winner.');
+      }
     }
     setMatch(null);
     setIsMultiplayer(false);
@@ -1229,12 +1261,14 @@ export default function App() {
     setSpectatorCount(0);
     setLastReplayBall(null);
     setRoomCode(null);
+    setOpponentConnected(true);
+    setMotmSeen(false);
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
     setAnimationHold(false);
     setPendingLocks([false, false]);
     setScreen('home');
     refreshProfile();
-  }, [isMultiplayer, refreshProfile]);
+  }, [isMultiplayer, isSpectator, match, refreshProfile, showQuickToast]);
 
   // Mobile center-origin swipe gestures:
   // Center -> Left  = Go Back
@@ -1867,8 +1901,10 @@ export default function App() {
               match={match}
               mySlot={mySlot}
               isMultiplayer={isMultiplayer}
+              opponentConnected={opponentConnected}
               onFlip={handleFlipToss}
               onDecide={handleDecideToss}
+              onExit={handleExitMatch}
             />
           )}
 
@@ -1920,9 +1956,11 @@ export default function App() {
               candidates={lineupPrompt.candidates}
               canPick={lineupPrompt.canPick}
               striker={sb?.striker || null}
+              isMultiplayer={isMultiplayer}
               onConfirmOpeners={handleConfirmOpeners}
               onConfirmBatter={handleConfirmNextBatter}
               onConfirmBowler={handleConfirmBowler}
+              onExit={handleExitMatch}
             />
           )}
 
@@ -1956,7 +1994,7 @@ export default function App() {
           )}
 
           {match.status === 'innings_break' && !animationHold && (
-            <InningsBreakModal match={match} onNextInnings={handleNextInnings} />
+            <InningsBreakModal match={match} onNextInnings={handleNextInnings} onExit={handleExitMatch} />
           )}
 
           {match.status === 'completed' && !animationHold && !motmSeen && (

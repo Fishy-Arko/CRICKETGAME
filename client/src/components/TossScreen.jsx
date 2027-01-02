@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Shield, Zap } from 'lucide-react';
+import { LogOut, Shield, Zap } from 'lucide-react';
 import { triggerHaptic } from '../utils/haptics.js';
 
 /**
@@ -39,7 +39,7 @@ function TossCoinCSS({ flipping, result }) {
   );
 }
 
-export function TossScreen({ match, mySlot = 0, isMultiplayer = false, onFlip, onDecide }) {
+export function TossScreen({ match, mySlot = 0, isMultiplayer = false, opponentConnected = true, onFlip, onDecide, onExit }) {
   const [flipping, setFlipping] = useState(false);
   const [tossStats, setTossStats] = useState(() => {
     try {
@@ -164,8 +164,27 @@ export function TossScreen({ match, mySlot = 0, isMultiplayer = false, onFlip, o
                 </div>
               )
             )}
+
+            {isMultiplayer && !opponentConnected && (
+              <div className="rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-1.5 text-center text-[11px] font-bold text-rose-200">
+                Opponent disconnected — you win automatically if they don&apos;t return in 30s!
+              </div>
+            )}
           </div>
         </div>
+
+        {onExit && (
+          <div className="mt-3 flex items-center justify-center border-t border-white/10 pt-2.5">
+            <button
+              type="button"
+              onClick={onExit}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/15 px-4 py-1.5 text-[11px] font-extrabold uppercase tracking-wider text-rose-200 transition hover:bg-rose-500/30 active:scale-95"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              {isMultiplayer ? 'Quit & Forfeit Match' : 'Leave Match'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
