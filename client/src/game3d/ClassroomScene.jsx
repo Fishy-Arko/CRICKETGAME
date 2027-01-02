@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { BALL_SKINS, CLASSROOM_THEMES } from '../data/constants.js';
 import { CharacterRig } from './CharacterRig.jsx';
 import { MarvelEntranceFX } from './MarvelEntranceFX.jsx';
+import { ClassroomDecorDetails } from './ClassroomDecorDetails.jsx';
 import { createBlackboardCanvas, drawBlackboardScoreboard } from './BlackboardTexture.js';
 
 const BATTING_Z = -5.6;
@@ -1786,19 +1787,32 @@ function ClassroomWorld({ match, themeKey, animEvent, previewEvent = null, camer
           animState="out"
         />
       </group>
-      {/* Cork Notice Board */}
+      {/* Cork Notice Board with wooden frame & thumbtacks */}
       <group position={[13.52, 4.3, 1.5]}>
         <mesh>
-          <boxGeometry args={[0.1, 2.8, 4.8]} />
+          <boxGeometry args={[0.12, 3.0, 5.0]} />
+          <meshStandardMaterial color="#5c3a21" roughness={0.75} />
+        </mesh>
+        <mesh position={[-0.03, 0, 0]}>
+          <boxGeometry args={[0.1, 2.72, 4.72]} />
           <meshStandardMaterial color="#b47b44" roughness={0.9} />
         </mesh>
         {[-1.5, -0.2, 1.1].map((z, i) => (
-          <mesh key={i} position={[-0.07, i === 1 ? -0.35 : 0.3, z]}>
-            <boxGeometry args={[0.02, 1.0, 0.85]} />
-            <meshStandardMaterial color={['#fef08a', '#bae6fd', '#fecdd3'][i]} />
-          </mesh>
+          <group key={i} position={[-0.09, i === 1 ? -0.35 : 0.3, z]}>
+            <mesh>
+              <boxGeometry args={[0.02, 1.0, 0.85]} />
+              <meshStandardMaterial color={['#fef08a', '#bae6fd', '#fecdd3'][i]} />
+            </mesh>
+            <mesh position={[-0.02, 0.42, 0]}>
+              <sphereGeometry args={[0.04, 8, 8]} />
+              <meshStandardMaterial color={['#ef4444', '#2563eb', '#10b981'][i]} />
+            </mesh>
+          </group>
         ))}
       </group>
+
+      {/* Detailed Classroom Props (posters, bookshelf, trophy, teacher desk, globe, plants, curtains, dustbin, speaker, backpacks, ceiling beams, baseboards) */}
+      <ClassroomDecorDetails theme={theme} lowGraphics={lowGraphics} />
 
       {/* Wall Clock above blackboard */}
       <group position={[0, 7.25, -13.92]}>
