@@ -61,7 +61,7 @@ export function RegistrationModal({
           <div className="mt-4 rounded-2xl border border-emerald-400/30 bg-black/40 p-4">
             <div className="flex items-center justify-center gap-2 text-sm font-black text-emerald-300">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Live Matchmaking • {matchmaking.secondsLeft}s
+              5-Over Match • {matchmaking.secondsLeft}s
             </div>
             <p className="mt-1.5 text-[11px] font-semibold text-amber-200/90">
               If no real player joins in {matchmaking.secondsLeft}s, you&apos;ll face{' '}
@@ -226,7 +226,7 @@ export function RegistrationModal({
             </div>
           )}
 
-          {(mode !== 'multiplayer' || mpAction === 'create' || mpAction === 'matchmake') && (
+          {(mode !== 'multiplayer' || mpAction === 'create') && (
             <div className="space-y-3">
               <div>
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
@@ -311,12 +311,6 @@ export function RegistrationModal({
                 </div>
               )}
 
-              {mode === 'multiplayer' && mpAction === 'matchmake' && (
-                <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[11px] font-semibold text-emerald-100">
-                  Matches you live against active real players online! If no one is searching after <strong>10 seconds</strong>, you&apos;ll automatically play against <strong className="text-amber-200">Mirror Squad</strong> (built from your saved Playing XI).
-                </div>
-              )}
-
               {mode === 'multiplayer' && mpAction === 'create' && (
                 <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs font-bold text-sky-200">
                   <input
@@ -333,6 +327,11 @@ export function RegistrationModal({
 
           {mode === 'multiplayer' && (
             <div className="space-y-3">
+              {mpAction === 'matchmake' && (
+                <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[11px] font-semibold text-emerald-100">
+                  Default <strong>5-Over</strong> live match! If no real player joins in <strong>10s</strong>, you&apos;ll face <strong className="text-amber-200">Mirror Squad</strong> (your saved Playing XI).
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-1.5">
                 <button
                   onClick={() => setMpAction('matchmake')}
@@ -420,9 +419,9 @@ export function RegistrationModal({
           onClick={() => {
             if (mode === 'multiplayer') {
               if (mpAction === 'matchmake') {
-                onStartMatchmake?.(p1Name.trim() || 'Player 1', maxOvers, {
-                  pitchCondition: pitchCondition || null,
-                  chaosRules,
+                onStartMatchmake?.(p1Name.trim() || 'Player 1', 5, {
+                  pitchCondition: null,
+                  chaosRules: [],
                 });
               } else if (mpAction === 'create') {
                 onCreateRoom(p1Name.trim() || 'Player 1', maxOvers, {

@@ -932,6 +932,12 @@ export default function App() {
     setRegError('');
     setWaitingRoom(null);
     setShowRegister(true);
+    if (mode === 'multiplayer') {
+      handleStartMatchmake(teamName.trim() || profile?.displayName || 'Player 1', 5, {
+        pitchCondition: null,
+        chaosRules: [],
+      });
+    }
   };
 
   const handleStartLocalOrAI = async ({ mode, aiDifficulty, maxOvers = 5, pitchCondition = null, chaosRules = [], player1Name, player2Name, mirrorOpponent = false }) => {
@@ -1008,6 +1014,7 @@ export default function App() {
     matchmakingRef.current = null;
     setMatchmaking(null);
     setBusy(false);
+    setShowRegister(false);
     getSocket().emit('matchmake:cancel');
   };
 
@@ -1022,6 +1029,9 @@ export default function App() {
     stopMatchmakeTimer();
     const socket = getSocket();
     const cfg = { playerName: playerName || teamName || 'Team 1', maxOvers, opts };
+    // Show the Finding Real Player overlay instantly (no flash of Team Setup!)
+    matchmakingRef.current = cfg;
+    setMatchmaking({ ...cfg, secondsLeft: 10 });
     socket.emit(
       'matchmake:join',
       {
@@ -1034,7 +1044,11 @@ export default function App() {
       },
       (res) => {
         setBusy(false);
-        if (!res?.ok) return setRegError(res?.error || 'Could not start matchmaking.');
+        if (!res?.ok) {
+          matchmakingRef.current = null;
+          setMatchmaking(null);
+          return setRegError(res?.error || 'Could not start matchmaking.');
+        }
         if (res.status === 'matched') {
           stopMatchmakeTimer();
           matchmakingRef.current = null;

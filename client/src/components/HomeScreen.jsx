@@ -196,11 +196,11 @@ export function HomeScreen({
                 <Globe className="h-4 w-4 sm:h-5 sm:w-5" />
               </div>
               <span className="rounded-full bg-sky-300/25 px-2 py-0.5 text-[10px] font-extrabold uppercase text-sky-200">
-                Room Code
+                5 OV LIVE
               </span>
             </div>
             <div className="ls-home-btn-title mt-2.5 font-display text-xl font-extrabold">Multiplayer</div>
-            <div className="ls-hide text-xs font-medium text-sky-100/85">Play friends across devices</div>
+            <div className="ls-hide text-xs font-medium text-sky-100/85">Instant matchmaking • 5 Overs</div>
           </button>
 
           <button
