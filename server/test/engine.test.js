@@ -748,8 +748,8 @@ test('Captain Power Over (Double Runs), Chemistry, Form Arrows, and Wagon Wheel 
   assert.ok(m.players[0].squad.some((p) => ['hot', 'cold', 'steady'].includes(p.form)));
 });
 
-test('Power-Up Catalog: all 10 power-ups exist with valid rarities, categories, prices & starter inventory', () => {
-  assert.equal(POWER_UP_CATALOG.length, 10);
+test('Power-Up Catalog: all 14 power-ups exist with valid rarities, categories, prices & starter inventory', () => {
+  assert.equal(POWER_UP_CATALOG.length, 14);
   const expectedIds = [
     'double_score',
     'super_hit',
@@ -761,6 +761,10 @@ test('Power-Up Catalog: all 10 power-ups exist with valid rarities, categories, 
     'lucky_boost',
     'time_extension',
     'ultimate_power',
+    'infinity_blitz',
+    'titan_armor',
+    'quantum_yorker',
+    'thunder_strike',
   ];
   for (const id of expectedIds) {
     const def = POWER_UP_MAP.get(id);
@@ -773,10 +777,20 @@ test('Power-Up Catalog: all 10 power-ups exist with valid rarities, categories, 
   }
 });
 
-test('Signature Power-Up tier assignment: Common=low, Rare=mid, Legendary=best (no buying needed!)', () => {
+test('Signature Power-Up tier assignment: Common=low, Rare=mid, Legendary=diverse elite abilities!', () => {
   const lowSet = new Set(['lucky_boost', 'time_extension']);
   const midSet = new Set(['double_score', 'super_hit', 'shield', 'freeze']);
-  const topSet = new Set(['score_multiplier', 'critical_strike', 'second_chance', 'ultimate_power']);
+  const topSet = new Set([
+    'score_multiplier',
+    'critical_strike',
+    'second_chance',
+    'ultimate_power',
+    'infinity_blitz',
+    'titan_armor',
+    'quantum_yorker',
+    'thunder_strike',
+  ]);
+  const seenLegendAbilities = new Set();
 
   for (const card of BASE_PLAYER_CARDS) {
     const sigId = getSignaturePowerUpId(card);
@@ -786,11 +800,16 @@ test('Signature Power-Up tier assignment: Common=low, Rare=mid, Legendary=best (
       assert.ok(midSet.has(sigId), `Rare card ${card.name} got non-mid ability ${sigId}`);
     } else if (card.rarity === 'Legendary') {
       assert.ok(topSet.has(sigId), `Legendary card ${card.name} got non-top ability ${sigId}`);
+      seenLegendAbilities.add(sigId);
     }
-    if (card.isGodarko || card.isShreyanLegend) {
+    if (card.isGodarko || card.isShreyanLegend || card.isRishikaLegend) {
       assert.equal(sigId, 'ultimate_power', `${card.name} must get Ultimate Power`);
     }
   }
+  for (const newId of ['infinity_blitz', 'titan_armor', 'quantum_yorker', 'thunder_strike']) {
+    assert.ok(seenLegendAbilities.has(newId), `Expected at least one Legendary card to receive ${newId}`);
+  }
+  assert.ok(seenLegendAbilities.size >= 5, `Expected diverse Legendary abilities, saw: ${[...seenLegendAbilities].join(', ')}`);
 });
 
 test('Power-Up anti-exploit guards: signature ownership, 1/card/innings limit, side, cooldown, and stacking incompatibility', () => {

@@ -169,6 +169,67 @@ export const POWER_UP_CATALOG = [
     shortDesc: '2× + Super Hit + Shield!',
     desc: 'Supreme boost for 2 balls: 2× Runs + Super Hit (+24% boundaries) + automatic Wicket Shield!',
   },
+  // ================= NEW LEGENDARY SIGNATURE ABILITIES =================
+  {
+    id: 'infinity_blitz',
+    name: 'Infinity Blitz',
+    category: 'offensive',
+    rarity: 'Legendary',
+    price: 880,
+    duration: 2,
+    cooldown: 7,
+    group: 'blitz',
+    side: 'bat',
+    icon: 'rocket',
+    color: '#fb7185',
+    shortDesc: '+2 bonus/hit & +28% 4/6 (2b)',
+    desc: 'Cosmic surge for 2 balls: boosts Four/Six odds by +28% AND adds +2 bonus runs to every scoring hit!',
+  },
+  {
+    id: 'titan_armor',
+    name: 'Titan Armor',
+    category: 'defensive',
+    rarity: 'Legendary',
+    price: 840,
+    duration: 3,
+    cooldown: 7,
+    group: 'defense_save',
+    side: 'bat',
+    icon: 'shield-check',
+    color: '#2dd4bf',
+    shortDesc: '-18% OUT + blocks 1 wkt (3b)',
+    desc: 'Vibranium armor for 3 balls: cuts wicket chance by 18% AND absorbs the first dismissal automatically!',
+  },
+  {
+    id: 'quantum_yorker',
+    name: 'Quantum Lock',
+    category: 'special',
+    rarity: 'Legendary',
+    price: 860,
+    duration: 2,
+    cooldown: 7,
+    group: 'control',
+    side: 'both',
+    icon: 'target',
+    color: '#38bdf8',
+    shortDesc: 'Bowl: -22% 4/6, +16% WKT',
+    desc: 'Works both sides for 2 balls! Bowling: -22% boundary odds & +16% wicket chance. Batting: +3 Rhythm momentum!',
+  },
+  {
+    id: 'thunder_strike',
+    name: 'Thunder Strike',
+    category: 'offensive',
+    rarity: 'Legendary',
+    price: 890,
+    duration: 2,
+    cooldown: 7,
+    group: 'thunder',
+    side: 'both',
+    icon: 'cloud-lightning',
+    color: '#c084fc',
+    shortDesc: 'Bat: no dots +3 | Bowl: +12% WKT',
+    desc: 'Works both sides for 2 balls! Batting: turns non-wicket dots into 2 runs & 50% +3 on boundaries. Bowling: kills rhythm & +12% WKT!',
+  },
 ];
 
 export const POWER_UP_MAP = new Map(POWER_UP_CATALOG.map((p) => [p.id, p]));
@@ -176,8 +237,18 @@ export const POWER_UP_MAP = new Map(POWER_UP_CATALOG.map((p) => [p.id, p]));
 const LOW_TIER_POOL = ['lucky_boost', 'time_extension']; // Common cards (basic/utility)
 const MID_TIER_BAT_POOL = ['double_score', 'super_hit', 'shield']; // Rare/Epic batters & ARs
 const MID_TIER_BOWL_POOL = ['freeze', 'shield', 'double_score']; // Rare/Epic bowlers
-const LEGEND_TIER_POOL = ['score_multiplier', 'critical_strike', 'second_chance']; // Standard Legends
-// Elite Legends (DOOMARKO, 99 Shreyan Panda, overall >= 90) get 'ultimate_power'!
+const LEGEND_BAT_POOL = ['infinity_blitz', 'titan_armor', 'thunder_strike', 'score_multiplier', 'critical_strike', 'second_chance'];
+const LEGEND_BOWL_POOL = ['quantum_yorker', 'thunder_strike', 'titan_armor', 'critical_strike'];
+const MARVEL_SIGNATURE_MAP = {
+  captain: 'infinity_blitz',
+  ironman: 'quantum_yorker',
+  spider: 'quantum_yorker',
+  scarlet: 'quantum_yorker',
+  thor: 'thunder_strike',
+  hulk: 'thunder_strike',
+  antman: 'titan_armor',
+  panther: 'titan_armor',
+};
 
 function simpleHash(str = '') {
   let h = 0;
@@ -196,16 +267,20 @@ function simpleHash(str = '') {
  */
 export function getSignaturePowerUpId(card) {
   if (!card) return 'lucky_boost';
-  if (card.isGodarko || card.isShreyanLegend) return 'ultimate_power';
+  if (card.isGodarko || card.isShreyanLegend || card.isRishikaLegend) return 'ultimate_power';
+
+  if (card.isMarvelEdition && card.marvelTheme && MARVEL_SIGNATURE_MAP[card.marvelTheme]) {
+    return MARVEL_SIGNATURE_MAP[card.marvelTheme];
+  }
 
   const rarity = card.rarity || 'Common';
   const role = String(card.role || '');
-  const ovr = Number(card.overall || 0);
   const h = simpleHash(String(card.id || card.cardId || card.name || ''));
 
   if (rarity === 'Legendary') {
-    if (ovr >= 90) return 'ultimate_power';
-    return LEGEND_TIER_POOL[h % LEGEND_TIER_POOL.length];
+    const isBowler = role.toLowerCase().includes('bowler');
+    const pool = isBowler ? LEGEND_BOWL_POOL : LEGEND_BAT_POOL;
+    return pool[h % pool.length];
   }
 
   if (rarity === 'Rare' || rarity === 'Epic') {
@@ -234,6 +309,10 @@ export const STARTER_POWER_UP_INVENTORY = {
   lucky_boost: 2,
   time_extension: 2,
   ultimate_power: 1,
+  infinity_blitz: 1,
+  titan_armor: 1,
+  quantum_yorker: 1,
+  thunder_strike: 1,
 };
 
 export function createTeamPowerUpState() {

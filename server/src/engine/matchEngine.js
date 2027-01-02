@@ -835,20 +835,25 @@ function computeShotOddsSingle({
   const batFreeze = hasActivePowerUp(innings, batSlot, 'freeze');
   const bowlFreeze = hasActivePowerUp(innings, bowlSlot, 'freeze');
   const batSuperHit = hasActivePowerUp(innings, batSlot, 'super_hit') || hasActivePowerUp(innings, batSlot, 'ultimate_power');
+  const batInfinityBlitz = hasActivePowerUp(innings, batSlot, 'infinity_blitz');
+  const batTitanArmor = hasActivePowerUp(innings, batSlot, 'titan_armor');
+  const batQuantum = hasActivePowerUp(innings, batSlot, 'quantum_yorker');
+  const bowlQuantum = hasActivePowerUp(innings, bowlSlot, 'quantum_yorker');
+  const bowlThunder = hasActivePowerUp(innings, bowlSlot, 'thunder_strike');
   const batCalmFocus = hasActivePowerUp(innings, batSlot, 'time_extension');
 
   // Rhythm momentum: starts at 0 (high 1/2, lower 4/6), builds +1 per non-6 ball up to 4 (high 4/6!),
   // and resets straight to 0 + brief cooldown right after hitting a 6!
-  const mom = justHitSix ? 0 : clamp(effectiveMomentum + (batCalmFocus ? 2 : 0), 0, MAX_MOMENTUM);
+  const mom = justHitSix || bowlThunder ? 0 : clamp(effectiveMomentum + (batCalmFocus ? 2 : 0) + (batQuantum ? 3 : 0), 0, MAX_MOMENTUM);
   const momSixBoost = mom * 0.095;     // 0 -> +0.00, 4 -> +0.38
   const momFourBoost = mom * 0.095;    // 0 -> +0.00, 4 -> +0.38
   const momOutDrop = mom * 0.025;      // 0 -> -0.00, 4 -> -0.10
   const postSixPenalty = justHitSix ? 0.08 : 0;
   const postSixWktBoost = justHitSix ? 0.05 : 0;
 
-  // Bowler's Tough Ball weapon: cuts 4/6 chances & boosts wicket/dot threat (at higher Wide/No Ball risk!)
-  const toughPenalty = toughBall ? 0.14 : 0;
-  const toughWktBoost = toughBall ? 0.09 : 0;
+  // Bowler's Tough Ball & Quantum Lock pressure: cuts 4/6 chances & boosts wicket/dot threat
+  const toughPenalty = (toughBall ? 0.14 : 0) + (bowlQuantum ? 0.22 : 0);
+  const toughWktBoost = (toughBall ? 0.09 : 0) + (bowlQuantum ? 0.16 : 0) + (bowlThunder ? 0.12 : 0);
 
   // Strong skill & rarity-tier scaling so better stats unmistakably play better!
   const rawSkillGap = (batter.batting - bowler.bowling) / 100;
@@ -876,16 +881,17 @@ function computeShotOddsSingle({
     (battingPlayer.equippedBatAbility === 'strike_rotator' && shot === 'Double' ? 0.10 : 0) +
     (batter.abilityKey === 'boundary_magnet' && (shot === 'Four' || shot === 'Six') ? 0.04 : 0) +
     (batter.abilityKey === 'power_loft' && shot === 'Six' ? 0.05 : 0);
-  const batAbilityBonus = (bowlFreeze ? 0 : clamp(rawBatAbilityBonus, 0, 0.14)) + (batSuperHit ? 0.24 : 0);
+  const batAbilityBonus = (bowlFreeze ? 0 : clamp(rawBatAbilityBonus, 0, 0.14)) + (batSuperHit ? 0.24 : 0) + (batInfinityBlitz ? 0.28 : 0);
 
   const batSafetyBonus = clamp(
     (battingPlayer.equippedBatAbility === 'frontbench_eye' && timingAccuracy > 0.45 ? 0.05 : 0) +
     (battingPlayer.equippedBatAbility === 'iron_deflect' && (shot === 'Defend' || shot === 'Single') ? 0.06 : 0) +
     (batter.abilityKey === 'steady_hands' && (shot === 'Defend' || shot === 'Single') ? 0.04 : 0) +
     (batter.abilityKey === 'clutch_calm' && innings.wickets >= 5 ? 0.04 : 0) +
-    (batCalmFocus ? 0.06 : 0),
+    (batCalmFocus ? 0.06 : 0) +
+    (batTitanArmor ? 0.18 : 0),
     0,
-    0.15
+    0.26
   );
 
   const rawBowlDeceptionBonus =
@@ -1426,6 +1432,9 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
   const hasUltimate = hasActivePowerUp(innings, batIdxNow, 'ultimate_power');
   const hasCrit = hasActivePowerUp(innings, batIdxNow, 'critical_strike');
   const hasShield = hasActivePowerUp(innings, batIdxNow, 'shield');
+  const hasTitanArmor = hasActivePowerUp(innings, batIdxNow, 'titan_armor');
+  const hasInfinityBlitz = hasActivePowerUp(innings, batIdxNow, 'infinity_blitz');
+  const hasThunderBat = hasActivePowerUp(innings, batIdxNow, 'thunder_strike');
   const hasSecondChance = hasActivePowerUp(innings, batIdxNow, 'second_chance');
 
   // Defensive saves trigger cleanly on failed outcomes (never overwrite DOOMARKO bowler unless Shield? Let Shield/Ultimate protect non-DOOM wickets!)
@@ -1438,16 +1447,28 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
       legalDelivery = false; // Does NOT consume a legal delivery — free retry!
       runs = 0;
       powerUpEvents.push({ id: 'second_chance', label: 'SECOND CHANCE! FREE RETRY!' });
-    } else if (isWicket && (hasShield || hasUltimate)) {
+    } else if (isWicket && (hasShield || hasTitanArmor || hasUltimate)) {
       if (hasShield) consumeSingleUsePowerUp(innings, batIdxNow, 'shield');
+      else if (hasTitanArmor) consumeSingleUsePowerUp(innings, batIdxNow, 'titan_armor');
       isWicket = false;
       wicketType = null;
       runs = 0;
       powerUpEvents.push({
-        id: hasShield ? 'shield' : 'ultimate_power',
-        label: hasShield ? 'SHIELD BROKEN — WICKET SAVED!' : 'ULTIMATE SHIELD SAVED WICKET!',
+        id: hasShield ? 'shield' : hasTitanArmor ? 'titan_armor' : 'ultimate_power',
+        label: hasShield
+          ? 'SHIELD BROKEN — WICKET SAVED!'
+          : hasTitanArmor
+            ? 'TITAN ARMOR ABSORBED WICKET!'
+            : 'ULTIMATE SHIELD SAVED WICKET!',
       });
     }
+  }
+
+  // Thunder Strike batting: non-wicket dot balls turn into a crisp 2 runs!
+  if (!isExtra && !isWicket && !isGodarkoBowl && hasThunderBat && runs === 0) {
+    runs = 2;
+    missedSix = false;
+    powerUpEvents.push({ id: 'thunder_strike', label: 'THUNDER STRIKE! NO DOT (+2)!' });
   }
 
   // Apply Double Runs Captain Power Over + Offensive Power-Up Multipliers!
@@ -1464,6 +1485,14 @@ export function resolveDelivery(match, bowlerMove, batterMove) {
       scoreMultApplied = 2;
       if (hasDoubleScore) powerUpEvents.push({ id: 'double_score', label: '2× DOUBLE SCORE!' });
       else if (hasUltimate) powerUpEvents.push({ id: 'ultimate_power', label: 'ULTIMATE 2× POWER!' });
+    }
+    if (hasInfinityBlitz) {
+      runs += 2;
+      powerUpEvents.push({ id: 'infinity_blitz', label: 'INFINITY BLITZ +2!' });
+    }
+    if (hasThunderBat && rawScoredRuns >= 4 && Math.random() < 0.50) {
+      runs += 3;
+      powerUpEvents.push({ id: 'thunder_strike', label: 'THUNDER BONUS +3!' });
     }
     if (hasCrit && Math.random() < 0.40) {
       runs += 4;

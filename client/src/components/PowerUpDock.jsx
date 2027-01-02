@@ -1,15 +1,19 @@
 import React from 'react';
 import {
   Clock,
+  CloudLightning,
   Crosshair,
   Crown,
   Flame,
   Gift,
   Lock,
+  Rocket,
   RotateCcw,
   Shield,
+  ShieldCheck,
   Snowflake,
   Sparkles,
+  Target,
   Zap,
 } from 'lucide-react';
 
@@ -19,11 +23,15 @@ export const POWER_UP_ICONS = {
   crosshair: Crosshair,
   sparkles: Sparkles,
   shield: Shield,
+  'shield-check': ShieldCheck,
   'rotate-ccw': RotateCcw,
   snowflake: Snowflake,
   gift: Gift,
   clock: Clock,
   crown: Crown,
+  rocket: Rocket,
+  target: Target,
+  'cloud-lightning': CloudLightning,
 };
 
 const RARITY_STYLES = {
